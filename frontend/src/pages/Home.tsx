@@ -15,7 +15,6 @@ import {
 } from "@/components/sympho/TowerScene";
 import {
   SplitHeading,
-  SymphoBlueprintSvg,
   SymphoButton,
   SymphoCountUp,
   SymphoCtaBanner,
@@ -531,15 +530,23 @@ export function NewsletterSection() {
             className="flex flex-col gap-3 sm:flex-row"
             noValidate
           >
-            <input
-              type="email"
-              required
-              placeholder="Enter your email"
-              aria-label="Enter your email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="field-input flex-1"
-            />
+            <div className="flex flex-1 flex-col">
+              <label
+                htmlFor="newsletter-email"
+                className="sheet-label mb-1.5 block"
+              >
+                Email address
+              </label>
+              <input
+                id="newsletter-email"
+                type="email"
+                required
+                placeholder="Enter your email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="field-input"
+              />
+            </div>
             <button
               type="submit"
               disabled={submitting}
@@ -580,7 +587,6 @@ export function HomePage() {
   const heroRef = useRef<HTMLElement | null>(null);
   const stageItemRefs = useRef<(HTMLLIElement | null)[]>([]);
   const [sceneReady, setSceneReady] = useState(false);
-  const [blueprintFaded, setBlueprintFaded] = useState(false);
   const [heroProgress, setHeroProgress] = useState(0);
   const [activeStageIdx, setActiveStageIdx] = useState(-1);
   const [stageLocalProgress, setStageLocalProgress] = useState(0);
@@ -671,34 +677,39 @@ export function HomePage() {
     let scene: TowerScene | undefined;
     let disposed = false;
     let scrollRaf = 0;
-    let fadeTimer: ReturnType<typeof setTimeout> | undefined;
 
     const reducedMotion =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+    // Reads every rect first and writes styles last: interleaving writes and
+    // getBoundingClientRect forced a full page layout per read, which stalled
+    // the opening loader on first mount and every scroll frame after.
+    let stageVpMode = "";
     const computeScrollState = () => {
       scrollRaf = 0;
       const vh = window.innerHeight || 1;
       const wrapRect = wrapEl.getBoundingClientRect();
+      const heroRect = heroEl.getBoundingClientRect();
+      const stageRects = stageItemRefs.current.map((li) =>
+        li ? li.getBoundingClientRect() : null
+      );
+      const plateRects = reducedMotion
+        ? []
+        : coursePlateRefs.current.map((plateEl) =>
+            plateEl ? plateEl.getBoundingClientRect() : null
+          );
+
       const stageVp = stageViewportRef.current;
-      if (stageVp) {
-        if (wrapRect.top >= 0) {
-          stageVp.style.position = "absolute";
-          stageVp.style.top = "0px";
-          stageVp.style.bottom = "auto";
-        } else if (wrapRect.bottom <= vh) {
-          stageVp.style.position = "absolute";
-          stageVp.style.top = "auto";
-          stageVp.style.bottom = "0px";
-        } else {
-          stageVp.style.position = "fixed";
-          stageVp.style.top = "0px";
-          stageVp.style.bottom = "auto";
-        }
+      const mode =
+        wrapRect.top >= 0 ? "top" : wrapRect.bottom <= vh ? "bottom" : "fixed";
+      if (stageVp && mode !== stageVpMode) {
+        stageVpMode = mode;
+        stageVp.style.position = mode === "fixed" ? "fixed" : "absolute";
+        stageVp.style.top = mode === "bottom" ? "auto" : "0px";
+        stageVp.style.bottom = mode === "bottom" ? "0px" : "auto";
       }
 
-      const heroRect = heroEl.getBoundingClientRect();
       const hp = Math.min(
         1,
         Math.max(0, -heroRect.top / Math.max(1, heroRect.height * 0.85))
@@ -709,9 +720,8 @@ export function HomePage() {
       let localProg = 0;
       const triggerY = vh * 0.55;
 
-      stageItemRefs.current.forEach((li, idx) => {
-        if (!li) return;
-        const r = li.getBoundingClientRect();
+      stageRects.forEach((r, idx) => {
+        if (!r) return;
         if (r.top <= triggerY) {
           currentIdx = idx;
           localProg = Math.min(
@@ -738,10 +748,9 @@ export function HomePage() {
       scene?.setBuild(buildVal);
 
       // Update continuous scroll parallax on SI—02 course plates
-      coursePlateRefs.current.forEach((plateEl, idx) => {
+      plateRects.forEach((pr, idx) => {
         const innerEl = courseImgInnerRefs.current[idx];
-        if (!plateEl || !innerEl || reducedMotion) return;
-        const pr = plateEl.getBoundingClientRect();
+        if (!pr || !innerEl) return;
         if (pr.bottom < -100 || pr.top > vh + 100) return;
         const prog = Math.min(1, Math.max(0, (vh - pr.top) / (vh + pr.height)));
         const shift = ((prog - 0.5) * 12).toFixed(2);
@@ -784,38 +793,69 @@ export function HomePage() {
       });
     }
 
-    if (canvas && supportsWebGL() && !disposed) {
-      const nav = navigator as any;
-      const isLow =
-        window.innerWidth < 768 ||
-        (nav.hardwareConcurrency ?? 8) <= 4 ||
-        (nav.deviceMemory ?? 8) <= 4;
-      try {
-        scene = new TowerScene(canvas, {
-          quality: isLow ? "low" : isIntegratedGPU() ? "medium" : "high",
-          reducedMotion,
-          layout: window.innerWidth >= 1024 ? "split" : "center",
-          onError: () => setSceneReady(false),
-        });
-        const rect = canvas.getBoundingClientRect();
-        scene.setLayout(window.innerWidth >= 1024 ? "split" : "center");
-        scene.resize(rect.width, rect.height);
-        ro?.observe(canvas);
-        window.addEventListener("pointermove", onPointerMove, {
-          passive: true,
-        });
-        computeScrollState();
-        requestAnimationFrame(() => setSceneReady(true));
-        fadeTimer = setTimeout(() => setBlueprintFaded(true), 1800);
-      } catch {
-        setSceneReady(false);
+    // Build the 3D scene only after the opening loader (index.html) has
+    // gone: its setup (environment map, textures, GLB parsing) runs on the
+    // main thread and froze the loader animation mid-story.
+    let loaderMo: MutationObserver | undefined;
+    let idleHandle: number | undefined;
+    const startScene = () => {
+      if (canvas && supportsWebGL() && !disposed) {
+        const nav = navigator as any;
+        const isLow =
+          window.innerWidth < 768 ||
+          (nav.hardwareConcurrency ?? 8) <= 4 ||
+          (nav.deviceMemory ?? 8) <= 4;
+        try {
+          scene = new TowerScene(canvas, {
+            quality: isLow ? "low" : isIntegratedGPU() ? "medium" : "high",
+            reducedMotion,
+            layout: window.innerWidth >= 1024 ? "split" : "center",
+            onError: () => setSceneReady(false),
+          });
+          const rect = canvas.getBoundingClientRect();
+          scene.setLayout(window.innerWidth >= 1024 ? "split" : "center");
+          scene.resize(rect.width, rect.height);
+          ro?.observe(canvas);
+          window.addEventListener("pointermove", onPointerMove, {
+            passive: true,
+          });
+          computeScrollState();
+          requestAnimationFrame(() => setSceneReady(true));
+        } catch {
+          setSceneReady(false);
+        }
       }
+    };
+    const startWhenIdle = () => {
+      const ric = (window as any).requestIdleCallback as
+        | ((cb: () => void, o?: { timeout: number }) => number)
+        | undefined;
+      idleHandle = ric
+        ? ric(startScene, { timeout: 400 })
+        : window.setTimeout(startScene, 50);
+    };
+    if (document.getElementById("si-loader")) {
+      loaderMo = new MutationObserver(() => {
+        if (document.getElementById("si-loader")) return;
+        loaderMo?.disconnect();
+        startWhenIdle();
+      });
+      loaderMo.observe(document.body, { childList: true });
+    } else {
+      startWhenIdle();
     }
 
     return () => {
       disposed = true;
+      loaderMo?.disconnect();
+      if (idleHandle !== undefined) {
+        const cic = (window as any).cancelIdleCallback as
+          | ((h: number) => void)
+          | undefined;
+        if (cic) cic(idleHandle);
+        else clearTimeout(idleHandle);
+      }
       cancelAnimationFrame(scrollRaf);
-      if (fadeTimer) clearTimeout(fadeTimer);
       visIo?.disconnect();
       ro?.disconnect();
       window.removeEventListener("scroll", scheduleScrollUpdate);
@@ -898,7 +938,7 @@ export function HomePage() {
         aria-label="Introduction and knowledge construction process"
         className="on-dark relative bg-ink-900 text-limestone-50"
       >
-        {/* Pinned Full-Viewport 3D AR/VR Learning Glass Stage & Blueprint Backdrop */}
+        {/* Pinned full-viewport 3D stage */}
         <div
           ref={stageViewportRef}
           aria-hidden="true"
@@ -911,24 +951,10 @@ export function HomePage() {
             height: "100vh",
           }}
         >
-          {!(sceneReady && blueprintFaded) && (
-            <>
-              <div className="blueprint-grid absolute inset-0" />
-              <div
-                className={`absolute inset-0 flex items-start justify-center pt-[14svh] text-copper-400 transition-opacity duration-1000 lg:items-center lg:justify-end lg:pt-0 lg:pr-[6vw] ${
-                  sceneReady ? "opacity-0" : "opacity-100"
-                }`}
-              >
-                <div className="w-[min(92vw,34rem)] lg:w-[min(46vw,44rem)]">
-                  <SymphoBlueprintSvg className="h-full w-full text-copper-400" />
-                </div>
-              </div>
-            </>
-          )}
-
           <canvas
             ref={canvasRef}
-            className={`absolute inset-0 h-full w-full transition-opacity duration-[1600ms] ease-out ${
+            style={{ transitionDuration: "1600ms" }}
+            className={`absolute inset-0 h-full w-full transition-opacity ease-out ${
               sceneReady ? "opacity-100" : "opacity-0"
             }`}
           />
@@ -1119,7 +1145,7 @@ export function HomePage() {
                       className={`sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] w-full max-w-md rounded-md border bg-ink-900/90 p-5 transition-[border-color] duration-700 ease-out-expo sm:p-7 lg:static lg:bg-ink-900/85 lg:p-9 ${
                         isActive
                           ? "border-copper-400/60"
-                          : "border-limestone-100/12"
+                          : "border-limestone-100/10"
                       }`}
                     >
                       <div className="flex items-center justify-between font-mono text-label uppercase">
@@ -1143,14 +1169,14 @@ export function HomePage() {
                         {stage.deliverables.map((d) => (
                           <li
                             key={d}
-                            className="rounded-pill border border-limestone-100/18 bg-limestone-50/5 px-2.5 py-0.5 font-mono text-[0.64rem] uppercase tracking-wider text-limestone-200"
+                            className="rounded-pill border border-limestone-100/20 bg-limestone-50/5 px-2.5 py-0.5 font-mono text-[0.64rem] uppercase tracking-wider text-limestone-200"
                           >
                             {d}
                           </li>
                         ))}
                       </ul>
 
-                      <div className="mt-6 h-px w-full bg-limestone-100/12">
+                      <div className="mt-6 h-px w-full bg-limestone-100/10">
                         <div
                           className="h-px origin-left bg-copper-400 transition-transform duration-700 ease-out-expo"
                           style={{ transform: `scaleX(${barScale})` }}
@@ -1172,7 +1198,7 @@ export function HomePage() {
       <section
         aria-labelledby="stats-heading"
         data-testid="stats-bar"
-        className="container-page border-b border-ink-900/12 py-section"
+        className="container-page border-b border-ink-900/10 py-section"
       >
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
@@ -1240,7 +1266,7 @@ export function HomePage() {
           ==================================================================== */}
       <section
         aria-labelledby="selected-programs-heading"
-        className="relative border-b border-ink-900/12 py-14 lg:py-20"
+        className="relative border-b border-ink-900/10 py-14 lg:py-20"
       >
         <div className="container-page">
           <SymphoSectionHeader
@@ -1270,7 +1296,7 @@ export function HomePage() {
                   key={course.id}
                   data-reveal=""
                   style={{ ["--reveal-delay" as string]: `${idx * 70}ms` }}
-                  className="group flex flex-col overflow-hidden rounded-xl border border-ink-900/12 bg-limestone-50/90 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-copper-500/35 hover:shadow-md"
+                  className="group flex flex-col overflow-hidden rounded-xl border border-ink-900/10 bg-limestone-50/90 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-copper-500/35 hover:shadow-md"
                 >
                   <Link
                     ref={(node) => {
@@ -1358,135 +1384,6 @@ export function HomePage() {
       </section>
 
       {/* ====================================================================
-          SI—03 — LEARNING ECOSYSTEM INDEX (WITH LERPED VELOCITY-TILT PREVIEW)
-          Matches Re in scratch/node2.js
-          ==================================================================== */}
-      <section
-        aria-labelledby="ecosystem-heading"
-        className="border-b border-ink-900/12 py-section"
-      >
-        <div className="container-page">
-          <SymphoSectionHeader
-            index="SI—03"
-            eyebrow="Platform Architecture"
-            headingId="ecosystem-heading"
-            title="Seven integrated learning environments, one roof"
-            lede="We eliminated the disconnect between watching lectures, running experiments, reading reference texts, and applying for industry internships."
-            action={
-              <SymphoButton to="/labs" variant="outline" arrow>
-                Launch interactive labs
-              </SymphoButton>
-            }
-          />
-
-          <div
-            ref={indexWrapRef}
-            onPointerLeave={() => setHoveredDiscipline(-1)}
-            role="presentation"
-            className="relative mt-10"
-          >
-            <ol className="border-t border-ink-900/15">
-              {ECOSYSTEM_DISCIPLINES.map((item, idx) => (
-                <li
-                  key={item.code}
-                  data-reveal=""
-                  style={{ ["--reveal-delay" as string]: `${idx * 50}ms` }}
-                  className="border-b border-ink-900/15"
-                >
-                  <Link
-                    to={item.to}
-                    onPointerEnter={() => setHoveredDiscipline(idx)}
-                    onFocus={() => setHoveredDiscipline(idx)}
-                    className="group grid grid-cols-[auto_1fr_auto] items-center gap-4 py-4 sm:gap-6 lg:grid-cols-[3.5rem_1fr_1fr_auto] lg:py-5"
-                  >
-                    <span className="font-mono text-label text-ink-500">
-                      {item.index}
-                    </span>
-
-                    <span className="flex items-center gap-3.5">
-                      <span className="hidden size-12 shrink-0 overflow-hidden rounded-sm sm:block lg:hidden">
-                        <img
-                          src={item.image}
-                          alt=""
-                          loading="lazy"
-                          className="h-full w-full object-cover"
-                        />
-                      </span>
-                      <span className="font-display text-[clamp(1.1rem,0.95rem+0.9vw,1.6rem)] font-semibold leading-snug tracking-[-0.02em] text-ink-900 transition-[transform,color] duration-700 ease-out-expo group-hover:translate-x-2 group-hover:text-copper-600">
-                        {item.title}
-                      </span>
-                    </span>
-
-                    <span className="hidden max-w-sm text-sm text-ink-600 lg:block">
-                      {item.summary}
-                    </span>
-
-                    <span
-                      aria-hidden="true"
-                      className="grid size-10 place-items-center rounded-full border border-ink-900/20 text-ink-900 transition-all duration-500 ease-out-expo group-hover:border-ink-900 group-hover:bg-ink-900 group-hover:text-limestone-50"
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        className="size-4 group-hover:hidden"
-                      >
-                        {item.iconPaths.map((d, pi) => (
-                          <path key={pi} d={d} />
-                        ))}
-                      </svg>
-                      <ArrowUpRight
-                        size={16}
-                        className="hidden group-hover:block"
-                      />
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ol>
-
-            {/* Cursor-Following Lerped + Velocity-Tilted Preview Card (Desktop) */}
-            <div
-              ref={previewOuterRef}
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0 left-0 z-10 hidden lg:block"
-            >
-              <div
-                style={{
-                  opacity: hoveredDiscipline >= 0 ? 1 : 0,
-                  transform: `translate(-50%, -50%) scale(${
-                    hoveredDiscipline >= 0 ? 1 : 0.85
-                  })`,
-                }}
-                className="overflow-hidden rounded-md shadow-lift transition-[opacity,transform] duration-500 ease-out-expo"
-              >
-                <div className="relative h-[12rem] w-[17rem] bg-ink-900">
-                  {ECOSYSTEM_DISCIPLINES.map((item, idx) => (
-                    <img
-                      key={item.code}
-                      src={item.image}
-                      alt=""
-                      loading="lazy"
-                      style={{
-                        opacity: hoveredDiscipline === idx ? 1 : 0,
-                        transform: `scale(${
-                          hoveredDiscipline === idx ? 1 : 1.15
-                        })`,
-                      }}
-                      className="absolute inset-0 h-full w-full object-cover transition-[opacity,transform] duration-700 ease-out-expo"
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ====================================================================
           SI—04 — WHY SASHA INFINITY (ON-DARK BLUEPRINT + ICON-DRAW + SPOTLIGHT)
           Matches He in scratch/node2.js
           ==================================================================== */}
@@ -1516,7 +1413,7 @@ export function HomePage() {
             lede="Five commitments that separate an architectural learning environment from generic content libraries."
           />
 
-          <ol className="mt-10 grid gap-px overflow-hidden rounded-md bg-limestone-100/12 sm:grid-cols-2 lg:grid-cols-5">
+          <ol className="mt-10 grid gap-px overflow-hidden rounded-md bg-limestone-100/10 sm:grid-cols-2 lg:grid-cols-5">
             {WHY_PILLARS.map((pillar, idx) => (
               <li
                 key={pillar.num}
@@ -1570,7 +1467,7 @@ export function HomePage() {
       <section
         aria-labelledby="testimonials-heading"
         aria-roledescription="carousel"
-        className="border-b border-ink-900/12 py-section"
+        className="border-b border-ink-900/10 py-section"
       >
         <div className="container-page grid gap-10 lg:grid-cols-12">
           <div className="lg:col-span-4">
@@ -1720,7 +1617,7 @@ export function HomePage() {
           ==================================================================== */}
       <section
         aria-labelledby="insights-heading"
-        className="border-b border-ink-900/12 bg-limestone-200/60 py-section"
+        className="border-b border-ink-900/10 bg-limestone-200/60 py-section"
       >
         <div className="container-page">
           <SymphoSectionHeader
@@ -1736,82 +1633,144 @@ export function HomePage() {
             }
           />
 
-          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
-            {blogs.slice(0, 3).map((post, idx) => {
-              const img =
-                getMediaUrl(post.featured_image) ||
-                FALLBACK_BLOGS[idx % FALLBACK_BLOGS.length].featured_image!;
-              return (
-                <article
-                  key={post.id || post.slug}
-                  data-reveal=""
-                  style={{ ["--reveal-delay" as string]: `${idx * 100}ms` }}
-                  className="group flex flex-col justify-between rounded-lg border border-ink-900/12 bg-limestone-50 transition-shadow duration-500 hover:shadow-lift"
+          <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-12">
+            {/* Featured plate — the pinned specimen of the issue */}
+            <article data-reveal="" className="group lg:col-span-7">
+              <Link
+                to={`/blog/${blogs[0].slug}`}
+                className="relative block overflow-hidden rounded-lg bg-ink-900"
+              >
+                <div className="aspect-[16/10] max-h-[26rem] overflow-hidden">
+                  <img
+                    src={
+                      getMediaUrl(blogs[0].featured_image) ||
+                      FALLBACK_BLOGS[0].featured_image!
+                    }
+                    alt={blogs[0].title}
+                    loading="lazy"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src =
+                        FALLBACK_BLOGS[0].featured_image!;
+                    }}
+                    className="h-full w-full object-cover transition-transform duration-700 ease-out-expo group-hover:scale-[1.04]"
+                  />
+                </div>
+
+                <span className="absolute top-4 left-4 rounded-sm bg-limestone-50/90 px-2.5 py-1 font-mono text-label text-ink-900 backdrop-blur-sm">
+                  FIG. 01 — FIELD RECORD
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="absolute right-4 bottom-4 hidden font-mono text-label text-limestone-300/80 sm:block"
                 >
-                  <div>
-                    <Link
-                      to={`/blog/${post.slug}`}
-                      data-reveal="mask"
-                      className="block aspect-[16/10] max-h-44 overflow-hidden rounded-t-lg bg-ink-900"
-                    >
-                      <img
-                        src={img}
-                        alt={post.title}
-                        loading="lazy"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).src =
-                            FALLBACK_BLOGS[
-                              idx % FALLBACK_BLOGS.length
-                            ].featured_image!;
-                        }}
-                        className="h-full w-full object-cover transition-transform duration-700 ease-out-expo group-hover:scale-[1.04]"
-                      />
-                    </Link>
-                    <div className="p-5">
+                  11.66° N · 78.14° E
+                </span>
+
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink-900/90 via-ink-900/45 to-transparent p-5 pt-16">
+                  <div className="flex items-center gap-2.5 font-mono text-label text-limestone-300">
+                    <span className="text-copper-500">
+                      {blogs[0].category || "Field Note"}
+                    </span>
+                    <span>·</span>
+                    <span>{blogs[0].reading_time || 5} min read</span>
+                  </div>
+                  <h3 className="mt-2 font-display text-2xl font-semibold leading-snug text-limestone-50">
+                    {blogs[0].title}
+                  </h3>
+                </div>
+              </Link>
+
+              <p className="mt-4 text-sm leading-relaxed text-ink-600 line-clamp-2">
+                {blogs[0].excerpt ||
+                  "An inside look at how SashaInfinity designs interactive learning systems and conceptual frameworks."}
+              </p>
+              <div className="mt-3 flex items-center justify-between font-mono text-label text-ink-500">
+                <span>
+                  {blogs[0].created_at
+                    ? new Date(blogs[0].created_at).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })
+                    : "2026 Edition"}
+                </span>
+                <Link
+                  to={`/blog/${blogs[0].slug}`}
+                  className="text-ink-900 transition-colors duration-500 group-hover:text-copper-600"
+                >
+                  Read essay →
+                </Link>
+              </div>
+            </article>
+
+            {/* Entry ledger — the remaining notes, ruled like a journal index */}
+            <div className="border-t border-ink-900/15 lg:col-span-5">
+              {blogs.slice(1, 3).map((post, idx) => {
+                const img =
+                  getMediaUrl(post.featured_image) ||
+                  FALLBACK_BLOGS[
+                    (idx + 1) % FALLBACK_BLOGS.length
+                  ].featured_image!;
+                return (
+                  <Link
+                    key={post.id || post.slug}
+                    to={`/blog/${post.slug}`}
+                    data-reveal=""
+                    style={{
+                      ["--reveal-delay" as string]: `${(idx + 1) * 100}ms`,
+                    }}
+                    className="group flex items-center justify-between gap-5 border-b border-ink-900/15 py-6"
+                  >
+                    <div className="min-w-0">
                       <div className="flex items-center gap-2.5 font-mono text-label text-ink-500">
-                        <span className="text-copper-600">
-                          {post.category || "Field Note"}
-                        </span>
+                        <span className="text-copper-600">FN—0{idx + 2}</span>
                         <span>·</span>
-                        <span>{post.reading_time || 5} min read</span>
+                        <span>{post.category || "Field Note"}</span>
+                        <span>·</span>
+                        <span>{post.reading_time || 5} min</span>
                       </div>
-                      <h3 className="mt-2 font-display text-lg font-bold leading-snug text-ink-900">
-                        <Link
-                          to={`/blog/${post.slug}`}
-                          className="transition-colors group-hover:text-copper-600"
-                        >
-                          {post.title}
-                        </Link>
+                      <h3 className="mt-2 font-display text-lg font-semibold leading-snug text-ink-900 transition-colors duration-500 group-hover:text-copper-600">
+                        {post.title}
                       </h3>
-                      <p className="mt-2 text-xs leading-relaxed text-ink-600 line-clamp-3">
+                      <p className="mt-1.5 text-xs leading-relaxed text-ink-600 line-clamp-1">
                         {post.excerpt ||
-                          "An inside look at how SashaInfinity designs interactive learning systems and conceptual frameworks."}
+                          "An inside look at how SashaInfinity designs interactive learning systems."}
                       </p>
                     </div>
-                  </div>
-                  <div className="flex items-center justify-between border-t border-ink-900/10 px-5 py-3.5 text-xs text-ink-500">
-                    <span>
-                      {post.created_at
-                        ? new Date(post.created_at).toLocaleDateString(
-                            "en-US",
-                            {
-                              month: "short",
-                              day: "numeric",
-                              year: "numeric",
-                            }
-                          )
-                        : "2026 Edition"}
+
+                    <span className="hidden size-14 shrink-0 overflow-hidden rounded-sm sm:block">
+                      <img
+                        src={img}
+                        alt=""
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-700 ease-out-expo group-hover:scale-[1.06]"
+                      />
                     </span>
-                    <Link
-                      to={`/blog/${post.slug}`}
-                      className="font-mono text-label text-ink-900 group-hover:text-copper-600"
+                    <span
+                      aria-hidden="true"
+                      className="grid size-11 shrink-0 place-items-center rounded-full border border-ink-900/20 text-ink-900 transition-all duration-500 ease-out-expo group-hover:border-ink-900 group-hover:bg-ink-900 group-hover:text-limestone-50"
                     >
-                      Read article →
-                    </Link>
-                  </div>
-                </article>
-              );
-            })}
+                      <ArrowUpRight size={16} />
+                    </span>
+                  </Link>
+                );
+              })}
+
+              <div className="flex items-center justify-between pt-5 font-mono text-label text-ink-500">
+                <span>
+                  {blogs.length > 3
+                    ? `+ ${blogs.length - 3} more entries`
+                    : "Updated weekly from the studio"}
+                </span>
+                <Link
+                  to="/blog"
+                  className="inline-flex items-center gap-1 text-ink-900 transition-colors duration-500 hover:text-copper-600"
+                >
+                  Browse the archive
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </div>
           </div>
 
           <NewsletterSection />
@@ -1823,7 +1782,7 @@ export function HomePage() {
           ==================================================================== */}
       <section
         aria-labelledby="faq-heading"
-        className="border-b border-ink-900/12 py-section"
+        className="border-b border-ink-900/10 py-section"
       >
         <div className="container-page">
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
@@ -1860,7 +1819,7 @@ export function HomePage() {
               </div>
             </div>
 
-            <div className="divide-y divide-ink-900/12 border-y border-ink-900/12 lg:col-span-8">
+            <div className="divide-y divide-ink-900/10 border-y border-ink-900/10 lg:col-span-8">
               {FAQ_ITEMS.map((item, i) => (
                 <details
                   key={item.q}

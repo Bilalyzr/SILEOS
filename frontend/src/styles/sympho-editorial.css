@@ -5,24 +5,27 @@
    ========================================================================== */
 
 :root {
-  --color-ink-950: #1c0e06;
-  --color-ink-900: #442714;
-  --color-ink-800: #17233a;
-  --color-ink-700: #5c3820;
-  --color-ink-600: #75543e;
-  --color-ink-500: #8b522a;
-  --color-ink-400: #9c7a63;
+  /* Navy/slate ink (2026-10-29 layered palette; was warm brown). */
+  --color-ink-950: #0f1a2e;
+  --color-ink-900: #17233a;
+  --color-ink-800: #1e2d48;
+  --color-ink-700: #334155;
+  --color-ink-600: #475569;
+  --color-ink-500: #56657d;
+  --color-ink-400: #6b7a90;
 
-  --color-limestone-50: #fffdf9;
-  --color-limestone-100: #fff8f1;
-  --color-limestone-200: #ffead4;
-  --color-limestone-300: #f3cfa8;
+  /* Layered surfaces (2026-10-29): cards white, canvas tinted, bands deeper. */
+  --color-limestone-50: #ffffff;
+  --color-limestone-100: #f4f6fa;
+  --color-limestone-200: #eaeef4;
+  --color-limestone-300: #e4e7ec;
   --color-limestone-400: #c99366;
 
   --color-copper-200: #ffd5a5;
   --color-copper-300: #ffb875;
   --color-copper-400: #ff9b54;
   --color-copper-500: #ff751f;
+  --color-copper-550: #c85a1a;
   --color-copper-600: #9a390b;
 
   --color-sage-200: #ffe4cb;
@@ -31,14 +34,10 @@
   --color-sage-600: #b23c05;
   --color-sage-700: #853b14;
 
-  --sileos-gradient: linear-gradient(120deg, #ffd5a5 0%, #ffb875 52%, #ff9b54 100%);
-  --sileos-banner:
-    radial-gradient(ellipse at 80% 0%, #fff9e4b0, transparent 60%),
-    linear-gradient(120deg, #fff7e9, #ffe2c0 65%, #ffcc9b);
-  --sileos-canvas:
-    radial-gradient(ellipse at 4% 0%, #ffd9b2a6, transparent 55%),
-    radial-gradient(ellipse at 95% 45%, #ffe4cbb3, transparent 55%),
-    linear-gradient(135deg, #fff8f0, #fffaf7 50%, #ffefdf);
+  /* Primary action = solid brand orange, white text (5.2:1). */
+  --sileos-gradient: linear-gradient(0deg, #c2410c, #c2410c);
+  --sileos-banner: linear-gradient(#ffffff, #ffffff);
+  --sileos-canvas: none;
 
   --color-danger: #c62525;
   --color-warning: #a4620a;
@@ -53,7 +52,7 @@
   --text-display-md: clamp(1.25rem, 1.05rem + 0.9vw, 1.65rem);
   --text-display-sm: clamp(1.05rem, 0.98rem + 0.4vw, 1.3rem);
   --text-lede: clamp(0.92rem, 0.88rem + 0.18vw, 1.02rem);
-  --text-label: 0.66rem;
+  --text-label: 0.72rem;
 
   --spacing-gutter: clamp(1rem, 0.6rem + 2vw, 2.5rem);
   --spacing-section: clamp(3.25rem, 2.5rem + 3.5vw, 5.5rem);
@@ -74,6 +73,20 @@
   --duration-cinematic: 1.1s;
 
   --paper-grain: var(--sileos-canvas);
+}
+
+/* Keyboard focus indicator — site-wide. Specificity (body :focus-visible)
+   outranks bare `outline-none` utilities, so controls that removed their
+   outline without a replacement ring can never become focus-invisible
+   (WCAG 2.4.7). Elements with their own focus:ring styles simply show
+   ring + outline together — one consistent affordance. */
+body :focus-visible {
+  outline: 2px solid var(--color-copper-600);
+  outline-offset: 2px;
+}
+.on-dark :focus-visible,
+[data-on-dark] :focus-visible {
+  outline-color: var(--color-copper-300);
 }
 
 /* ==========================================================================
@@ -124,14 +137,14 @@ body.astra-theme .sympho-scope.bg-ink-900,
 body.astra-theme .sympho-scope .bg-ink-900,
 .sympho-scope.bg-ink-900,
 .sympho-scope .bg-ink-900 {
-  background-color: #261409 !important;
+  background-color: #17233a !important;
 }
 
 body.astra-theme .sympho-scope.bg-ink-800,
 body.astra-theme .sympho-scope .bg-ink-800,
 .sympho-scope.bg-ink-800,
 .sympho-scope .bg-ink-800 {
-  background-color: #321b0d !important;
+  background-color: #1e2d48 !important;
 }
 
 body.astra-theme .sympho-scope .bg-limestone-50,
@@ -152,16 +165,16 @@ body.astra-theme .sympho-scope .bg-limestone-200,
 body.astra-theme .sympho-scope .bg-copper-500,
 .sympho-scope .bg-copper-500 {
   background: var(--sileos-gradient) !important;
-  color: #51230d !important;
+  color: #ffffff !important;
 }
 
 /* Crisp Frosted White & Warm Ivory Glass Header Bar */
 body.astra-theme .sympho-header,
 .sympho-header {
   background: rgba(255, 255, 255, 0.94) !important;
-  color: #442714 !important;
-  border-bottom: 1px solid rgba(157, 85, 36, 0.13) !important;
-  box-shadow: 0 4px 20px -6px rgba(142, 77, 23, 0.08), inset 0 -1px 0 rgba(255, 255, 255, 0.8) !important;
+  color: #17233a !important;
+  border-bottom: 1px solid #e4e7ec !important;
+  box-shadow: 0 6px 20px -12px rgba(15, 26, 46, 0.12) !important;
   backdrop-filter: blur(20px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
 }
@@ -179,23 +192,24 @@ body.astra-theme .sympho-header input,
   border-radius: 0 !important;
   box-shadow: none !important;
   min-height: 0 !important;
-  color: #442714 !important;
+  color: #17233a !important;
   font-family: var(--font-sans) !important;
 }
 
 body.astra-theme .sympho-header input::placeholder,
 .sympho-header input::placeholder {
-  color: #8b522a !important;
+  color: #94a3b8 !important;
 }
 
-/* Clean White Architectural Footer */
+/* Navy footer: anchors the light pages and matches the dashboard sidebar
+   and the dark page heroes. Orange stays the accent. */
 body.astra-theme .sympho-footer,
 .sympho-footer {
-  background: #ffffff !important;
-  background-color: #ffffff !important;
-  color: #442714 !important;
-  border-top: 1px solid rgba(157, 85, 36, 0.16) !important;
-  box-shadow: 0 -8px 28px rgba(179, 99, 24, 0.05) !important;
+  background: #0f1a2e !important;
+  background-color: #0f1a2e !important;
+  color: #cbd5e1 !important;
+  border-top: 3px solid #c2410c !important;
+  box-shadow: none !important;
 }
 
 body.astra-theme .sympho-scope :is(h1, h2, h3, h4) {
@@ -512,9 +526,9 @@ html {
 }
 
 .sympho-scope .sympho-scroll-progress {
-  background: linear-gradient(90deg, #ffd5a5 0%, #ff9b54 55%, #9a390b 100%);
+  background: linear-gradient(90deg, #fb923c 0%, #ea580c 55%, #c2410c 100%);
   transform: scaleX(var(--scroll-progress, 0));
-  box-shadow: 0 1px 8px rgba(255, 117, 31, 0.35);
+  box-shadow: 0 1px 6px rgba(194, 65, 12, 0.3);
   transition: transform 0.08s linear;
 }
 
@@ -642,8 +656,8 @@ html {
 
 .sympho-scope .sympho-nav-btn:hover {
   background: var(--sileos-gradient);
-  color: #51230d;
-  border-color: #ff9b54;
+  color: #ffffff;
+  border-color: #c2410c;
 }
 
 .sympho-scope .sympho-watermark {
@@ -762,3 +776,106 @@ body.astra-theme .sympho-scope .glass-panel:hover,
   box-shadow: var(--shadow-lift) !important;
 }
 
+
+/* ==========================================================================
+   DASHBOARD FINE-TUNE (navy #17233a / orange #c2410c / teal #0d9488)
+   One rule set for every role workspace. Loaded last, so it wins.
+   ========================================================================== */
+
+/* Brand banner on each role home: navy ink, readable tracking (at -0.04em
+   the display face ran words together), orange accents. */
+body.astra-theme .brand-banner { border-color: #e4e7ec !important; }
+body.astra-theme .brand-banner h2 {
+  color: #17233a !important;
+  letter-spacing: -0.02em !important;
+  word-spacing: 0.04em;
+}
+body.astra-theme .brand-eyebrow { color: #c2410c !important; }
+body.astra-theme .brand-banner p { color: #475569 !important; }
+body.astra-theme .brand-text-link { color: #c2410c !important; }
+body.astra-theme .brand-text-link:hover { color: #9a3412 !important; text-decoration: underline; }
+body.astra-theme .brand-art-label { color: #56657d !important; background: #ffffff !important; border-color: #e4e7ec !important; }
+body.astra-theme :is(.brand-art-spark, .brand-art-cap) {
+  background: #ffffff !important;
+  border-color: #e4e7ec !important;
+  color: #c2410c !important;
+}
+
+/* Stat values: one numeric face (some cards were monospace, some not) */
+body.astra-theme :is(.rd-stat-value, .rd-stat-value *, .dash-stat-value, .dash-stat-value *) {
+  font-family: var(--font-display, "Plus Jakarta Sans"), system-ui, sans-serif !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+body.astra-theme .dash-stat-label { color: #56657d !important; }
+
+/* Shared Back control: quiet navy outline that sits in the flow
+   (its negative bottom margin tucked it under the next card). */
+body.astra-theme .astra-page-back { margin: 12px 0 12px !important; }
+body.astra-theme .astra-back-button {
+  background: #ffffff;
+  border-color: #e4e7ec;
+  color: #334155;
+}
+body.astra-theme .astra-back-button:hover {
+  background: #ffffff;
+  border-color: #c2410c;
+  color: #c2410c;
+}
+body.astra-theme .astra-back-button:focus-visible { outline-color: #c2410c; }
+
+/* Primary actions: one solid orange with white text (5.2:1). Mid-orange
+   (500/600) fails AA with white text; blue/indigo/cyan primaries were
+   off-palette. */
+body.astra-theme :is(button, a, [role="button"]):is(.bg-orange-500, .bg-orange-600, .bg-blue-600, .bg-indigo-600, .bg-cyan-600, .bg-sky-600, .bg-primary-500, .bg-primary-600):not(:disabled) {
+  background-color: #c2410c !important;
+  border-color: #c2410c !important;
+  color: #ffffff !important;
+}
+body.astra-theme :is(button, a, [role="button"]):is(.bg-orange-500, .bg-orange-600, .bg-blue-600, .bg-indigo-600, .bg-cyan-600, .bg-sky-600, .bg-primary-500, .bg-primary-600):not(:disabled):hover {
+  background-color: #9a3412 !important;
+  border-color: #9a3412 !important;
+}
+body.astra-theme :is(button, a, [role="button"]):is(.bg-orange-500, .bg-orange-600, .bg-blue-600, .bg-indigo-600, .bg-cyan-600, .bg-sky-600):disabled {
+  background-color: #cbd5e1 !important;
+  color: #475569 !important;
+}
+/* Orange gradient tiles/avatars carrying white text */
+body.astra-theme .bg-gradient-to-br.from-orange-400.to-orange-600,
+body.astra-theme .bg-gradient-to-r.from-orange-500.to-orange-600 {
+  background-image: none !important;
+  background-color: #c2410c !important;
+}
+/* Off-palette link/tab blues and indigos -> navy ink, orange on hover */
+body.astra-theme :is(button, a):is(.text-blue-600, .text-blue-700, .text-indigo-600, .text-indigo-700) {
+  color: #c2410c !important;
+}
+
+/* Readable muted + status text (each >= 4.5:1 on white and #f4f6fa) */
+body.astra-theme :is(.text-slate-400, .text-gray-400) { color: #5b6b82 !important; }
+/* Informational blue text (stats, autosave state) -> navy ink */
+body.astra-theme :is(.text-blue-600, .text-blue-700):not(button):not(a) { color: #1e2d48 !important; }
+/* Progress bars are teal; orange badges with white text use the AA orange */
+body.astra-theme .bg-blue-600.rounded-full:is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-3, .h-full) { background-color: #0d9488 !important; }
+/* Headings explicitly marked white (dark lesson player) stay white; a
+   global heading ink rule was turning them navy on navy. */
+body.astra-theme :is(h1, h2, h3, h4).text-white { color: #ffffff !important; }
+body.astra-theme .bg-orange-500.text-white { background-color: #c2410c !important; }
+body.astra-theme .rd-workspace .dash-underline { color: #c2410c !important; }
+body.astra-theme .text-warning-600,
+body.astra-theme .text-yellow-600 { color: #a16207 !important; }
+body.astra-theme .text-orange-500 { color: #c2410c !important; }
+body.astra-theme :is(.text-amber-500, .text-amber-600) { color: #b45309 !important; }
+body.astra-theme :is(.text-emerald-500, .text-green-500) { color: #047857 !important; }
+body.astra-theme :is(.text-purple-600, .text-violet-600) { color: #6d28d9 !important; }
+/* Copper eyebrows on light surfaces (kept as-is on dark heroes) */
+body.astra-theme .text-copper-500:not(.on-dark *):not(.on-dark) { color: #c2410c; }
+
+/* Campus surfaces still carried the old copper ink */
+body.astra-theme .campus-eyebrow { color: #c2410c !important; }
+body.astra-theme .campus-notice {
+  background: #fff7ed !important;
+  border-color: #fed7aa !important;
+  color: #7c2d12;
+}
+body.astra-theme .campus-check-reason { color: #56657d !important; }

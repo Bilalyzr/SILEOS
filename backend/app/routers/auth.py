@@ -8,6 +8,7 @@ import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Response, BackgroundTasks
 from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from typing import Any, Optional
 
@@ -44,6 +45,7 @@ from app.schemas.auth import (
     VerifyEmailRequest
 )
 
+import asyncio
 import logging
 
 logger = logging.getLogger(__name__)
@@ -158,6 +160,11 @@ async def login(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password",
                 headers={"WWW-Authenticate": "Bearer"},
+            )
+        elif auth_error == "inactive":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your account is inactive. Please contact support.",
             )
         elif auth_error == "instructor_not_approved":
             raise HTTPException(
@@ -642,7 +649,7 @@ async def register(
 
             # Case-insensitive lookup to match Batch 1's checkout paths.
             code_row = db.query(ReferralCode).filter(
-                ReferralCode.code.ilike(referral_code_raw.strip())
+                func.lower(ReferralCode.code) == referral_code_raw.strip().lower()
             ).first()
             if not code_row:
                 raise ValueError("Invalid referral code")
@@ -1084,24 +1091,62 @@ async def change_password(
 async def logout(
     request: Request,
     response: Response,
-    current_user: User = Depends(AuthService.get_current_user)
 ) -> Any:
     """
-    Logout user (client should remove tokens)
+    End the session on every origin and device.
+
+    Deliberately does NOT require a valid access token. It used to depend on
+    get_current_user, so a logout that arrived without its bearer token (the
+    SPA cleared its store before the request interceptor ran) or with an
+    expired one got a 401 and did nothing: the HttpOnly refresh cookie
+    survived and the next page load silently restored the session. Now the
+    shared cookies are always cleared, and the user is identified from the
+    bearer token or, failing that, the refresh token (body or cookie) so the
+    server-side revocation still happens.
     """
+    from app.core.security import revoke_access_token, revoke_all_user_sessions
+
     _clear_shared_session(response, request)
-    # Revoke the presented access token so it cannot keep calling the API
-    # until natural expiry. (The denylist entry self-expires at the token's
-    # own `exp` — see app/core/security.py.)
+
+    user_id: Optional[str] = None
+    impersonating = False
     auth_header = request.headers.get("authorization", "")
     if auth_header.lower().startswith("bearer "):
-        from app.core.security import revoke_access_token
-        revoke_access_token(auth_header[7:].strip())
+        access = auth_header[7:].strip()
+        try:
+            claims = verify_token(access, expected_type=["access", "impersonation_access"])
+            user_id = claims.get("sub")
+            impersonating = claims.get("type") == "impersonation_access"
+            # Revoke the presented token so it cannot keep calling the API
+            # until natural expiry (the denylist entry self-expires).
+            revoke_access_token(access)
+        except Exception:
+            pass
+
+    if user_id is None:
+        refresh = None
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                refresh = body.get("refresh_token") or body.get("refreshToken")
+        except Exception:
+            pass
+        refresh = refresh or request.cookies.get(_SSO_REFRESH_COOKIE)
+        if refresh:
+            try:
+                user_id = verify_token(refresh, expected_type="refresh").get("sub")
+            except Exception:
+                pass
+
     # Kill every origin's and device's session for this user — sibling
     # subdomains keep their own localStorage tokens, which only a
-    # server-side revocation can reach.
-    from app.core.security import revoke_all_user_sessions
-    revoke_all_user_sessions(current_user.id)
+    # server-side revocation can reach. An admin ending an impersonation
+    # session only drops that token; the impersonated user stays signed in.
+    if user_id is not None and not impersonating:
+        try:
+            revoke_all_user_sessions(int(user_id))
+        except (TypeError, ValueError):
+            pass
     return {"message": "Logged out successfully"}
 
 @router.get("/me", response_model=UserResponse)
@@ -1293,6 +1338,24 @@ def _validate_federated_claims(decoded_token: dict) -> None:
         )
 
 
+def _assert_login_allowed(user: User, db: Session) -> None:
+    """Gates every login path shares with password /login: a deactivated
+    account gets no tokens, and an instructor gets none until approved.
+    Federated (Google/LinkedIn) logins used to skip both."""
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your account is inactive. Please contact support.",
+        )
+    if user.role == "instructor":
+        profile = db.query(InstructorProfile).filter(InstructorProfile.user_id == user.id).first()
+        if not profile or not profile.is_approved:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your instructor account is pending approval. Please wait for admin approval to access the system.",
+            )
+
+
 def _federated_totp_gate(user: User, otp_code: Optional[str]) -> None:
     """Apply the password-login 2FA gate (see /login ~117-139) to federated
     logins of an EXISTING matched account.
@@ -1414,7 +1477,9 @@ async def google_login(
 
     try:
         # Verify Firebase token using manual JWT verification
-        decoded_token = verify_firebase_token(token)
+        # Sync JWKS fetch (requests lib) must stay off the event loop —
+        # its DNS/connect can stall every concurrent request.
+        decoded_token = await asyncio.to_thread(verify_firebase_token, token)
 
         email = decoded_token.get("email")
         name = decoded_token.get("name", "")
@@ -1463,6 +1528,7 @@ async def google_login(
         # privileged account that must have it) is challenged here — BEFORE
         # any tokens are minted. Same shapes as the password path.
         _federated_totp_gate(user, request.get("otp_code"))
+        _assert_login_allowed(user, db)
 
         try:
             # User exists - get existing profile
@@ -1611,7 +1677,9 @@ async def complete_google_login(
 
     try:
         # Verify Firebase token
-        decoded_token = verify_firebase_token(token)
+        # Sync JWKS fetch (requests lib) must stay off the event loop —
+        # its DNS/connect can stall every concurrent request.
+        decoded_token = await asyncio.to_thread(verify_firebase_token, token)
         email = decoded_token.get("email")
         name = decoded_token.get("name", "")
         picture = decoded_token.get("picture", "")
@@ -1637,6 +1705,7 @@ async def complete_google_login(
         # enrolled, it must clear the same challenge as /login before the
         # tokens below are minted (a brand-new account cannot have TOTP).
         _federated_totp_gate(existing_user, request.get("otp_code"))
+        _assert_login_allowed(existing_user, db)
 
         profile = db.query(UserProfile).filter(UserProfile.user_id == existing_user.id).first()
 
@@ -1758,6 +1827,16 @@ async def complete_google_login(
         role=role,
     )
 
+    # Same as password registration: an instructor gets no tokens until an
+    # admin approves. JSONResponse (not raise) so the welcome email still runs.
+    if role == "instructor":
+        from fastapi.responses import JSONResponse
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content={"detail": "Registration successful! Your instructor account is pending admin approval. You will be notified once approved."},
+            background=background_tasks,
+        )
+
     # Create auth tokens
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
@@ -1866,6 +1945,8 @@ async def linkedin_login(
     name = profile.get("name", "")
     if not email:
         raise HTTPException(status_code=400, detail="Email not provided by LinkedIn")
+    if profile.get("email_verified") is not True:
+        raise HTTPException(status_code=403, detail="LinkedIn email is not verified")
 
     # Find or create user
     user = db.query(User).filter(User.user_email == email).first()
@@ -1885,6 +1966,9 @@ async def linkedin_login(
         db.add(user)
         db.commit()
         db.refresh(user)
+    else:
+        _federated_totp_gate(user, payload.get("otp_code"))
+        _assert_login_allowed(user, db)
 
     access_token = create_access_token({"sub": str(user.id)})
     refresh_token = create_refresh_token({"sub": str(user.id)})

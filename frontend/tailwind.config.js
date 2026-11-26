@@ -26,6 +26,7 @@ export default {
           300: '#fdba74',
           400: '#fb923c',
           500: '#ff751f', // Orange - Main brand color
+          550: '#c85a1a',
           600: '#ea580c',
           700: '#c2410c',
           800: '#9a3412',
@@ -33,17 +34,19 @@ export default {
           950: '#431407',
         },
         secondary: {
-          50: '#f0f9ff',
-          100: '#e0f2fe',
-          200: '#bae6fd',
-          300: '#7dd3fc',
-          400: '#38bdf8',
-          500: '#0ea5e9',
-          600: '#0284c7',
-          700: '#0369a1',
-          800: '#075985',
-          900: '#0c4a6e', // Dark Blue - Secondary brand color
-          950: '#082f49',
+          // Navy/slate (was sky blue): text-secondary-800/900 are the dark
+          // UI ink across the dashboards, so they now match the navy palette.
+          50: '#f4f6fa',
+          100: '#eaeef4',
+          200: '#e4e7ec',
+          300: '#cbd5e1',
+          400: '#94a3b8',
+          500: '#64748b',
+          600: '#475569',
+          700: '#334155',
+          800: '#1e2d48',
+          900: '#17233a',
+          950: '#0f1a2e',
         },
         success: {
           50: '#f0fdf4',
@@ -119,26 +122,30 @@ export default {
           foreground: "hsl(var(--card-foreground))",
         },
         ink: {
-          950: '#1c0e06',
-          900: '#442714',
-          800: '#17233a',
-          700: '#5c3820',
-          600: '#75543e',
-          500: '#8b522a',
-          400: '#9c7a63',
+          // Navy/slate ink (2026-10-29 layered palette; was warm brown).
+          950: '#0f1a2e',
+          900: '#17233a',
+          800: '#1e2d48',
+          700: '#334155',
+          600: '#475569',
+          500: '#56657d',
+          400: '#6b7a90',
         },
+        // Layered surfaces (2026-10-29): 50 = cards (white), 100 = page
+        // canvas, 200 = section bands/chips, 300 = borders.
         limestone: {
-          50: '#fffdf9',
-          100: '#fff8f1',
-          200: '#ffead4',
-          300: '#f3cfa8',
+          50: '#ffffff',
+          100: '#f4f6fa',
+          200: '#eaeef4',
+          300: '#e4e7ec',
           400: '#c99366',
         },
         copper: {
           200: '#ffd5a5',
           300: '#ffb875',
           400: '#ff9b54',
-          500: '#ff751f',
+          500: '#ff751f', // Orange - Main brand color
+          550: '#c85a1a',
           600: '#9a390b',
         },
         sage: {

@@ -134,6 +134,54 @@ export const STAGE_RANGES: Record<string, [number, number]> = {
 
 const COPPER_COLOR = new THREE.Color("#ff9b54");
 
+// Hero headset: Meta Quest 3S (from github.com/CourseDesignUK/Quest3s, with
+// stray controller fragments stripped). Its faceplate already faces +Z, so
+// rotation stays zero; span is its longest side (front to back) in scene
+// units; explode is how far parts drift apart in the hero, as a share of
+// that span.
+const HEADSET_MODEL = {
+  url: "/models/ar/meta-quest-3s.glb",
+  hideNodes: [] as string[],
+  rotation: [0, 0, 0] as [number, number, number],
+  span: 10.4,
+  explode: 0.16,
+};
+
+// Physically based finishes for the headset, keyed by the GLB's material
+// names (the file ships with flat placeholder colours).
+const HEADSET_FINISH: Record<string, THREE.MeshPhysicalMaterialParameters> = {
+  // Front shell: satin white polycarbonate under a light clear coat
+  Icosphere__0: {
+    color: "#efefeb",
+    roughness: 0.36,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.28,
+  },
+  // Side arms and top strap: matte textured plastic
+  "Quest_Mat.004": { color: "#e4e4e0", roughness: 0.62 },
+  "Quest_Mat.005": { color: "#e8e8e4", roughness: 0.58 },
+  // Camera clusters and inner housing: glossy black
+  "Quest_Mat.002": {
+    color: "#151618",
+    roughness: 0.4,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.18,
+  },
+  // Facial interface: soft dark fabric
+  "Material.004": { color: "#1f2023", roughness: 0.95 },
+  // Buttons
+  "Material.002": { color: "#121314", roughness: 0.35 },
+  // Pancake lenses: coated glass with a faint green reflection
+  "Material.001": {
+    color: "#0c1411",
+    roughness: 0.05,
+    metalness: 0.1,
+    clearcoat: 1,
+    emissive: "#06261a",
+    emissiveIntensity: 0.5,
+  },
+};
+
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const rangeProgress = (v: number, [a, b]: [number, number]) =>
   clamp01((v - a) / (b - a));
@@ -386,7 +434,10 @@ export class TowerScene {
   perfN = 0;
   lowPower = false;
   dpr = 1;
+  maxDpr = 1;
   visible = true;
+  warmed = false;
+  warm: Promise<void> = Promise.resolve();
   disposed = false;
   width = 1;
   height = 1;
@@ -462,21 +513,11 @@ export class TowerScene {
 
   // Articulated 3D groups for the AR/VR Learning Glass & Spatial Rig
   rigRoot = new THREE.Group();
-  glassesGroup = new THREE.Group();
-  leftLensGroup = new THREE.Group();
-  rightLensGroup = new THREE.Group();
-  leftTempleGroup = new THREE.Group();
-  rightTempleGroup = new THREE.Group();
-  visorShield!: THREE.Mesh;
 
   // Real 3D GLB AR/VR Headset & Real Meiporul AR Mathematical Model
   realHeadsetRoot = new THREE.Group();
   realHeadsetLoaded = false;
-  realWireMat = new THREE.LineBasicMaterial({
-    color: COPPER_COLOR,
-    transparent: true,
-    opacity: 0.52,
-  });
+  contactShadow!: THREE.Mesh;
   realSubAssemblies: {
     node: THREE.Object3D;
     basePos: THREE.Vector3;
@@ -484,7 +525,6 @@ export class TowerScene {
     t0: number;
     t1: number;
   }[] = [];
-  proceduralGlassesBatches: AnimatedBatch[] = [];
 
   // Holographic Learning Suite (Stage 04 & 05)
   holoGroup = new THREE.Group();
@@ -536,7 +576,9 @@ export class TowerScene {
     try {
       this.renderer = new THREE.WebGLRenderer({
         canvas,
-        antialias: this.opts.quality === "high",
+        // MSAA is cheap on current integrated GPUs; without it the white
+        // headset edges shimmer and step. Only the low tier goes without.
+        antialias: this.opts.quality !== "low",
         alpha: false,
         powerPreference: "high-performance",
       });
@@ -549,10 +591,13 @@ export class TowerScene {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
-    this.dpr = Math.min(
+    // Render at the screen's real density (Retina / HiDPI laptops are 2x);
+    // the old 1.25-1.6 caps made the scene visibly soft.
+    this.maxDpr = Math.min(
       typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1,
-      this.opts.quality === "high" ? 1.6 : 1.25
+      this.opts.quality === "low" ? 1.25 : 2
     );
+    this.dpr = this.maxDpr;
     this.renderer.setPixelRatio(this.dpr);
     this.renderer.shadowMap.enabled = this.high;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -589,7 +634,6 @@ export class TowerScene {
     this.unit = this.geo(new THREE.BoxGeometry(1, 1, 1));
     this.buildSky();
     this.buildArVrLearningWorld();
-    void this.loadRealGlbModels();
 
     if (this.opts.reducedMotion) {
       this.intro = 1;
@@ -602,23 +646,45 @@ export class TowerScene {
     );
 
     this.apply(0);
+    this.warm = this.warmUp();
+    void this.loadRealGlbModels();
+  }
 
+  /**
+   * Compile every shader before the first frame without blocking the main
+   * thread (KHR_parallel_shader_compile). The old warm-up rendered twice
+   * synchronously, and the program links froze the page for seconds; hidden
+   * stage objects are compiled too, so later scroll stages don't stall.
+   */
+  private async warmUp() {
+    const hidden: THREE.Object3D[] = [];
     const culled: THREE.Object3D[] = [];
     this.scene.traverse((obj) => {
+      if (!obj.visible) {
+        obj.visible = true;
+        hidden.push(obj);
+      }
       if (obj.frustumCulled) {
         obj.frustumCulled = false;
         culled.push(obj);
       }
     });
-    for (let i = 0; i < 2; i++) {
-      this.renderer.shadowMap.needsUpdate = true;
-      this.renderer.render(this.scene, this.camera);
+    try {
+      await this.renderer.compileAsync(this.scene, this.camera);
+    } catch {
+      // Falls back to compiling on the first render
     }
+    hidden.forEach((obj) => {
+      obj.visible = false;
+    });
     culled.forEach((obj) => {
       obj.frustumCulled = true;
     });
-
+    if (this.disposed) return;
+    this.warmed = true;
     this.apply(0);
+    this.renderer.shadowMap.needsUpdate = true;
+    this.last = performance.now();
     this.requestFrame();
   }
 
@@ -869,6 +935,72 @@ export class TowerScene {
     return this.tex(c, false);
   }
 
+  /** Honed dark granite: fine mineral speckle over soft tonal drift. */
+  private makeStoneTexture() {
+    const { c, g } = makeCanvas(1024, 1024);
+    g.fillStyle = "#2c2f34";
+    g.fillRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 160; i++) {
+      const x = Math.random() * 1024;
+      const y = Math.random() * 1024;
+      const r = 30 + Math.random() * 90;
+      const grad = g.createRadialGradient(x, y, 0, x, y, r);
+      const tone = Math.random() < 0.5 ? "255,255,255" : "0,0,0";
+      grad.addColorStop(0, `rgba(${tone},0.05)`);
+      grad.addColorStop(1, `rgba(${tone},0)`);
+      g.fillStyle = grad;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // Mineral speckle written straight into pixels: one pass instead of
+    // tens of thousands of fillRect calls (which cost ~0.5s of main thread).
+    const img = g.getImageData(0, 0, 1024, 1024);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = Math.random();
+      if (r > 0.055) continue;
+      if (r < 0.03) {
+        const k = 0.35 + Math.random() * 0.4;
+        d[i] *= 1 - k * 0.6;
+        d[i + 1] *= 1 - k * 0.6;
+        d[i + 2] *= 1 - k * 0.55;
+      } else if (r < 0.05) {
+        const k = 0.18 + Math.random() * 0.3;
+        d[i] += (120 - d[i]) * k;
+        d[i + 1] += (124 - d[i + 1]) * k;
+        d[i + 2] += (130 - d[i + 2]) * k;
+      } else {
+        const k = 0.25 + Math.random() * 0.35;
+        d[i] += (205 - d[i]) * k;
+        d[i + 1] += (196 - d[i + 1]) * k;
+        d[i + 2] += (182 - d[i + 2]) * k;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const t = this.tex(c, true);
+    t.repeat.set(2, 2);
+    return t;
+  }
+
+  /** Roughness map for the top plate: fine concentric brushing (cap UVs are planar). */
+  private makeBrushedTexture() {
+    const size = 1024;
+    const { c, g } = makeCanvas(size, size);
+    g.fillStyle = "#808080";
+    g.fillRect(0, 0, size, size);
+    const mid = size / 2;
+    for (let r = 2; r < mid; r += 1.25) {
+      const v = 96 + Math.floor(Math.random() * 64);
+      g.strokeStyle = `rgba(${v},${v},${v},${0.35 + Math.random() * 0.4})`;
+      g.lineWidth = 0.6 + Math.random() * 0.8;
+      g.beginPath();
+      g.arc(mid, mid, r, 0, Math.PI * 2);
+      g.stroke();
+    }
+    const t = this.tex(c);
+    t.colorSpace = THREE.NoColorSpace;
+    return t;
+  }
+
   private makeTextures() {
     const dotC = makeCanvas(64, 64);
     {
@@ -1040,45 +1172,6 @@ export class TowerScene {
       envMap: env,
       envMapIntensity: 1.4,
     });
-    const waveguideLensMat = stdMat({
-      color: "#38bdf8",
-      emissive: "#0c4a6e",
-      emissiveIntensity: 0.45,
-      metalness: 0.85,
-      roughness: 0.06,
-      transparent: true,
-      opacity: 0.82,
-      envMap: env,
-      envMapIntensity: 1.8,
-    });
-    const lensReticleMat = this.mat(
-      new THREE.MeshBasicMaterial({
-        map: tex.lensHud,
-        transparent: true,
-        opacity: 0.9,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      })
-    );
-    const visorGlassMat = stdMat({
-      color: "#16202a",
-      metalness: 0.9,
-      roughness: 0.05,
-      transparent: true,
-      opacity: 0.58,
-      envMap: env,
-      envMapIntensity: 2.0,
-    });
-    const cushionMat = stdMat({
-      color: "#34383e",
-      roughness: 0.88,
-      metalness: 0.05,
-    });
-    const pedestalMat = stdMat({
-      color: "#181b1f",
-      roughness: 0.78,
-      metalness: 0.18,
-    });
     const holoPolyMat = stdMat({
       color: "#d0845f",
       emissive: "#bd6a45",
@@ -1115,30 +1208,110 @@ export class TowerScene {
     ground.receiveShadow = true;
     this.scene.add(ground);
 
-    // Studio calibration turntable base
-    const baseDisc = new THREE.Mesh(
-      this.geo(new THREE.CylinderGeometry(11.5, 12.2, 0.36, 64)),
-      pedestalMat
-    );
-    baseDisc.position.set(0, 0.18, 0);
+    // Display plinth: honed stone base with chamfered edges, a satin
+    // aluminium top plate brushed in concentric rings, and a slim copper rim
+    // where the two meet. The base is lathed so its edges carry real bevels.
+    const stoneMat = stdMat({
+      map: this.makeStoneTexture(),
+      roughness: 0.86,
+      metalness: 0.02,
+      envMap: env,
+      envMapIntensity: 0.35,
+    });
+    const plateMat = stdMat({
+      color: "#4a5058",
+      roughnessMap: this.makeBrushedTexture(),
+      roughness: 0.46,
+      metalness: 0.9,
+      envMap: env,
+      envMapIntensity: 0.55,
+    });
+    const grooveMat = stdMat({
+      color: "#0b0c0e",
+      roughness: 0.7,
+      metalness: 0.3,
+    });
+
+    const baseProfile = [
+      [0, 0],
+      [12.05, 0],
+      [12.2, 0.05],
+      [12.2, 0.28],
+      [12.14, 0.33],
+      [12.02, 0.36],
+      [0, 0.36],
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    const baseGeo = this.geo(new THREE.LatheGeometry(baseProfile, 128));
+    // Lathe UVs run around and along the profile, which smears the speckle
+    // into radial streaks; project them top-down instead.
+    {
+      const pos = baseGeo.getAttribute("position");
+      const uv = baseGeo.getAttribute("uv");
+      for (let i = 0; i < pos.count; i++) {
+        uv.setXY(i, pos.getX(i) / 24.4 + 0.5, pos.getZ(i) / 24.4 + 0.5);
+      }
+      uv.needsUpdate = true;
+    }
+    const baseDisc = new THREE.Mesh(baseGeo, stoneMat);
+    baseDisc.castShadow = this.high;
     baseDisc.receiveShadow = true;
     this.scene.add(baseDisc);
 
-    const innerDisc = new THREE.Mesh(
-      this.geo(new THREE.CylinderGeometry(8.2, 8.5, 0.18, 64)),
-      titaniumDark
+    // Shadow gap between stone and plate
+    const groove = new THREE.Mesh(
+      this.geo(new THREE.TorusGeometry(8.62, 0.07, 10, 128)),
+      grooveMat
     );
-    innerDisc.position.set(0, 0.42, 0);
+    groove.rotation.x = Math.PI / 2;
+    groove.position.set(0, 0.36, 0);
+    this.scene.add(groove);
+
+    const innerDisc = new THREE.Mesh(
+      this.geo(new THREE.CylinderGeometry(8.32, 8.46, 0.15, 128)),
+      plateMat
+    );
+    innerDisc.position.set(0, 0.435, 0);
+    innerDisc.castShadow = this.high;
     innerDisc.receiveShadow = true;
     this.scene.add(innerDisc);
 
+    // Polished copper rim on the plate edge (the bevel that catches light)
     const copperRingBase = new THREE.Mesh(
-      this.geo(new THREE.TorusGeometry(8.35, 0.06, 12, 96)),
+      this.geo(new THREE.TorusGeometry(8.33, 0.035, 12, 160)),
       brushedCopper
     );
     copperRingBase.rotation.x = Math.PI / 2;
-    copperRingBase.position.set(0, 0.51, 0);
+    copperRingBase.position.set(0, 0.505, 0);
     this.scene.add(copperRingBase);
+
+    // Soft contact shadow under the floating headset, so it reads as
+    // hovering above the plate rather than pasted over it
+    const shadowCanvas = makeCanvas(256, 256);
+    {
+      const { g } = shadowCanvas;
+      const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+      grad.addColorStop(0, "rgba(0,0,0,0.62)");
+      grad.addColorStop(0.45, "rgba(0,0,0,0.32)");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 256, 256);
+    }
+    this.contactShadow = new THREE.Mesh(
+      this.geo(new THREE.PlaneGeometry(10.5, 7.5)),
+      this.mat(
+        new THREE.MeshBasicMaterial({
+          map: this.tex(shadowCanvas.c),
+          transparent: true,
+          depthWrite: false,
+          color: "#000000",
+        })
+      )
+    );
+    this.contactShadow.rotation.x = -Math.PI / 2;
+    this.contactShadow.position.set(0, 0.515, 0.2);
+    this.contactShadow.renderOrder = 1;
+    this.contactShadow.visible = false;
+    this.scene.add(this.contactShadow);
 
     // Dashed copper calibration boundary ring
     const boundaryPts: THREE.Vector3[] = [];
@@ -1204,34 +1377,12 @@ export class TowerScene {
     }
 
     this.scene.add(this.rigRoot);
-    this.rigRoot.add(this.glassesGroup);
-    this.glassesGroup.position.set(0, 3.2, 0.4);
-    this.realHeadsetRoot.position.set(0, 3.4, 0.2);
+    // Product decision: the only headset on stage is the real Meta Quest 3S
+    // GLB. Nothing procedural stands in while it fetches or if it fails.
+    this.realHeadsetRoot.position.set(0, 5.3, 0.2);
     this.rigRoot.add(this.realHeadsetRoot);
 
-    // ========================================================================
-    // STAGE 01 & 02: AR/VR GLASSES CHASSIS, BROW BAR, BRIDGE & OPTICAL RIMS
-    // ========================================================================
-    const frameBatch = this.batch(unit, titaniumDark, "fly", 0.09);
-    const limestoneBatch = this.batch(unit, limestoneBody, "fly", 0.09);
-    const copperBatch = this.batch(unit, brushedCopper, "fly", 0.08);
-    const cushionBatch = this.batch(unit, cushionMat, "fly", 0.08);
-    const sensorBatch = this.batch(
-      this.geo(new THREE.SphereGeometry(1, 12, 10)),
-      this.cyanGlowMat,
-      "xyz",
-      0.06,
-      { cast: false, receive: false }
-    );
-    this.proceduralGlassesBatches.push(
-      frameBatch,
-      limestoneBatch,
-      copperBatch,
-      cushionBatch,
-      sensorBatch
-    );
-
-    // Central optical pedestal stand supporting the glasses during calibration
+    // Central optical pedestal stand supporting the headset during calibration
     const standBatch = this.batch(unit, titaniumDark, "y", 0.12);
     standBatch.add({
       x: 0,
@@ -1254,280 +1405,66 @@ export class TowerScene {
       t1: 0.85,
     });
 
-    // Sculpted upper brow bar (spans x: -4.4 to +4.4 at y: +1.15 relative to glasses center 3.2 -> y=4.35)
-    const gy = 3.2;
-    const gz = 0.4;
-
-    // Main Titanium & Limestone Brow-Bar segments
-    limestoneBatch.add({
-      x: 0,
-      y: gy + 1.18,
-      z: gz + 0.55,
-      sx: 8.6,
-      sy: 0.32,
-      sz: 0.62,
-      t0: 0.01,
-      fromY: 1.8,
-    });
-    copperBatch.add({
-      x: 0,
-      y: gy + 1.36,
-      z: gz + 0.58,
-      sx: 8.7,
-      sy: 0.07,
-      sz: 0.66,
-      t0: 0.03,
-      fromY: 2.0,
-    });
-    frameBatch.add({
-      x: 0,
-      y: gy + 1.0,
-      z: gz + 0.48,
-      sx: 8.4,
-      sy: 0.16,
-      sz: 0.56,
-      t0: 0.02,
-      fromY: 1.4,
-    });
-
-    // Ergonomic Nose Bridge Saddle
-    copperBatch.add({
-      x: 0,
-      y: gy + 0.25,
-      z: gz + 0.65,
-      sx: 1.15,
-      sy: 0.24,
-      sz: 0.45,
-      t0: 0.05,
-      fromY: -1.2,
-    });
-    frameBatch.add({
-      x: -0.48,
-      y: gy - 0.18,
-      z: gz + 0.58,
-      sx: 0.18,
-      sy: 0.72,
-      sz: 0.36,
-      rz: -0.28,
-      t0: 0.06,
-      fromY: -1.4,
-    });
-    frameBatch.add({
-      x: 0.48,
-      y: gy - 0.18,
-      z: gz + 0.58,
-      sx: 0.18,
-      sy: 0.72,
-      sz: 0.36,
-      rz: 0.28,
-      t0: 0.06,
-      fromY: -1.4,
-    });
-
-    // Left and Right Optical Lens Rims (centered at x = -2.35 and x = +2.35)
-    for (const side of [-1, 1]) {
-      const lx = side * 2.35;
-      // Lower rim
-      frameBatch.add({
-        x: lx,
-        y: gy - 0.88,
-        z: gz + 0.52,
-        sx: 3.3,
-        sy: 0.22,
-        sz: 0.52,
-        t0: 0.08,
-        fromY: -1.8,
-      });
-      copperBatch.add({
-        x: lx,
-        y: gy - 1.01,
-        z: gz + 0.55,
-        sx: 3.1,
-        sy: 0.06,
-        sz: 0.54,
-        t0: 0.1,
-        fromY: -2.0,
-      });
-      // Outer vertical stile
-      limestoneBatch.add({
-        x: side * 4.12,
-        y: gy + 0.12,
-        z: gz + 0.42,
-        sx: 0.36,
-        sy: 2.05,
-        sz: 0.65,
-        t0: 0.09,
-        fromY: 1.5,
-      });
-      // Inner vertical stile near bridge
-      frameBatch.add({
-        x: side * 0.68,
-        y: gy + 0.15,
-        z: gz + 0.54,
-        sx: 0.24,
-        sy: 1.75,
-        sz: 0.48,
-        t0: 0.09,
-        fromY: 1.2,
-      });
-      // Precision Copper Hinge Block
-      copperBatch.add({
-        x: side * 4.42,
-        y: gy + 0.45,
-        z: gz + 0.18,
-        sx: 0.48,
-        sy: 0.62,
-        sz: 0.85,
-        t0: 0.12,
-        fromY: 1.5,
-      });
-      // Forehead & cheek soft cushion pads
-      cushionBatch.add({
-        x: lx,
-        y: gy + 0.95,
-        z: gz + 0.08,
-        sx: 3.1,
-        sy: 0.24,
-        sz: 0.35,
-        t0: 0.14,
-        fromY: 1.0,
-      });
-    }
-
-    // Eye-tracking & LiDAR sensor array along brow and bridge (Stage 02-03)
-    for (const sx of [-3.8, -2.35, -1.1, 0, 1.1, 2.35, 3.8]) {
-      sensorBatch.add({
-        x: sx,
-        y: gy + 1.18,
-        z: gz + 0.88,
-        sx: 0.09,
-        sy: 0.09,
-        sz: 0.09,
-        t0: 0.28 + Math.abs(sx) * 0.01,
-      });
-    }
-
-    // ========================================================================
-    // STAGE 02-03: DUAL WAVEGUIDE LENSES, PANCAKE OPTICS & VISOR SHIELD
-    // ========================================================================
-    const lensCylGeo = this.geo(
-      new THREE.CylinderGeometry(1.45, 1.45, 0.14, 48)
-    );
-    lensCylGeo.rotateX(Math.PI / 2);
-
-    const reticlePlaneGeo = this.geo(new THREE.PlaneGeometry(2.6, 2.6));
-    const ringTorusGeo = this.geo(new THREE.TorusGeometry(1.48, 0.06, 16, 64));
-    const innerRingGeo = this.geo(new THREE.TorusGeometry(1.08, 0.035, 12, 48));
-
-    for (const [side, group] of [
-      [-1, this.leftLensGroup] as const,
-      [1, this.rightLensGroup] as const,
-    ]) {
-      group.position.set(side * 2.35, 0.12, 0.56);
-      this.glassesGroup.add(group);
-
-      const primaryLens = new THREE.Mesh(lensCylGeo, waveguideLensMat);
-      primaryLens.scale.set(1.12, 0.82, 1);
-      group.add(primaryLens);
-
-      const outerCopperBezel = new THREE.Mesh(ringTorusGeo, brushedCopper);
-      outerCopperBezel.scale.set(1.12, 0.82, 1);
-      outerCopperBezel.position.z = 0.06;
-      group.add(outerCopperBezel);
-
-      const innerPancakeRing = new THREE.Mesh(innerRingGeo, warmGold);
-      innerPancakeRing.scale.set(1.12, 0.82, 1);
-      innerPancakeRing.position.z = -0.05;
-      group.add(innerPancakeRing);
-
-      const hudPlane = new THREE.Mesh(reticlePlaneGeo, lensReticleMat);
-      hudPlane.scale.set(1.05, 0.78, 1);
-      hudPlane.position.z = 0.09;
-      group.add(hudPlane);
-    }
-
-    // Wrap-around curved front visor shield
-    const visorGeo = this.geo(
-      new THREE.CylinderGeometry(
-        4.65,
-        4.65,
-        2.15,
-        64,
-        1,
-        true,
-        -Math.PI * 0.34,
-        Math.PI * 0.68
-      )
-    );
-    this.visorShield = new THREE.Mesh(visorGeo, visorGlassMat);
-    this.visorShield.position.set(0, 0.15, -3.55);
-    this.glassesGroup.add(this.visorShield);
-
-    // ========================================================================
-    // STAGE 03: ARTICULATED TEMPLE COMPUTE ARMS (LEFT & RIGHT)
-    // ========================================================================
-    for (const [side, tGroup] of [
-      [-1, this.leftTempleGroup] as const,
-      [1, this.rightTempleGroup] as const,
-    ]) {
-      tGroup.position.set(side * 4.42, 0.45, 0.15);
-      this.glassesGroup.add(tGroup);
-
-      // Main carbon/limestone temple arm extending from z=0 to z=-5.6
-      this.box(limestoneBody, 0, 0, -2.6, 0.26, 0.44, 5.2, tGroup);
-      // Exposed copper neural heat-pipe along outer temple
-      this.box(
-        brushedCopper,
-        side * 0.15,
-        0.04,
-        -2.2,
-        0.06,
-        0.16,
-        4.1,
-        tGroup
-      );
-      // Neural Compute Module pod
-      this.box(titaniumDark, side * 0.08, 0, -1.6, 0.34, 0.54, 1.6, tGroup);
-      // Glowing neural compute status strip
-      this.box(
-        this.litMat,
-        side * 0.26,
-        0.08,
-        -1.6,
-        0.03,
-        0.09,
-        1.2,
-        tGroup,
-        false
-      );
-      // Spatial Audio directional speaker pod
-      this.box(titaniumDark, -side * 0.08, -0.26, -3.6, 0.28, 0.32, 0.95, tGroup);
-      this.box(brushedCopper, -side * 0.23, -0.26, -3.6, 0.04, 0.2, 0.7, tGroup);
-      // Curved ergonomic ear tip
-      const tip = this.box(
-        cushionMat,
-        0,
-        -0.38,
-        -5.45,
-        0.24,
-        0.34,
-        1.4,
-        tGroup
-      );
-      tip.rotation.x = 0.38;
-
-      // Beacon status LED on temple hinge
-      const led = new THREE.Mesh(
-        this.geo(new THREE.SphereGeometry(0.09, 10, 8)),
-        this.beaconMat
-      );
-      led.position.set(side * 0.22, 0.22, -0.2);
-      tGroup.add(led);
-    }
-
     // ========================================================================
     // STAGE 02-03: TWIN PRECISION OPTICAL CALIBRATION GANTRIES
     // ========================================================================
+    // Each gantry is a bench-mounted optical calibration arm: weighted base
+    // with bolts, anodized column with clamp collars, a jointed boom with a
+    // parallel stay rod, and a sensor head with a glass lens and LED ring.
+    const powderCoat = stdMat({
+      color: "#25282d",
+      roughness: 0.68,
+      metalness: 0.35,
+      envMap: env,
+      envMapIntensity: 0.6,
+    });
+    const anodized = stdMat({
+      color: "#b4bac2",
+      roughness: 0.3,
+      metalness: 0.92,
+      envMap: env,
+      envMapIntensity: 0.9,
+    });
+    const housing = stdMat({
+      color: "#17181b",
+      roughness: 0.42,
+      metalness: 0.25,
+      envMap: env,
+      envMapIntensity: 0.7,
+    });
+    const lensGlass = stdMat({
+      color: "#06090c",
+      roughness: 0.04,
+      metalness: 0.6,
+      envMap: env,
+      envMapIntensity: 1.6,
+    });
+    const cableMat = stdMat({ color: "#0e0f11", roughness: 0.75 });
+
+    const cyl = (r: number, h: number, seg = 32, rTop = r) =>
+      this.geo(new THREE.CylinderGeometry(rTop, r, h, seg));
+    const part = (
+      geo: THREE.BufferGeometry,
+      mat: THREE.Material,
+      parent: THREE.Object3D,
+      x: number,
+      y: number,
+      z: number,
+      rx = 0,
+      rz = 0
+    ) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.rotation.set(rx, 0, rz);
+      m.castShadow = this.high;
+      m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    };
+    const ring = (r: number, tube: number) =>
+      this.geo(new THREE.TorusGeometry(r, tube, 10, 48));
+    const boltGeo = cyl(0.055, 0.06, 6);
+
     for (const [side, gantry, arm] of [
       [-1, this.leftGantry, this.leftGantryArm] as const,
       [1, this.rightGantry, this.rightGantryArm] as const,
@@ -1535,18 +1472,61 @@ export class TowerScene {
       gantry.position.set(side * 7.2, 0.5, 0.4);
       this.scene.add(gantry);
 
-      this.box(titaniumDark, 0, 0.3, 0, 1.4, 0.6, 1.4, gantry);
-      this.box(brushedCopper, 0, 2.2, 0, 0.36, 3.4, 0.36, gantry);
+      // Weighted base: chamfered disc plus a raised boss, four cap bolts
+      part(cyl(0.82, 0.22, 48, 0.76), powderCoat, gantry, 0, 0.11, 0);
+      part(cyl(0.48, 0.14, 40, 0.42), powderCoat, gantry, 0, 0.29, 0);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        part(boltGeo, anodized, gantry, Math.cos(a) * 0.6, 0.25, Math.sin(a) * 0.6);
+      }
+
+      // Column with clamp collars and a copper index ring
+      part(cyl(0.14, 3.3), anodized, gantry, 0, 1.99, 0);
+      part(cyl(0.21, 0.2), powderCoat, gantry, 0, 0.46, 0);
+      part(cyl(0.22, 0.26), powderCoat, gantry, 0, 3.5, 0);
+      part(ring(0.22, 0.022), brushedCopper, gantry, 0, 3.36, 0, Math.PI / 2);
+
       arm.position.set(0, 3.8, 0);
       gantry.add(arm);
-      this.box(limestoneBody, -side * 1.1, 0, 0, 2.4, 0.26, 0.28, arm);
-      this.box(brushedCopper, -side * 2.1, -0.35, 0, 0.38, 0.7, 0.38, arm);
-      const emitter = new THREE.Mesh(
-        this.geo(new THREE.SphereGeometry(0.14, 12, 10)),
-        this.cyanGlowMat
+
+      // Shoulder joint: hub on the Z axis with copper bearing rings
+      part(cyl(0.27, 0.44), housing, arm, 0, 0, 0, Math.PI / 2);
+      part(ring(0.27, 0.024), brushedCopper, arm, 0, 0, 0.22);
+      part(ring(0.27, 0.024), brushedCopper, arm, 0, 0, -0.22);
+
+      // Boom with a parallel stay rod and link blocks
+      const reach = 2.2;
+      part(cyl(0.1, reach - 0.3), anodized, arm, -side * (reach / 2), 0, 0, 0, Math.PI / 2);
+      part(cyl(0.035, reach - 0.4), anodized, arm, -side * (reach / 2), 0.2, 0, 0, Math.PI / 2);
+      this.box(housing, -side * 0.32, 0.1, 0, 0.12, 0.34, 0.16, arm);
+      this.box(housing, -side * (reach - 0.32), 0.1, 0, 0.12, 0.34, 0.16, arm);
+
+      // Elbow hub, wrist and sensor head
+      const tip = -side * reach;
+      part(cyl(0.18, 0.36), housing, arm, tip, 0, 0, Math.PI / 2);
+      part(ring(0.18, 0.018), brushedCopper, arm, tip, 0, 0.18);
+      part(cyl(0.075, 0.34), anodized, arm, tip, -0.32, 0);
+      part(cyl(0.2, 0.42, 32, 0.17), housing, arm, tip, -0.66, 0);
+      part(cyl(0.13, 0.04), lensGlass, arm, tip, -0.885, 0);
+      part(ring(0.165, 0.016), this.cyanGlowMat, arm, tip, -0.88, 0, Math.PI / 2);
+
+      // Signal cable along the boom, looping down behind the shoulder
+      const cablePath = new THREE.CatmullRomCurve3([
+        vec3(tip + side * 0.12, -0.5, 0.14),
+        vec3(tip + side * 0.2, 0.08, 0.14),
+        vec3(-side * (reach / 2), 0.13, 0.13),
+        vec3(-side * 0.3, 0.1, 0.16),
+        vec3(side * 0.05, -0.25, 0.32),
+        vec3(side * 0.12, -0.75, 0.22),
+      ]);
+      part(
+        this.geo(new THREE.TubeGeometry(cablePath, 48, 0.028, 8, false)),
+        cableMat,
+        arm,
+        0,
+        0,
+        0
       );
-      emitter.position.set(-side * 2.3, -0.55, 0);
-      arm.add(emitter);
     }
 
     // ========================================================================
@@ -1692,60 +1672,6 @@ export class TowerScene {
       b: [number, number, number]
     ) => bpVerts.push(...a, ...b);
 
-    // Pedestal radial & concentric CAD lines
-    for (const rad of [4.2, 8.35, 11.5]) {
-      const segs = 48;
-      for (let i = 0; i < segs; i++) {
-        const a0 = (i / segs) * Math.PI * 2;
-        const a1 = ((i + 1) / segs) * Math.PI * 2;
-        pushSeg(
-          [Math.cos(a0) * rad, 0.52, Math.sin(a0) * rad],
-          [Math.cos(a1) * rad, 0.52, Math.sin(a1) * rad]
-        );
-      }
-    }
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      pushSeg(
-        [Math.cos(a) * 2.5, 0.52, Math.sin(a) * 2.5],
-        [Math.cos(a) * 11.5, 0.52, Math.sin(a) * 11.5]
-      );
-    }
-
-    // CAD wireframe of the AR/VR Glasses front frame, lenses, temples, and projection frustum
-    const wy = 3.2;
-    const wz = 0.95;
-    // Brow & bottom frame lines
-    pushSeg([-4.4, wy + 1.25, wz], [4.4, wy + 1.25, wz]);
-    pushSeg([-4.4, wy + 1.0, wz], [4.4, wy + 1.0, wz]);
-    // Left & right lens octagons in CAD wireframe
-    for (const side of [-1, 1]) {
-      const cx = side * 2.35;
-      const cy = wy + 0.12;
-      const rx = 1.65;
-      const ry = 1.15;
-      const N = 24;
-      for (let i = 0; i < N; i++) {
-        const a0 = (i / N) * Math.PI * 2;
-        const a1 = ((i + 1) / N) * Math.PI * 2;
-        pushSeg(
-          [cx + Math.cos(a0) * rx, cy + Math.sin(a0) * ry, wz],
-          [cx + Math.cos(a1) * rx, cy + Math.sin(a1) * ry, wz]
-        );
-        pushSeg(
-          [cx + Math.cos(a0) * rx * 0.68, cy + Math.sin(a0) * ry * 0.68, wz],
-          [cx + Math.cos(a1) * rx * 0.68, cy + Math.sin(a1) * ry * 0.68, wz]
-        );
-      }
-      // Temple wireframe lines
-      pushSeg([side * 4.4, wy + 0.65, wz], [side * 4.4, wy + 0.65, wz - 5.4]);
-      pushSeg([side * 4.4, wy + 0.25, wz], [side * 4.4, wy + 0.25, wz - 5.4]);
-      // Projection frustum rays up to hologram sphere
-      pushSeg([cx - 1.1, cy, wz], [-2.2, 6.3, 0.6]);
-      pushSeg([cx + 1.1, cy, wz], [2.2, 6.3, 0.6]);
-      pushSeg([cx, cy + 0.9, wz], [0, 7.8, 0.6]);
-    }
-
     // CAD wireframe of the upper Orbital Knowledge Sphere
     for (let ring = 0; ring < 3; ring++) {
       const N = 36;
@@ -1831,7 +1757,7 @@ export class TowerScene {
 
   private async loadRealGlbModels() {
     try {
-      const res = await fetch("/models/ar/apple-vision-pro.glb");
+      const res = await fetch(HEADSET_MODEL.url);
       if (!res.ok || this.disposed) return;
       const buf = await res.arrayBuffer();
       if (this.disposed) return;
@@ -1840,6 +1766,10 @@ export class TowerScene {
       if (this.disposed) return;
 
       const model = gltf.scene;
+      for (const name of HEADSET_MODEL.hideNodes) {
+        const node = model.getObjectByName(name);
+        if (node) node.removeFromParent();
+      }
       model.updateMatrixWorld(true);
 
       const box = new THREE.Box3().setFromObject(model);
@@ -1850,105 +1780,91 @@ export class TowerScene {
       model.position.sub(center);
       pivot.add(model);
 
-      // Orient front laminated glass visor (+X in GLB world) toward +Z (viewer)
-      pivot.rotation.y = -Math.PI / 2;
+      // Turn the front faceplate toward the viewer (+Z)
+      pivot.rotation.set(
+        HEADSET_MODEL.rotation[0],
+        HEADSET_MODEL.rotation[1],
+        HEADSET_MODEL.rotation[2]
+      );
       const maxSpan = Math.max(size.x, size.y, size.z, 0.001);
-      const targetSpan = 10.6;
-      pivot.scale.setScalar(targetSpan / maxSpan);
+      pivot.scale.setScalar(HEADSET_MODEL.span / maxSpan);
 
-      this.materials.push(this.realWireMat);
-
-      // Enhance PBR materials under RoomEnvironment & extract copper CAD wireframe edges
+      // Swap the placeholder materials for physically based finishes
       model.traverse((obj: any) => {
         if (!obj?.isMesh) return;
         obj.castShadow = this.high;
         obj.receiveShadow = this.high;
-
-        const mats = Array.isArray(obj.material)
-          ? obj.material
-          : obj.material
-          ? [obj.material]
-          : [];
-        for (const m of mats) {
-          if (!m) continue;
-          m.envMap = this.envTex;
-          if (typeof m.envMapIntensity === "number") {
-            m.envMapIntensity = 1.75;
-          }
-          m.needsUpdate = true;
-        }
-
-        const geo = obj.geometry as THREE.BufferGeometry | undefined;
-        const posCount = geo?.getAttribute("position")?.count ?? 0;
-        if (geo && posCount >= 120 && posCount <= 18000) {
-          try {
-            const edgeGeo = this.geo(new THREE.EdgesGeometry(geo, 30));
-            const wireSeg = new THREE.LineSegments(edgeGeo, this.realWireMat);
-            wireSeg.renderOrder = 2;
-            obj.add(wireSeg);
-          } catch {
-            // Skip edge extraction on non-manifold sub-meshes
-          }
-        }
+        const finish = HEADSET_FINISH[obj.material?.name];
+        obj.material = this.mat(
+          new THREE.MeshPhysicalMaterial({
+            color: "#d8d8d4",
+            roughness: 0.5,
+            metalness: 0,
+            ...finish,
+            envMap: this.envTex,
+            envMapIntensity: 1.1,
+          })
+        );
       });
 
-      // Bind real engineering sub-assemblies inside apple-vision-pro.glb for scroll-driven exploded -> assembled animation
-      // In QYiyPSizLHGUrqw local coordinates: +X = Front Visor, -X = Rear Solo Band, ±Y = Right/Left, -Z = Top
-      const explodedSpec: {
-        name: string;
-        dx: number;
-        dy: number;
-        dz: number;
-        t0: number;
-        t1: number;
-      }[] = [
-        // Curved Laminated Front Glass Shield & Bezel
-        { name: "jjJIZDrSILBzxpu", dx: 5.2, dy: 0, dz: 0, t0: 0.22, t1: 0.50 },
-        { name: "sAgjMlMZDvwGuaG", dx: 4.0, dy: 0, dz: 0, t0: 0.20, t1: 0.48 },
-        { name: "ueCvCVRqPVTUdjQ", dx: 3.2, dy: 0, dz: 0, t0: 0.18, t1: 0.46 },
-        // Digital Crown & Top Capture Button
-        { name: "sdZTCdioMLSEJyx", dx: 1.6, dy: 0, dz: -2.6, t0: 0.16, t1: 0.40 },
-        // Machined Aluminum Unibody Frame
-        { name: "ebhwPuFAweGgfLf", dx: 1.1, dy: 0, dz: 0, t0: 0.06, t1: 0.26 },
-        // Left Pancake Optical Lens Barrel & Eye-Tracking Ring
-        { name: "cqDpjysIDbeaHGW", dx: -1.8, dy: -2.2, dz: 0, t0: 0.10, t1: 0.34 },
-        { name: "zpoQgybStAEjzdB", dx: -2.4, dy: -2.6, dz: 0, t0: 0.12, t1: 0.36 },
-        // Right Pancake Optical Lens Barrel & Eye-Tracking Ring
-        { name: "dQauJkamRIzUDkH", dx: -1.8, dy: 2.2, dz: 0, t0: 0.10, t1: 0.34 },
-        { name: "SWQhQzMpkCoHddc", dx: -2.4, dy: 2.6, dz: 0, t0: 0.12, t1: 0.36 },
-        // Internal Optical Shroud
-        { name: "mVSPBjPnCvaDnYB", dx: -1.4, dy: 0, dz: 0, t0: 0.12, t1: 0.34 },
-        // Modular Light Seal & Face Cushion
-        { name: "ILTUsvoAEbTklIF", dx: -3.6, dy: 0, dz: 0, t0: 0.20, t1: 0.44 },
-        // Spatial Audio Straps & Side Fit Dial
-        { name: "oUqvyVjpvXutbGz", dx: -5.2, dy: 0, dz: 0, t0: 0.26, t1: 0.50 },
-        { name: "hXmiHnglcDqNZLA", dx: -5.8, dy: -1.6, dz: 0, t0: 0.28, t1: 0.52 },
-        // 3D Knitted Solo Loop Headband
-        { name: "nIENOhThDsFhBdC", dx: -8.2, dy: 0, dz: 0, t0: 0.30, t1: 0.54 },
-      ];
-
+      // Scroll-driven exploded -> assembled animation. Each part drifts out
+      // from the headset centre along its own direction, then locks home
+      // across Stages 01..03 (outer parts later, so the shell closes last).
       this.realSubAssemblies = [];
-      for (const spec of explodedSpec) {
-        const subNode = model.getObjectByName(spec.name);
-        if (subNode) {
-          this.realSubAssemblies.push({
-            node: subNode,
-            basePos: subNode.position.clone(),
-            explodeOffset: new THREE.Vector3(spec.dx, spec.dy, spec.dz),
-            t0: spec.t0,
-            t1: spec.t1,
-          });
-        }
+      const parts: { node: THREE.Object3D; dir: THREE.Vector3 }[] = [];
+      const centreWorld = new THREE.Box3().setFromObject(model).getCenter(
+        new THREE.Vector3()
+      );
+      model.traverse((obj: any) => {
+        if (!obj?.isMesh || !obj.parent) return;
+        const partBox = new THREE.Box3().setFromObject(obj);
+        // Small trims (buttons, sensors) stay attached; floating alone they
+        // read as stray fragments rather than an assembly.
+        const partSpan = partBox.getSize(new THREE.Vector3()).length();
+        if (partSpan < maxSpan * 0.08) return;
+        const c = partBox.getCenter(new THREE.Vector3()).sub(centreWorld);
+        parts.push({ node: obj, dir: c });
+      });
+      const reach = Math.max(...parts.map((p) => p.dir.length()), 0.001);
+      for (const part of parts) {
+        const k = part.dir.length() / reach;
+        const push =
+          part.dir.length() < 1e-6
+            ? new THREE.Vector3(0, 0, 0)
+            : part.dir
+                .clone()
+                .setLength(HEADSET_MODEL.explode * maxSpan * (0.35 + k));
+        // Express the push in the parent's local space so nested transforms stay correct
+        const inv = new THREE.Matrix4()
+          .copy(part.node.parent!.matrixWorld)
+          .invert();
+        const offset = centreWorld
+          .clone()
+          .add(push)
+          .applyMatrix4(inv)
+          .sub(centreWorld.clone().applyMatrix4(inv));
+        const t0 = 0.06 + k * 0.22;
+        this.realSubAssemblies.push({
+          node: part.node,
+          basePos: part.node.position.clone(),
+          explodeOffset: offset,
+          t0,
+          t1: t0 + 0.24,
+        });
       }
 
+      // Compile the headset's materials off the main thread before mounting
+      await this.warm;
+      if (this.disposed) return;
+      try {
+        await this.renderer.compileAsync(pivot, this.camera, this.scene);
+      } catch {
+        // Compiles on first render instead
+      }
+      if (this.disposed) return;
       this.realHeadsetRoot.add(pivot);
       this.realHeadsetLoaded = true;
-
-      // Hide procedural box-built glasses once real 3D GLB AR/VR Headset is mounted
-      this.glassesGroup.visible = false;
-      for (const b of this.proceduralGlassesBatches) {
-        if (b.mesh) b.mesh.visible = false;
-      }
+      this.contactShadow.visible = true;
 
       this.apply(0);
       this.renderer.shadowMap.needsUpdate = true;
@@ -1994,6 +1910,14 @@ export class TowerScene {
         }
       });
 
+      await this.warm;
+      if (this.disposed) return;
+      try {
+        await this.renderer.compileAsync(mathWrap, this.camera, this.scene);
+      } catch {
+        // Compiles on first render instead
+      }
+      if (this.disposed) return;
       this.holoCore.clear();
       this.holoCore.add(mathWrap);
       this.requestFrame();
@@ -2015,6 +1939,7 @@ export class TowerScene {
 
   private frame = (now: number) => {
     this.raf = 0;
+    if (!this.warmed) return;
     const rawDt = Math.max(0.001, (now - (this.last || now)) / 1000);
     const dt = Math.min(0.1, rawDt);
     this.last = now;
@@ -2069,15 +1994,24 @@ export class TowerScene {
     const ratio = this.perfSlow / this.perfN;
     this.perfSlow = 0;
     this.perfN = 0;
+    // Step resolution down gently when frames run slow, never below 1x
+    // (sub-1x is what made the scene blurry), and step back up once the
+    // GPU keeps up again.
     if (ratio >= 0.5) {
-      if (this.dpr > 0.71) {
-        this.dpr = Math.max(0.7, Math.min(this.dpr * 0.75, 0.8));
-        this.renderer.setPixelRatio(this.dpr);
-        this.renderer.setSize(this.width, this.height, false);
+      if (this.dpr > 1.01) {
+        this.setDpr(Math.max(1, this.dpr * 0.85));
       } else {
         this.lowPower = true;
       }
+    } else if (ratio <= 0.1 && this.dpr < this.maxDpr - 0.01) {
+      this.setDpr(Math.min(this.maxDpr, this.dpr * 1.15));
     }
+  }
+
+  private setDpr(dpr: number) {
+    this.dpr = dpr;
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(this.width, this.height, false);
   }
 
   private fitDistance(
@@ -2160,33 +2094,23 @@ export class TowerScene {
     this.lineMat.opacity = this.realHeadsetLoaded
       ? baseWireOpacity * 0.28
       : baseWireOpacity;
-    this.realWireMat.opacity =
-      easeInOutCubic(this.intro) *
-      lerp(0.68, 0.24, pStruct) *
-      lerp(1, 0.12, smoothstep01(pFin));
 
     this.boundaryMat.opacity =
       0.75 * easeOutCubic(clamp01(effectiveBuild * 4));
 
-    // Update all instanced batches (turntable always updates; procedural glasses hidden once real GLB loads)
+    // Update all instanced batches (turntable, pedestal, gantries)
     for (const b of this.batches) {
       b.update(effectiveBuild);
     }
-    if (this.realHeadsetLoaded) {
-      for (const b of this.proceduralGlassesBatches) {
-        if (b.mesh) b.mesh.visible = false;
-      }
-      this.glassesGroup.visible = false;
-    }
 
-    // Gentle floating levitation of the AR/VR glasses / Real 3D Headset
+    // Gentle floating levitation of the Quest 3S headset
     const floatOffset = this.opts.reducedMotion
       ? 0
       : Math.sin(clk * 1.3) * 0.14;
 
     if (this.realHeadsetLoaded) {
       this.realHeadsetRoot.visible = true;
-      this.realHeadsetRoot.position.y = 3.45 + floatOffset;
+      this.realHeadsetRoot.position.y = 5.3 + floatOffset;
       this.realHeadsetRoot.rotation.z = this.opts.reducedMotion
         ? 0
         : Math.sin(clk * 0.7) * 0.022;
@@ -2211,48 +2135,7 @@ export class TowerScene {
           .addScaledVector(sub.explodeOffset, explodeFactor);
       }
     } else {
-      // Fallback procedural assembly while GLB is fetching
-      const lensProg = easeOutCubic(
-        rangeProgress(effectiveBuild, [0.12, 0.34])
-      );
-      this.leftLensGroup.visible = lensProg > 0.01;
-      this.rightLensGroup.visible = lensProg > 0.01;
-      const lensScale = Math.max(0.001, lensProg);
-      this.leftLensGroup.scale.setScalar(lensScale);
-      this.rightLensGroup.scale.setScalar(lensScale);
-      this.leftLensGroup.position.z = 0.56 + (1 - lensProg) * 1.6;
-      this.rightLensGroup.position.z = 0.56 + (1 - lensProg) * 1.6;
-
-      const visorProg = easeOutCubic(
-        rangeProgress(effectiveBuild, [0.18, 0.42])
-      );
-      this.visorShield.visible = visorProg > 0.01;
-      this.visorShield.scale.set(
-        Math.max(0.001, visorProg),
-        Math.max(0.001, visorProg),
-        Math.max(0.001, visorProg)
-      );
-      this.visorShield.position.y = 0.15 + (1 - visorProg) * 1.2;
-
-      const templeProg = easeInOutCubic(
-        rangeProgress(effectiveBuild, [0.28, 0.52])
-      );
-      this.leftTempleGroup.visible = templeProg > 0.01;
-      this.rightTempleGroup.visible = templeProg > 0.01;
-      const templeScale = Math.max(
-        0.001,
-        smoothstep01(clamp01(templeProg * 1.4))
-      );
-      this.leftTempleGroup.scale.setScalar(templeScale);
-      this.rightTempleGroup.scale.setScalar(templeScale);
-      const foldAngle = (1 - templeProg) * 1.25;
-      this.leftTempleGroup.rotation.y = foldAngle;
-      this.rightTempleGroup.rotation.y = -foldAngle;
-
-      this.glassesGroup.position.y = 3.2 + floatOffset;
-      this.glassesGroup.rotation.z = this.opts.reducedMotion
-        ? 0
-        : Math.sin(clk * 0.7) * 0.025;
+      this.realHeadsetRoot.visible = false;
     }
 
     // 4. Precision Calibration Gantries (active during Stages 02-04, retract in Stage 05)
