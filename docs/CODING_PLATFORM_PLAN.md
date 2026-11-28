@@ -1,6 +1,6 @@
 # Live Coding Platform: Implementation Plan
 
-Status: **Phase 0 and Phase 1 done.** **Phase 2 built and verified on dev** (lesson practice blocks, drafts, curriculum editor). Owner: to be assigned.
+Status: **Phase 0 and Phase 1 done.** **Phase 2 done** (lesson practice blocks, drafts, curriculum editor). **Phase 3 done** (analytics, instructor report, learner progress; certificate setting and per-challenge weights still open). **Phase 4 built on dev** (live class challenges, results board, solution reveal; gradebook link still open). **Phase 5 built on dev** (review comments and queue, pair rooms over WebSocket; production nginx change still needs approval). **Phase 6 built on dev** (pacing, queue backpressure, queue metrics; HTTP load test not run). Owner: to be assigned.
 Last reviewed: 2026-11-26.
 
 Goal: let students write, run, test and submit code inside SILEOS, during live classes and while watching recorded lessons, with automatic progress saving and instructor analytics.
@@ -154,6 +154,28 @@ Limits and follow-ups:
 
 **Done when:** an instructor can see pass rates and failing cases for a challenge, and a student can see their scores over time.
 
+**Phase 3 result (built on dev, 2026-11-27):**
+- Per-case time and memory were already stored on `CodingCaseResult` by the Phase 0 judge path. No schema change was needed.
+- Ranking: score first, then total judge time, then peak memory, then submit time (`ranking_key` in `coding_analytics_service.py`). Per-challenge weights are not built yet; the order is fixed.
+- `GET /utporul/coding/courses/{id}/metrics`: pass rate, learners attempted and passed, total submissions, median minutes to first pass, top failing test cases (ordinal, visibility and failure counts only, never inputs or expected outputs), and a leaderboard of the top 50 learners.
+- `GET /utporul/coding/courses/{id}/metrics.csv`: one row per learner per challenge, cells sanitised by `csv_safety`. Editors only.
+- `GET /utporul/coding/learner/progress`: the learner's own challenges, best scores, attempts, first pass and the last 20 submissions.
+- Frontend: `InstructorReport` in Coding Studio; a progress panel on `/coding`; formatting helpers in `metricsFormat.ts`.
+- Tests: 5 backend tests in `tests/test_coding_analytics.py`; 4 frontend formatting tests. The full Vitest suite passed (23 tests) and the production build succeeded.
+- Not done: the certificate completion criteria (a per-course setting) and per-challenge tie-break weights. Both stay open for a follow-up.
+- Not done: browser (Playwright) run of the new screens. Not committed or pushed.
+
+**Phase 4 result (built on dev, 2026-11-27):**
+- Data: `live_coding_challenges` (one row per push: status open or closed, graded flag, instructions, model solution, reveal time) and `live_coding_submissions` (link from a live submission to the judge's `coding_submissions` row). Both are new tables, so no ALTER is needed; `create_all` creates them.
+- Rules: only the assigned instructor or an admin can push, close or reveal. A push must be a published challenge from the class's own course. Only one challenge can be open per class. Learners must have joined the class (attendance row) to submit. Submissions are rejected once the challenge is closed or the class has ended. Instructors cannot submit.
+- Model solution: stored with the push and returned to learners only after the instructor reveals it, which requires the challenge to be closed first.
+- Results board: polled every 5 seconds. Instructors see the full board. Learners see only their own row and a summary count. Source code is never shown on the board.
+- Grading: a graded session tags each live submission with `counts_for_grade`. It does not write to the gradebook yet, so that open decision remains.
+- API under `/api/v1/live/`: `classes/{id}/coding-challenges` (list, push), `coding-challenges/{id}` (learner view), `{id}/submissions`, `{id}/board`, `{id}/close`, `{id}/reveal`.
+- Frontend: the instructor dock has a "Coding" tab (`LiveChallengePanel`, staff mode). The learner join page shows the open challenge under the stage, using `CodingWorkspace` with a `submitOverride` so submissions go through the live endpoint.
+- Tests: 5 backend tests in `tests/test_coding_live.py` (26 coding tests pass in total). 4 frontend tests in `LiveChallengePanel.test.tsx`.
+- Not done: real-time push over SSE (polling is used instead), gradebook integration for graded sessions, and a Playwright run of the live flow with Jitsi.
+
 ### Phase 4: Live class exercises (size M to L)
 
 - Instructor pushes a published challenge to a live session, following the pattern in `live_class_polls.py`.
@@ -175,6 +197,23 @@ Limits and follow-ups:
 
 **Note:** this phase adds a stateful realtime service with its own scaling and failure modes. Start only after Phases 0 to 4 are stable and students ask for it.
 
+**Phase 5 part A result (built on dev, 2026-11-27): review comments and queue.**
+- Data: `coding_review_comments` (line-anchored, open or resolved) and `coding_review_requests` (one per submission). New tables, created by `create_all`.
+- Rules: the submitter and course editors can read and comment on a submission; others get 404. Line numbers must fall inside the submitted source. Only the submitter can request a review, and only for a finished run. Only course editors can resolve comments or mark a review done.
+- API under `/api/v1/utporul/coding/`: `submissions/{id}/comments` (list, add), `comments/{id}/resolve`, `submissions/{id}/review-request`, `submissions/{id}/review-done`, `courses/{id}/review-queue`.
+- Frontend: `ReviewThread` (code with line gutters and comments) is in the learner's result panel and the instructor queue. `ReviewQueuePanel` is in Coding Studio.
+- Tests: 3 backend tests in `tests/test_coding_review.py` (29 coding tests pass in total). 3 frontend tests in `ReviewThread.test.tsx`.
+**Phase 5 part B result (built on dev, 2026-11-27): shared editing over a FastAPI WebSocket with Redis fan-out.**
+- Data: `coding_collab_rooms` (challenge, owner, language, invite code) and `coding_collab_members` (cap 4). The snapshot and tickets live in Redis.
+- Access: a learner opens a room for a published challenge and shares the invite code. Joining needs the code plus enrolment in the course, so rooms cannot be found by guessing ids. Only members can get a socket ticket. Tickets last 60 seconds and are single use.
+- Socket: `/api/v1/utporul/coding/collab-rooms/{id}/ws?ticket=…`. Binary frames only: byte 0 is 0 (update) or 1 (snapshot), then the Yjs bytes. Frames are capped at 512 KB. Malformed frames close with 1003. A forged or reused ticket closes with 4401.
+- Fan-out: each uvicorn worker keeps its own sockets. Frames are published to Redis channel `coding:collab:{room}` and relayed to the other workers' sockets, excluding the sender. Without Redis (tests), an in-memory bus is used, which is correct only for one worker.
+- Late joiners: the latest snapshot is stored in Redis for 7 days, and a new socket receives it first. Each client also sends a snapshot after changes (debounced 1.5 s), so a rejoining client catches up.
+- Frontend: `CollabEditor` (Monaco with `y-monaco`) and `PairPanel`, which is shown under each coding workspace. Only the room owner seeds starter code, and only when no saved text arrives. The room has no submit button; to submit, the learner copies the text into the normal editor.
+- Infrastructure: `yjs` 13.6.18, `y-monaco` 0.1.6 and `y-protocols` 1.0.6 are pinned. A Vite alias maps `monaco-editor/esm/vs` so y-monaco and the app share one Monaco. The dev nginx edge has a new location for `/api/v1/utporul/coding/collab-rooms/` with WebSocket headers.
+- Tests: 5 backend socket and room tests (`tests/test_coding_collab.py`), 1 cross-worker fan-out test against real Redis (`tests/test_collab_fanout.py`), 4 frame and URL tests. 35 coding backend tests pass. The production frontend build succeeds.
+- Production nginx edge (2026-11-27, approved): the live edge is `deploy/nginx/conf.d/10-app.conf` (the blue/green edge that `deploy.sh` validates and reloads). It now has a `/api/v1/utporul/coding/collab-rooms/` location with Upgrade headers, 1-hour timeouts and the general `api` rate-limit zone. It passes `nginx -t` with the production upstream names mapped. An earlier commit also added the same location to `nginx/conf.d/default.conf`, which the blue/green deploy does not use; that is harmless. The host TLS proxy in front of the edge (aaPanel or Cloudflare) must also pass WebSocket upgrades. It runs on the production server and was not checked from here. Two-browser test on dev (2026-11-27), through the dev nginx edge with two separate learner sessions: 8 of 8 checks passed. The checks were: start a room and get a code, connect, partner joins, both listed, edits sync both ways, a reloaded partner rejoins and gets the saved text, and edits keep syncing. Test rooms, Redis snapshots and the extra learner were removed; the learner account could not be deleted because of foreign keys, so it was deactivated. Not done: presence (who is online) is not built. Without Redis persistence, a flushed Redis loses saved snapshots until someone reconnects.
+
 ### Phase 6: Hardening (runs alongside all phases)
 
 - Per-user rate limits on runs and submissions.
@@ -185,6 +224,35 @@ Limits and follow-ups:
   - Vitest for editor and autosave logic.
   - Playwright for the lesson practice flow.
 - Monitoring: queue depth, judge latency, failure rate, in the existing observability router.
+
+**Phase 6 result (built on dev, 2026-11-27):**
+- Pacing: a learner can make 6 new submissions per minute. The 7th returns 429 with `Retry-After: 60`. Replaying an existing idempotency key still returns the original submission. The check runs under the user row lock.
+- Backpressure: when 500 judge jobs are queued or leased, new submissions return 503 with `Retry-After: 60` and a plain message. Both limits are constants in `coding_assessment_service.py`.
+- Monitoring: `services/coding_ops.py` adds these gauges to the existing `/metrics` scrape: `sasha_coding_queue_depth` (queued and leased), `sasha_coding_queue_oldest_seconds`, `sasha_coding_completed_last_hour`, `sasha_coding_error_ratio_last_hour`, and `sasha_coding_judge_latency_seconds` (p50 and p95). No learner data is exposed.
+- Tests: 4 backend tests in `tests/test_coding_hardening.py`, covering pacing, a full queue, a 100-learner burst (all 100 accepted), and health numbers. 4 new Vitest tests cover autosave: debounce, device-only fallback, and restore order. 39 backend coding tests and 34 frontend coding tests pass.
+- HTTP load test on dev (2026-11-27), against the backend port directly, with 25 concurrent clients. A throwaway utporul course held one challenge and 100 labelled learners. **Caveat:** the dev backend was still running the code from 26 Nov (it has no auto-reload), so pacing and backpressure were not active during this run. Each learner submitted once, so pacing would not have triggered, but the run should be repeated now that the backend has been restarted. Results:
+  - All 100 submissions returned 202. No 429s or 503s.
+  - Submit latency: p50 1.75 s, p95 3.70 s, max 4.92 s.
+  - All 100 were judged `passed`. The queue drained in 218 s, about 2.2 s per job. The likely cause is the worker's concurrency (not checked yet). At this rate, 100 students submitting in the same minute would wait about 3.6 minutes for the last result. This is the main bottleneck for live-class scale.
+  - Test data was removed afterwards. Dev counts were back to 31 submissions and 9 utporul courses.
+- Not done: the `/metrics` endpoint has no test (it needs the observability token). The Playwright lesson test from Phase 2 is not repeated here.
+- Rerun on dev (2026-11-27), with the restarted backend so pacing and backpressure were active. Same setup: 100 learners, 25 concurrent clients.
+  - All 100 returned 202, with no 429s or 503s.
+  - Submit latency: p50 1.42 s, p95 1.99 s, max 2.20 s. The first run's p95 was 3.70 s.
+  - All 100 were judged `passed`. The queue drained in 191 s, about 1.9 s per job.
+  - Test data was removed; dev counts were back to 31 submissions and 9 utporul courses.
+- Cause of the slow drain (confirmed): `code-judge-worker/worker.py` is a single loop that claims one job at a time and runs its test cases one after another. Dev runs one worker container (`docker-compose.prod.yml` sets 2 replicas). At this rate, 100 students submitting together wait about 3 minutes for the last result.
+- Next step if live classes need faster judging: run more worker replicas (the lease-based queue already supports several workers), or let one worker run jobs or test cases in parallel.
+
+### HTML and CSS challenges (added 2026-11-27)
+
+- **What:** instructors can pick HTML or CSS as a challenge language, in the course builder dialog or Coding Studio. HTML answers are whole pages. CSS answers are applied to page markup the instructor provides.
+- **How it is checked:** the judge worker renders the page in headless Chromium with page scripts off, offline, and with every request aborted. Each test is a check (text, style, exists, count, attribute) on a CSS selector, with an expected value. Style checks accept hex, `rgb()` or colour names. Scores are computed on the server like any other submission, so they count in reports, live classes and grading.
+- **Learner view:** a live preview of the page (sandboxed iframe, no scripts) and sample checks in plain words.
+- **Rules:** HTML/CSS cannot be mixed with programming languages; a CSS challenge needs page HTML; every check needs a selector, plus a property or attribute where relevant.
+- **No database change:** checks live in the existing test-case columns, and colour matching keys off the check kind, so the `comparison` constraint is unchanged.
+- **Tests:** 13 backend tests (`tests/test_coding_web.py`), 8 frontend tests (`webChecks.test.tsx`), and a self-test of the checker inside the worker image with no network.
+- **Browser test on dev:** 9 of 9 passed. An instructor created an HTML and a CSS challenge in the course builder and attached both to a lesson. The learner saw the sample checks in plain words and the live preview. A wrong heading failed, the correct HTML passed 3 of 3, and CSS written as `rgb()` matched a hex expected value and passed 2 of 2. Test challenges were removed afterwards.
 
 ## 5. Security notes
 
@@ -216,3 +284,8 @@ Recommended order: Phases 0, 1 and 2 first, then 3 and 4. Phase 5 later.
 - **2026-11-26:** Phase 0 built on dev: Judge0 stack, per-language memory floor, cgroup v2 workaround. Five of six languages pass end to end; Java blocked.
 - **2026-11-26:** Phase 2 built on dev: lesson practice blocks, learner drafts, curriculum editor section, lesson player dialog.
 - **2026-11-26:** Phase 1 built on dev: Monaco editor with markers and fallback. Judge worker exempted from the general rate limit; internal routes blocked at the edge.
+- **2026-11-27:** Phase 3 built on dev: instructor metrics and CSV export, learner progress, ranking tie-breaks. Certificate criteria and per-challenge weights still open.
+- **2026-11-27:** Phase 4 built on dev: live coding challenges with push, close, results board and model-solution reveal. Gradebook link and Playwright run still open.
+- **2026-11-27:** Phase 5 part A built on dev: line-anchored review comments, review requests and the instructor review queue. Realtime shared editing (part B) waits for an infrastructure decision.
+- **2026-11-27:** Phase 5 part B built on dev: pair rooms with a FastAPI WebSocket, Redis fan-out, Yjs and y-monaco. Production nginx edge change still needs approval.
+- **2026-11-27:** Phase 6 hardening built on dev: per-learner pacing (429), judge queue backpressure (503), queue and latency gauges in `/metrics`, and autosave tests. HTTP load test run on dev: 100 of 100 accepted and judged, 218 s to drain the queue.

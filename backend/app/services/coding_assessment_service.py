@@ -28,11 +28,16 @@ from app.models.coding_assessment import (
 from app.models.course import Course, Lesson
 from app.models.enrollment import Enrollment
 from app.services.course_access import ADMIN_ROLES, can_edit
+from app.services.web_checks import WEB_LANGUAGES, normalize_css_value, parse_check
 
 
 ACTIVE_ENROLLMENTS = ("enrolled", "active", "completed")
 LEASE_SECONDS = 90
 MAX_JUDGE_ATTEMPTS = 5
+# Phase 6 hardening: per-learner pacing and judge queue backpressure.
+SUBMITS_PER_MINUTE = 6
+QUEUE_CAPACITY = 500
+RETRY_AFTER_SECONDS = 60
 
 
 def _now():
@@ -223,7 +228,11 @@ def _apply_definition(challenge: CodingChallenge, command):
         "max_attempts",
     ):
         setattr(challenge, field, getattr(command, field))
-    unknown_starters = set(command.starter_code) - set(command.allowed_languages)
+    allowed_starters = set(command.allowed_languages)
+    if "css" in allowed_starters:
+        # A CSS challenge keeps the page markup the learner's CSS is applied to.
+        allowed_starters.add("html")
+    unknown_starters = set(command.starter_code) - allowed_starters
     if unknown_starters:
         raise HTTPException(422, "Starter code contains a language that is not allowed.")
 
@@ -457,6 +466,42 @@ def learner_challenge(db, slug: str, user) -> dict:
     return {**_challenge_dict(challenge), "sample_cases": samples, "attempts_used": attempts}
 
 
+def _enforce_submit_limits(db, user) -> None:
+    """Reject a new submission when the learner is submitting too fast or the judge queue is full.
+
+    Both checks run after the user row is locked, so two requests from one
+    learner cannot both pass the pacing check.
+    """
+    window_start = _now() - timedelta(seconds=RETRY_AFTER_SECONDS)
+    recent = (
+        db.query(func.count(CodingSubmission.id))
+        .filter(
+            CodingSubmission.user_id == user.id,
+            CodingSubmission.submitted_at >= window_start,
+        )
+        .scalar()
+        or 0
+    )
+    if recent >= SUBMITS_PER_MINUTE:
+        raise HTTPException(
+            429,
+            "You are submitting too quickly. Wait a minute, then try again.",
+            headers={"Retry-After": str(RETRY_AFTER_SECONDS)},
+        )
+    waiting = (
+        db.query(func.count(CodingJudgeJob.id))
+        .filter(CodingJudgeJob.status.in_(("queued", "leased")))
+        .scalar()
+        or 0
+    )
+    if waiting >= QUEUE_CAPACITY:
+        raise HTTPException(
+            503,
+            "The judge queue is full right now. Try again in a minute.",
+            headers={"Retry-After": str(RETRY_AFTER_SECONDS)},
+        )
+
+
 def submit(db, slug: str, command, user) -> dict:
     challenge = _student_challenge(db, slug, user)
     if command.language not in (challenge.allowed_languages or []):
@@ -488,6 +533,7 @@ def submit(db, slug: str, command, user) -> dict:
     )
     if attempts >= challenge.max_attempts:
         raise HTTPException(409, "The maximum number of attempts has been reached.")
+    _enforce_submit_limits(db, user)
     submission = CodingSubmission(
         challenge_id=challenge.id,
         user_id=user.id,
@@ -656,7 +702,20 @@ def claim_job(db, judge_version: str) -> dict | None:
             {"id": row.id, "input_text": row.input_text}
             for row in cases
         ],
+        # CSS submissions are applied to the instructor's page markup.
+        "page_html": (challenge.starter_code or {}).get("html", "") if submission.language == "css" else "",
     }
+
+
+def _outputs_match(actual: str, case: CodingTestCase, language: str) -> bool:
+    if language in WEB_LANGUAGES:
+        try:
+            kind = parse_check(case.input_text)["kind"]
+        except ValueError:
+            kind = ""
+        if kind == "css":
+            return normalize_css_value(actual) == normalize_css_value(case.expected_output)
+    return _normalize_output(actual, case.comparison) == _normalize_output(case.expected_output, case.comparison)
 
 
 def complete_job(db, job_id: int, command) -> dict:
@@ -696,8 +755,7 @@ def complete_job(db, job_id: int, command) -> dict:
         if status == "completed":
             status = (
                 "passed"
-                if _normalize_output(result.actual_output, case.comparison)
-                == _normalize_output(case.expected_output, case.comparison)
+                if _outputs_match(result.actual_output, case, submission.language)
                 else "wrong_answer"
             )
         score = Decimal(case.weight) if status == "passed" else Decimal("0")
