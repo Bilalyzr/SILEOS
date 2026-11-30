@@ -1,10 +1,28 @@
 # Live class workflow: end-to-end test report
 
-Date: 2026-11-27. Environment: dev (`https://sileos.sashainfinity.com`), real video server, one
+Date: 2026-11-27, updated 2026-11-30. Environment: dev (`https://sileos.sashainfinity.com`), real video server, one
 instructor and two students in three separate browsers.
 Suite: [`e2e/live-class/`](../e2e/live-class/README.md).
 
-## Result of the final run
+## Latest run (2026-11-30)
+
+**27 of 27 steps passed.** The suite now covers the instructor typing a coding task during the class. In T12 the
+instructor fills in the "Give learners a coding task" form (title, task, language, input and expected output) with
+nothing prepared in Coding Studio; students see it, one passes and one fails, and in T17 the instructor opens a
+learner's row and sees that learner's output (`5`) and code. The new step **T19b** sends a second task with no
+expected output: student A runs `print('hello from A')` and the instructor sees it on the board as "ran" with the
+printed output. Recording, moderator rights, leaving, ending the class, rejoin and attendance passed again.
+
+How it got there, with two test problems (not product defects):
+- First run 24 passed, 2 failed, 1 skipped. T20 (student A leaves) failed because the test had left the student's
+  page scrolled down to the code editor, so the call's Leave button was off screen. The suite now scrolls the call
+  back into view before leaving, as a person would.
+- A rerun failed at T06 with a 429 on student B's sign-in: repeated test sign-ins from one address used up the login
+  limit (5 attempts per address per 5 minutes). Waiting out the window fixed it. Batch test sign-ins accordingly.
+
+Not changed: for a task with no expected output the student's code panel still shows an empty "Example 1" box.
+
+## Result of the earlier run (2026-11-27)
 
 **26 of 26 steps passed.** The workflow now works end to end through the public site: create and start a class,
 two students join, the call is recorded (a real video file is produced and students see the banner), the
@@ -54,6 +72,6 @@ passed" as the learner's own result. The suite now reads the learner's own "Pass
 
 ## Tests added
 
-Backend: 2 (class listing), 3 (recording failure report); 2 token tests corrected. Frontend: 8 for the call
-ending, 5 for the ended-class page, 3 for the recording error. End to end: `e2e/live-class/` (25 steps plus a
+Backend: 2 (class listing), 3 (recording failure report), 2 for typed live tasks (`test_coding_live.py`); 2 token tests corrected. Frontend: 8 for the call
+ending, 5 for the ended-class page, 3 for the recording error, 2 for the typed task form and the instructor's output view. End to end: `e2e/live-class/` (27 steps plus a
 live-coding-only run that avoids the firewall).
