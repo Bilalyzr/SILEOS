@@ -429,3 +429,83 @@ def test_platform_review_requires_campus_admin_and_preserves_plan(
         client.get(f"{ROOT}/{institution_id}").json()["plan_requests"][0]["status"]
         == "reviewed"
     )
+
+
+def test_manager_creates_camp_teacher_and_camp_student_accounts(campus, client, db, as_user, make_user):
+    from app.models.user import User
+
+    owner, institution_id = campus
+    as_user(owner)
+    url = f"{ROOT}/{institution_id}/accounts"
+    body = {"full_name": "Asha Teacher", "email": "asha@college.edu", "role": "teacher", "department": "Maths"}
+    created = client.post(url, json=body)
+    assert created.status_code == 201, created.text
+    data = created.json()
+    assert data["account_role"] == "camp_teacher" and data["institution_role"] == "teacher"
+    assert len(data["temporary_password"]) >= 10
+    user = db.query(User).filter_by(user_email="asha@college.edu").one()
+    assert user.role == "camp_teacher" and user.is_verified and user.profile_completed
+    assert user.user_pass != data["temporary_password"]  # stored hashed, never readable
+
+    student = client.post(url, json={"full_name": "Ravi Student", "email": "ravi@college.edu", "role": "student"})
+    assert student.status_code == 201 and student.json()["account_role"] == "camp_student"
+    # The new IDs are active members of this institution.
+    as_user(db.query(User).filter_by(user_email="ravi@college.edu").one())
+    assert client.get(f"{ROOT}/{institution_id}").status_code == 200
+
+    as_user(owner)
+    assert client.post(url, json=body).status_code == 409  # email already has an account
+
+
+def test_camp_accounts_are_managers_only_and_cannot_create_institutions(campus, client, db, as_user, make_user):
+    owner, institution_id = campus
+    as_user(owner)
+    url = f"{ROOT}/{institution_id}/accounts"
+    client.post(url, json={"full_name": "Asha Teacher", "email": "asha2@college.edu", "role": "teacher"})
+    from app.models.user import User
+
+    teacher = db.query(User).filter_by(user_email="asha2@college.edu").one()
+    as_user(teacher)  # a Camp-Teacher is not a manager
+    assert client.post(url, json={"full_name": "Another One", "email": "x@college.edu", "role": "student"}).status_code == 403
+    assert client.post(ROOT, json={"name": "Side campus", "kind": "school", "academic_year": "2026-2027", "timezone": "UTC", "description": ""}).status_code == 403
+    as_user(make_user(role="student"))  # outsiders cannot create IDs for someone else's campus
+    assert client.post(url, json={"full_name": "Another One", "email": "y@college.edu", "role": "student"}).status_code == 404
+
+
+def test_only_the_owner_can_create_a_camp_admin_and_it_is_not_a_platform_admin(campus, client, db, as_user, make_user):
+    from app.models.user import User
+
+    owner, institution_id = campus
+    as_user(owner)
+    url = f"{ROOT}/{institution_id}/accounts"
+    made = client.post(url, json={"full_name": "Meena Admin", "email": "meena@college.edu", "role": "admin"})
+    assert made.status_code == 201, made.text
+    assert made.json()["account_role"] == "camp_admin" and made.json()["institution_role"] == "admin"
+    admin = db.query(User).filter_by(user_email="meena@college.edu").one()
+    assert admin.role == "camp_admin"
+    as_user(admin)  # a Camp-Admin manages this institution, but only the owner can mint another admin
+    assert client.get(f"{ROOT}/{institution_id}").status_code == 200
+    assert client.post(url, json={"full_name": "Second Admin", "email": "second@college.edu", "role": "admin"}).status_code == 403
+    assert client.post(url, json={"full_name": "New Teacher", "email": "nt@college.edu", "role": "teacher"}).status_code == 201
+    assert client.get(f"{ROOT}/platform/plan-requests").status_code == 403  # not a Campus platform admin
+    assert client.post(ROOT, json={"name": "Side campus", "kind": "school", "academic_year": "2026-2027", "timezone": "UTC", "description": ""}).status_code == 403
+
+
+def test_campus_admin_has_owner_powers_in_every_institution_without_changing_its_owner(campus, client, db, as_user, make_user):
+    from app.models.institution import InstitutionMember
+    from app.models.user import User
+
+    owner, institution_id = campus
+    platform = make_user(role="campus_admin")
+    as_user(platform)
+    listed = client.get(ROOT).json()
+    assert [row["role"] for row in listed] == ["owner"]
+    overview = client.get(f"{ROOT}/{institution_id}")
+    assert overview.status_code == 200 and overview.json()["institution"]["role"] == "owner"
+    # Owner-only action: creating a Camp-Admin.
+    made = client.post(f"{ROOT}/{institution_id}/accounts", json={"full_name": "Meena Admin", "email": "meena2@college.edu", "role": "admin"})
+    assert made.status_code == 201, made.text
+    # The institution's own owner is unchanged and the platform account is not added as a member row.
+    rows = db.query(InstitutionMember).filter_by(institution_id=institution_id).all()
+    assert [r.role for r in rows if r.role == "owner"] == ["owner"]
+    assert platform.id not in [r.user_id for r in rows]

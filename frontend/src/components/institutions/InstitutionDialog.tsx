@@ -255,14 +255,14 @@ export function InstitutionDialog({
               Institution role
               <select name="role" defaultValue="student">
                 <option value="student">
-                  Student · own batches and progress
+                  Camp-Student · own batches and progress
                 </option>
                 <option value="teacher">
-                  Teacher · courses and learning reports
+                  Camp-Teacher · courses and learning reports
                 </option>
                 {data?.institution.role === "owner" && (
                   <option value="admin">
-                    Administrator · people and academic setup
+                    Camp-Admin · people and academic setup
                   </option>
                 )}
               </select>
@@ -461,10 +461,10 @@ export function InstitutionDialog({
             <label>
               Institution role
               <select name="role" defaultValue={state.member?.role}>
-                <option value="student">Student</option>
-                <option value="teacher">Teacher</option>
+                <option value="student">Camp-Student</option>
+                <option value="teacher">Camp-Teacher</option>
                 {data?.institution.role === "owner" && (
-                  <option value="admin">Administrator</option>
+                  <option value="admin">Camp-Admin</option>
                 )}
               </select>
             </label>

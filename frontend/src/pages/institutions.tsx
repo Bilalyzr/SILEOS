@@ -66,6 +66,8 @@ import {
   apiError,
   type InstitutionDialogState,
 } from "@/components/institutions/InstitutionDialog";
+import { campRoleLabel, isCampOnlyRole } from "@/utils/camp-roles";
+import { CampAccountDialog } from "@/components/institutions/CampAccountDialog";
 import { InstitutionPlanQueue } from "@/components/institutions/InstitutionPlanQueue";
 import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import type { Role } from "@/components/dashboard/DashboardSidebar";
@@ -179,6 +181,7 @@ export default function InstitutionsPage() {
   const user = useAuthStore((s) => s.user);
   const cache = useQueryClient();
   const [dialog, setDialog] = useState<InstitutionDialogState | null>(null);
+  const [campDialog, setCampDialog] = useState(false);
   const [search, setSearch] = useState("");
   const [reportBatch, setReportBatch] = useState("");
   const [busy, setBusy] = useState(false);
@@ -260,8 +263,8 @@ export default function InstitutionsPage() {
           icon: s.icon,
         }))
       : []),
-    // Campus administrators live in Campus only, so there is no LMS dashboard to return to.
-    ...(user?.role === "campus_admin"
+    // Campus-only accounts (Campus admin, Camp-Teacher, Camp-Student) have no LMS dashboard to return to.
+    ...(isCampOnlyRole(user?.role)
       ? []
       : [
           {
@@ -327,7 +330,7 @@ export default function InstitutionsPage() {
                   <div className="campus-step-copy">
                     <strong>{i.institution_name}</strong>
                     <p>
-                      Join as {i.role} · expires{" "}
+                      Join as {campRoleLabel(i.role)} · expires{" "}
                       {new Date(i.expires_at).toLocaleDateString()}
                     </p>
                   </div>
@@ -504,6 +507,15 @@ export default function InstitutionsPage() {
                 Invite people
               </Button>
             )}
+            {manager && (
+              <Button
+                variant="outline"
+                leftIcon={<Plus size={15} />}
+                onClick={() => setCampDialog(true)}
+              >
+                Create Camp IDs
+              </Button>
+            )}
           </div>
         </div>
         <nav className="campus-tabs" aria-label="Institution sections">
@@ -587,7 +599,7 @@ export default function InstitutionsPage() {
                   <span className="campus-chip">
                     {manager
                       ? `${steps.filter((s) => s.done).length} / 4 complete`
-                      : inst.role}
+                      : campRoleLabel(inst.role)}
                   </span>
                 </div>
                 {manager ? (
@@ -723,7 +735,7 @@ export default function InstitutionsPage() {
                         <strong>{m.name}</strong>
                         <small>{m.email}</small>
                       </td>
-                      <td className="capitalize">{m.role}</td>
+                      <td>{campRoleLabel(m.role)}</td>
                       <td>{m.department || "—"}</td>
                       <td>
                         <span
@@ -776,7 +788,7 @@ export default function InstitutionsPage() {
                     <div className="campus-step-copy">
                       <strong>{i.email}</strong>
                       <p>
-                        {i.role} · {i.status}
+                        {campRoleLabel(i.role)} · {i.status}
                       </p>
                     </div>
                     {i.status === "pending" &&
@@ -1126,6 +1138,14 @@ export default function InstitutionsPage() {
           </p>
         )}
         {id && !tail ? <Navigate to={`${base}/overview`} replace /> : content()}
+        {campDialog && inst && (
+          <CampAccountDialog
+            institutionId={inst.id}
+            isOwner={inst.role === "owner"}
+            close={() => setCampDialog(false)}
+            changed={() => refresh()}
+          />
+        )}
         {dialog && (
           <InstitutionDialog
             key={`${id}-${dialog.kind}-${dialog.batch?.id || dialog.member?.id || "new"}`}

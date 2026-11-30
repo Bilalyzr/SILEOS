@@ -1,3 +1,4 @@
+import { campRoleLabel, isCampOnlyRole } from "@/utils/camp-roles";
 import { AccessibilityMenu } from "@/components/a11y/AccessibilityMenu";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -41,7 +42,7 @@ export function WorkspaceHeader({
         </button>
       )}
       <nav aria-label="Breadcrumb" className="rd-breadcrumb">
-        <span className="capitalize">{role || "Learning"}</span>
+        <span className={isCampOnlyRole(role) ? "" : "capitalize"}>{isCampOnlyRole(role) ? campRoleLabel(role) : role || "Learning"}</span>
         <ChevronRight size={13} />
         <strong>
           {active?.section === "Overview"

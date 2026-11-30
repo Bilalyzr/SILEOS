@@ -10,6 +10,7 @@ from app.services import institution_service as svc
 from app.schemas.institution import (
     InstitutionCreate,
     InviteCreate,
+    CampAccountCreate,
     MemberUpdate,
     BatchCreate,
     BatchMembers,
@@ -133,6 +134,16 @@ def invite(
     user=CurrentUser,
 ):
     return svc.invite(db, institution_id, user, data)
+
+
+@router.post("/{institution_id}/accounts", status_code=201)
+def create_camp_account(
+    institution_id: int,
+    data: CampAccountCreate,
+    db: Session = Depends(get_db),
+    user=CurrentUser,
+):
+    return svc.create_camp_account(db, institution_id, user, data)
 
 
 @router.delete("/{institution_id}/invitations/{invite_id}")

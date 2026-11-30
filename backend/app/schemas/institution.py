@@ -32,6 +32,15 @@ class InviteCreate(Command):
     department: str = Field(default="", max_length=100)
 
 
+class CampAccountCreate(Command):
+    """Create a Campus-only sign-in (Camp-Admin, Camp-Teacher or Camp-Student) for this institution."""
+
+    full_name: str = Field(min_length=2, max_length=100)
+    email: EmailStr
+    role: Literal["admin", "teacher", "student"]
+    department: str = Field(default="", max_length=100)
+
+
 class MemberUpdate(Command):
     role: Literal["admin", "teacher", "student"]
     department: str = Field(default="", max_length=100)

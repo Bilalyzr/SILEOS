@@ -1,5 +1,5 @@
 """Remove the throwaway accounts and institutions made by a Campus role check.
-Only touches institutions named 'Campus flow check %' and users 'campchk-%'."""
+Only touches institutions named 'Campus flow check %', users 'campchk-%' and the Camp IDs made inside those institutions."""
 from sqlalchemy import text
 from app.core.database import SessionLocal
 db = SessionLocal()
@@ -18,8 +18,12 @@ def purge(table, ids, seen=()):
         db.execute(text(f'delete from "{child}" where "{col}" = any(:i)'), {"i": ids})
     db.execute(text(f'delete from "{table}" where id = any(:i)'), {"i": ids})
 inst = [r[0] for r in db.execute(text("select id from institutions where name like 'Campus flow check %'"))]
+# Camp-Teacher / Camp-Student IDs created inside the test institutions go too.
+camp_users = [r[0] for r in db.execute(text(
+    "select u.id from users u join institution_members m on m.user_id=u.id "
+    "where m.institution_id = any(:i) and u.role in ('camp_admin','camp_teacher','camp_student')"), {"i": inst})]
 purge("institutions", inst)
-users = [r[0] for r in db.execute(text("select id from users where user_email like 'campchk-%@example.com'"))]
+users = [r[0] for r in db.execute(text("select id from users where user_email like 'campchk-%@example.com'"))] + camp_users
 purge("users", users)
 db.commit()
 print("removed institutions", inst, "users", users)

@@ -43,6 +43,10 @@ const ROLE_HOME: Record<string, string> = {
   spoc: '/spoc/dashboard',
   // Campus platform administrator: lives in Campus only, signs in at /campus/login.
   campus_admin: '/institutions',
+  // Camp-Teacher and Camp-Student: Campus-only accounts, never the LMS dashboards.
+  camp_admin: '/institutions',
+  camp_teacher: '/institutions',
+  camp_student: '/institutions',
 }
 
 /**
