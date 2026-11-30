@@ -7,6 +7,10 @@ export interface LiveCodingChallenge {
   challenge_id: number
   challenge_slug: string
   challenge_title: string
+  /** Typed by the instructor during the class (not from Coding Studio). */
+  quick?: boolean
+  /** False = no expected output, so runs are shown rather than marked. */
+  expects_output?: boolean
   status: 'open' | 'closed'
   graded: boolean
   instructions: string
@@ -26,6 +30,12 @@ export interface LiveBoardRow {
   total_ms: number
   peak_memory_kb: number
   rank: number
+  /** Instructors only: the learner's most recent run. */
+  latest_language?: string
+  latest_code?: string
+  latest_output?: string
+  latest_error?: string
+  latest_outcome?: 'passed' | 'failed' | 'ran' | 'error'
 }
 
 export interface LiveBoard {
@@ -33,6 +43,7 @@ export interface LiveBoard {
   status: 'open' | 'closed'
   graded: boolean
   pending_submissions: number
+  expects_output?: boolean
   summary: { learners_submitted: number; learners_passed: number }
   /** Instructors only. */
   rows?: LiveBoardRow[]
@@ -44,6 +55,17 @@ export interface LiveChallengePush {
   challenge_id: number
   graded: boolean
   instructions: string
+  model_solution: string
+}
+
+export interface LiveQuickPush {
+  title: string
+  problem: string
+  language: 'python' | 'javascript' | 'typescript' | 'java' | 'cpp' | 'c'
+  starter_code: string
+  sample_input: string
+  expected_output: string
+  graded: boolean
   model_solution: string
 }
 
@@ -63,6 +85,8 @@ export const liveCodingAPI = {
     (await api.get<LiveCodingChallenge[]>(`/live/classes/${classId}/coding-challenges`)).data,
   push: async (classId: number, body: LiveChallengePush) =>
     (await api.post<LiveCodingChallenge>(`/live/classes/${classId}/coding-challenges`, body)).data,
+  pushQuick: async (classId: number, body: LiveQuickPush) =>
+    (await api.post<LiveCodingChallenge>(`/live/classes/${classId}/coding-challenges/quick`, body)).data,
   close: async (liveId: number) =>
     (await api.post<LiveCodingChallenge>(`/live/coding-challenges/${liveId}/close`)).data,
   reveal: async (liveId: number) =>

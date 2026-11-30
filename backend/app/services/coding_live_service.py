@@ -15,12 +15,18 @@ Rules enforced here:
 
 from __future__ import annotations
 
+import secrets
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
-from app.models.coding_assessment import CodingChallenge, CodingSubmission
+from app.models.coding_assessment import (
+    CodingCaseResult,
+    CodingChallenge,
+    CodingSubmission,
+    CodingTestCase,
+)
 from app.models.coding_live import LiveCodingChallenge, LiveCodingSubmission
 from app.models.live_class import LiveClass, LiveClassAttendance, LiveClassStatus
 from app.services import coding_analytics_service as analytics
@@ -71,6 +77,16 @@ def _require_joined(db, live_class: LiveClass, user) -> None:
         raise HTTPException(403, "Join the class before working on a live challenge.")
 
 
+def _expected_output(db, challenge_id: int) -> str:
+    case = (
+        db.query(CodingTestCase)
+        .filter_by(challenge_id=challenge_id)
+        .order_by(CodingTestCase.ordinal)
+        .first()
+    )
+    return case.expected_output if case else ""
+
+
 def _out(db, row: LiveCodingChallenge, user, *, staff: bool) -> dict:
     challenge = db.get(CodingChallenge, row.challenge_id)
     revealed = row.solution_revealed_at is not None
@@ -80,6 +96,8 @@ def _out(db, row: LiveCodingChallenge, user, *, staff: bool) -> dict:
         "challenge_id": row.challenge_id,
         "challenge_slug": challenge.slug if challenge else "",
         "challenge_title": challenge.title if challenge else "",
+        "quick": bool(challenge and challenge.slug.startswith(coding.LIVE_SLUG_PREFIX)),
+        "expects_output": _expected_output(db, row.challenge_id).strip() != "",
         "status": row.status,
         "graded": row.graded,
         "instructions": row.instructions,
@@ -92,6 +110,28 @@ def _out(db, row: LiveCodingChallenge, user, *, staff: bool) -> dict:
     }
 
 
+def _open_row(db, class_id: int, live_class: LiveClass, challenge_id: int, command, user) -> LiveCodingChallenge:
+    already_open = (
+        db.query(LiveCodingChallenge)
+        .filter(LiveCodingChallenge.class_id == class_id, LiveCodingChallenge.status == "open")
+        .first()
+    )
+    if already_open is not None:
+        raise HTTPException(409, "Close the open challenge before pushing another.")
+    row = LiveCodingChallenge(
+        class_id=class_id,
+        challenge_id=challenge_id,
+        pushed_by=user.id,
+        status="open",
+        graded=command.graded,
+        instructions=getattr(command, "instructions", ""),
+        model_solution=command.model_solution,
+        pushed_at=_now(),
+    )
+    db.add(row)
+    return row
+
+
 def push(db, class_id: int, command, user) -> dict:
     live_class = _class(db, class_id, lock=True)
     _require_staff(live_class, user)
@@ -102,26 +142,60 @@ def push(db, class_id: int, command, user) -> dict:
         challenge is None
         or challenge.course_id != live_class.course_id
         or challenge.status != "published"
+        or challenge.slug.startswith(coding.LIVE_SLUG_PREFIX)
     ):
         raise HTTPException(422, "Only published challenges from this class's course can be pushed.")
-    already_open = (
-        db.query(LiveCodingChallenge)
-        .filter(LiveCodingChallenge.class_id == class_id, LiveCodingChallenge.status == "open")
-        .first()
+    row = _open_row(db, class_id, live_class, challenge.id, command, user)
+    db.commit()
+    db.refresh(row)
+    return _out(db, row, user, staff=True)
+
+
+def push_quick(db, class_id: int, command, user) -> dict:
+    """Create a one-off task typed during the class and open it for learners."""
+    live_class = _class(db, class_id, lock=True)
+    _require_staff(live_class, user)
+    if live_class.status in CLOSED_CLASS_STATUSES:
+        raise HTTPException(422, "This class has already ended.")
+    challenge = CodingChallenge(
+        course_id=live_class.course_id,
+        tenant_id=None,
+        slug=f"{coding.LIVE_SLUG_PREFIX}{class_id}-{secrets.token_hex(5)}",
+        title=command.title,
+        problem_statement=command.problem,
+        input_format="",
+        output_format="",
+        constraints_text="",
+        allowed_languages=[command.language],
+        starter_code={command.language: command.starter_code} if command.starter_code else {},
+        time_limit_ms=5000,
+        memory_limit_mb=256,
+        max_source_bytes=65536,
+        max_attempts=50,
+        status="published",
+        version=1,
+        created_by=user.id,
+        published_at=_now(),
     )
-    if already_open is not None:
-        raise HTTPException(409, "Close the open challenge before pushing another.")
-    row = LiveCodingChallenge(
-        class_id=class_id,
-        challenge_id=challenge.id,
-        pushed_by=user.id,
-        status="open",
-        graded=command.graded,
-        instructions=command.instructions,
-        model_solution=command.model_solution,
-        pushed_at=_now(),
+    db.add(challenge)
+    db.flush()
+    db.add(
+        CodingTestCase(
+            challenge_id=challenge.id,
+            ordinal=1,
+            visibility="sample",  # learners see their own run's output
+            input_text=command.sample_input,
+            expected_output=command.expected_output,
+            comparison="trimmed",
+            weight=1,
+        )
     )
-    db.add(row)
+    try:
+        row = _open_row(db, class_id, live_class, challenge.id, command, user)
+    except HTTPException:
+        db.rollback()
+        raise
+    row.instructions = command.problem
     db.commit()
     db.refresh(row)
     return _out(db, row, user, staff=True)
@@ -238,6 +312,28 @@ def board(db, live_id: int, user) -> dict:
         attempts_by_learner[link.user_id] = attempts_by_learner.get(link.user_id, 0) + 1
     names = analytics._learner_names(db, list(attempts_by_learner))
 
+    expects = _expected_output(db, row.challenge_id).strip() != ""
+    latest_by_learner: dict[int, dict] = {}
+    if staff:
+        for user_id, items in by_learner.items():
+            newest = max(items, key=lambda s: (s.submitted_at, s.id))
+            case = (
+                db.query(CodingCaseResult)
+                .filter_by(submission_id=newest.id)
+                .order_by(CodingCaseResult.id)
+                .first()
+            )
+            ran_ok = case is not None and case.status in ("passed", "wrong_answer")
+            latest_by_learner[user_id] = {
+                "latest_language": newest.language,
+                "latest_code": newest.source_code[:20000],
+                "latest_output": (case.actual_output if case else "")[:4000],
+                "latest_error": (case.stderr if case else "")[:4000],
+                "latest_outcome": (
+                    "passed" if newest.status == "passed"
+                    else ("ran" if (not expects and ran_ok) else ("failed" if newest.status == "failed" else "error"))
+                ),
+            }
     rows = []
     for user_id, items in by_learner.items():
         best = min(
@@ -254,6 +350,7 @@ def board(db, live_id: int, user) -> dict:
                 "attempts": attempts_by_learner.get(user_id, len(items)),
                 "total_ms": best_ms,
                 "peak_memory_kb": best_kb,
+                **latest_by_learner.get(user_id, {}),
                 "_sort": analytics.ranking_key(best.score, best_ms, best_kb, best.submitted_at),
             }
         )
@@ -281,6 +378,7 @@ def board(db, live_id: int, user) -> dict:
         "status": row.status,
         "graded": row.graded,
         "pending_submissions": pending,
+        "expects_output": expects,
         "summary": {
             "learners_submitted": len(attempts_by_learner),
             "learners_passed": sum(1 for item in rows if item["passed"]),

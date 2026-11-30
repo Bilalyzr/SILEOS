@@ -261,16 +261,27 @@ def main():
         step("T11", "Students are told the class is being recorded", t_rec_banner_for_students, needs=["T10"])
 
         # ---- 5. LIVE CODING -----------------------------------------------
-        def t_push():
+        def type_task(title, problem, expected=None, sample_input=None):
+            """The instructor types a task during the class: nothing is prepared in Coding Studio."""
             ip.get_by_role("tab", name="Coding").click()
             ip.wait_for_timeout(2500)
-            ip.locator("label", has_text="Challenge").locator("select").first.select_option(label=M["challenge_title"])
-            ip.get_by_label("Instructions for learners").fill("Solve it in the live session.")
-            ip.get_by_label("Model solution (revealed after you close)").fill(MODEL)
-            ip.get_by_role("button", name="Push to learners").click()
-            ip.get_by_text("Challenge pushed to learners.").first.wait_for(timeout=20000)
-            return "pushed"
-        step("T12", "Instructor pushes the live coding challenge", t_push, needs=["T04"])
+            assert ip.get_by_text("No published challenges").count() == 0, "the old 'no published challenges' dead end is still shown"
+            form = ip.get_by_role("form", name="Type a coding task")
+            form.get_by_label("Task title").fill(title)
+            form.get_by_label("What should learners do?").fill(problem)
+            form.locator("summary").click()
+            if sample_input is not None:
+                form.get_by_label("Input given to every run").fill(sample_input)
+            if expected is not None:
+                form.get_by_label("Expected output").fill(expected)
+            form.get_by_label("Model solution (revealed after you close)").fill(MODEL)
+            form.get_by_role("button", name="Send to learners").click()
+            ip.get_by_text("Task sent to learners.").first.wait_for(timeout=20000)
+
+        def t_push():
+            type_task("Add two numbers", "Read two numbers and print their sum.", expected="5", sample_input="2 3")
+            return "typed in the class and sent"
+        step("T12", "Instructor types a coding task during the class and sends it", t_push, needs=["T04"])
 
         def student_sees_challenge(page, who):
             page.get_by_text("Live challenge").first.wait_for(timeout=30000)
@@ -304,7 +315,12 @@ def main():
             flat = re.sub(r"\s+", " ", board)
             assert "LC Student A" in board and "LC Student B" in board, "board: " + flat[:200]
             assert re.search(r"LC Student A.*passed", flat), "student A not shown as passed: " + flat[:200]
-            return flat[:160]
+            row = ip.get_by_test_id("live-board-row").filter(has_text="LC Student A")
+            row.locator("summary").click()
+            out = row.get_by_test_id("live-learner-output").inner_text().strip()
+            assert out == "5", f"instructor sees output {out!r} for student A, expected '5'"
+            assert "print(a + b)" in row.inner_text(), "instructor does not see student A's code"
+            return flat[:120] + " | A's output seen by instructor: " + out
         step("T17", "Results board shows both students with the right outcome", t_board, needs=["T15", "T16"])
 
         def t_close_reveal():
@@ -321,11 +337,37 @@ def main():
             return "both students see the model solution"
         step("T19", "Students see the model solution after the reveal", t_students_see_solution, needs=["T18", "T05", "T06"])
 
+        def t_output_only():
+            type_task("Say hello", "Print any greeting.")
+            ap.get_by_test_id("live-output-only-note").wait_for(timeout=30000)
+            ap.locator(".monaco-editor .view-lines").first.click()
+            ap.keyboard.press("Control+A"); ap.keyboard.press("Delete")
+            ap.keyboard.insert_text("print('hello from A')\n")
+            ap.wait_for_timeout(600)
+            ap.get_by_role("button", name="Submit attempt").click()
+            row = ip.get_by_test_id("live-board-row").filter(has_text="LC Student A")
+            for _ in range(60):
+                ip.wait_for_timeout(2000)
+                if row.count() > 0:
+                    break
+            assert row.count() > 0, "student A's run never reached the instructor's board"
+            row.locator("summary").click()
+            out = row.get_by_test_id("live-learner-output").inner_text()
+            assert "hello from A" in out, f"instructor sees {out!r}"
+            assert "ran" in row.inner_text(), "row not shown as 'ran': " + row.inner_text()[:80]
+            return "instructor saw student A's output without any expected answer"
+        step("T19b", "Second task with no expected output: instructor sees each student's output", t_output_only, needs=["T19", "T05"])
+
         # ---- 6. EXIT -------------------------------------------------------
         def hang_up(page, who):
             """Click Leave. The call's toolbar hides itself, so wake it first and retry once if it did not react.
             Records whether a menu offering 'End meeting for all' appeared (it must not for students)."""
             assert jitsi(page), "no call frame to leave"
+            # After working in the coding panel the page is scrolled down; bring the call back into view like a person would.
+            try:
+                page.locator('iframe[src*="liveclass"]').first.scroll_into_view_if_needed(timeout=5000)
+            except Exception:
+                pass
             for attempt in range(3):
                 f = jitsi(page)
                 if not f:

@@ -40,6 +40,11 @@ QUEUE_CAPACITY = 500
 RETRY_AFTER_SECONDS = 60
 
 
+# Tasks typed by an instructor during a live class. They are real challenges so
+# the normal judge runs them, but they never appear in Coding Studio or catalogs.
+LIVE_SLUG_PREFIX = "live-session-"
+
+
 def _now():
     return datetime.now(timezone.utc)
 
@@ -130,7 +135,10 @@ def list_for_editor(db, course_id: int, user) -> list[dict]:
     return [
         _editor_dict(db, row)
         for row in db.query(CodingChallenge)
-        .filter_by(course_id=course_id)
+        .filter(
+            CodingChallenge.course_id == course_id,
+            ~CodingChallenge.slug.like(f"{LIVE_SLUG_PREFIX}%"),
+        )
         .order_by(CodingChallenge.id.desc())
         .all()
     ]
@@ -165,7 +173,10 @@ def list_for_learner(db, user) -> list[dict]:
         rows = (
             db.query(CodingChallenge, Course.post_title)
             .join(Course, Course.id == CodingChallenge.course_id)
-            .filter(CodingChallenge.status == "published")
+            .filter(
+                CodingChallenge.status == "published",
+                ~CodingChallenge.slug.like(f"{LIVE_SLUG_PREFIX}%"),
+            )
             .order_by(Course.post_title, CodingChallenge.title)
             .all()
         )
@@ -180,6 +191,7 @@ def list_for_learner(db, user) -> list[dict]:
             )
             .filter(
                 CodingChallenge.status == "published",
+                ~CodingChallenge.slug.like(f"{LIVE_SLUG_PREFIX}%"),
                 Course.post_status.in_(("publish", "published")),
                 Enrollment.enrollment_status.in_(ACTIVE_ENROLLMENTS),
             )
