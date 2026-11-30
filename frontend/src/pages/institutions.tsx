@@ -73,6 +73,7 @@ import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import type { Role } from "@/components/dashboard/DashboardSidebar";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/store/auth";
+import { campusNav } from "@/utils/campus-nav";
 import { roleHomePath } from "@/utils/role-routing";
 import toast from "react-hot-toast";
 
@@ -265,13 +266,7 @@ export default function InstitutionsPage() {
       icon: Building2,
       exact: true,
     },
-    ...(inst
-      ? visibleSections.map((s) => ({
-          to: `${base}/${s.key}`,
-          label: s.label,
-          icon: s.icon,
-        }))
-      : []),
+    ...(inst ? campusNav(inst.role, visibleSections, base) : []),
     // Campus-only accounts (Campus admin, Camp-Teacher, Camp-Student) have no LMS dashboard to return to.
     ...(isCampOnlyRole(user?.role)
       ? []

@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { campusNav } from "../campus-nav";
+import { sectionsForRole } from "@/pages/institutions";
+
+const flat = (role: string) =>
+  campusNav(role, sectionsForRole(role), "/institutions/1").flatMap((i) =>
+    i.kind === "group" ? i.children : [i],
+  );
+const groups = (role: string) =>
+  campusNav(role, sectionsForRole(role), "/institutions/1")
+    .filter((i) => i.kind === "group")
+    .map((g) => g.label);
+
+describe("campus sidebar per role", () => {
+  it("every allowed page appears exactly once, none extra", () => {
+    for (const role of ["owner", "admin", "teacher", "student"]) {
+      const to = flat(role).map((l) => l.to.split("/").pop());
+      expect(to.sort()).toEqual(sectionsForRole(role).map((s) => s.key).sort());
+    }
+  });
+  it("each role has its own groups", () => {
+    expect(groups("student")).toEqual(["My learning", "My services"]);
+    expect(groups("teacher")).toEqual(["Teaching", "Campus"]);
+    expect(groups("owner")).toEqual(["People", "Academics", "Services", "Administration"]);
+    expect(groups("admin")).toEqual(groups("owner"));
+  });
+  it("students get 'My ...' labels and no admin pages", () => {
+    const labels = flat("student").map((l) => l.label);
+    expect(labels).toEqual(expect.arrayContaining(["My fees", "My exams"]));
+    expect(labels).not.toContain("Settings");
+  });
+});
