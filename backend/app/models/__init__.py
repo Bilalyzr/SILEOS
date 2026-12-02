@@ -178,7 +178,7 @@ __all__ = [
 
 # --- SILEOS feature pack (docs/SILEOS_FEATURES.md) ---
 from .geogebra import GeoGebraApplet  # noqa: E402,F401
-from .three_d import ThreeDModel  # noqa: E402,F401
+from .three_d import ThreeDModel, ThreeDModelGrant  # noqa: E402,F401
 from .content_library import VirtualLabCatalog, VirtualLabResult  # noqa: E402,F401
 from .three_d_task import ThreeDTask, ThreeDTaskAttempt  # noqa: E402,F401
 from .mastery import (

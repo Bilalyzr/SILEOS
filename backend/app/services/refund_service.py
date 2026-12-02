@@ -306,6 +306,9 @@ def apply_refund_effects(db: Session, payment: Payment, *,
     order = db.query(Order).filter(Order.id == payment.order_id).first()
     if order is not None:
         order.order_status = OrderStatus.REFUNDED
+    # A refunded 3D model purchase loses its access at once (no-op for other orders).
+    from app.services.three_d_pricing import revoke_grants_for_order
+    revoke_grants_for_order(db, payment.order_id)
     return settle_order_enrollments(db, payment.order_id)
 
 

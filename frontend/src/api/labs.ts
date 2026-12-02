@@ -117,7 +117,29 @@ export const contentLibraryAdmin = {
   },
   patchModel: async (id: number, patch: { is_library?: boolean; title?: string }) =>
     (await api.patch<LibraryModel>(`${ADMIN}/three-d/${id}`, patch)).data,
+  /** Replaces the whole pricing state of one library model. */
+  setModelPricing: async (id: number, pricing: ModelPricingBody) =>
+    (await api.patch<LibraryModel>(`${ADMIN}/three-d/${id}/pricing`, pricing)).data,
   deleteModel: async (id: number) => (await api.delete(`${ADMIN}/three-d/${id}`)).data,
+}
+
+export interface ModelPricingBody {
+  price_inr: number | null
+  discount_price_inr: number | null
+  campus_price_inr: number | null
+  is_for_sale: boolean
+}
+
+export interface ModelSales {
+  /** Active access that came from a purchase. */
+  buyers: number
+  /** Access an admin gave by hand. */
+  hand_grants: number
+  /** Completed paid orders and what they brought in. */
+  orders: number
+  revenue_inr: number
+  refunded: number
+  refunded_inr: number
 }
 
 export interface LibraryModel {
@@ -128,4 +150,11 @@ export interface LibraryModel {
   created_at: string
   owner_id: number
   is_library: boolean
+  price_inr?: number | null
+  discount_price_inr?: number | null
+  campus_price_inr?: number | null
+  effective_price_inr?: number
+  is_paid?: boolean
+  is_for_sale?: boolean
+  sales?: ModelSales
 }

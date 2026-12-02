@@ -335,6 +335,7 @@ const InstructorH5PLibraryPage = lazyPage(
 const LibraryPage = lazyPage(() => import("@/pages/library"));
 const LibraryDetailPage = lazyPage(() => import("@/pages/library-detail"));
 const MyLibraryPage = lazyPage(() => import("@/pages/my-library"));
+const My3DModelsPage = lazyPage(() => import("@/pages/my-3d-models"));
 const InstructorEbooksPage = lazyPage(
   () => import("@/pages/instructor/ebooks"),
 );
@@ -1865,6 +1866,14 @@ function App() {
                           element={
                             <ProtectedRoute>
                               <MyLibraryPage />
+                            </ProtectedRoute>
+                          }
+                        />
+                        <Route
+                          path="/my-3d-models"
+                          element={
+                            <ProtectedRoute>
+                              <My3DModelsPage />
                             </ProtectedRoute>
                           }
                         />

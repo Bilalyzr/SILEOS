@@ -57,6 +57,9 @@ def _get_owned(db: Session, model_id: int, user) -> ThreeDModel:
     return m
 
 
+from app.services import three_d_pricing as _pricing
+
+
 def _model_dict(m: ThreeDModel) -> dict:
     return {
         "id": m.id,
@@ -66,6 +69,12 @@ def _model_dict(m: ThreeDModel) -> dict:
         "created_at": m.created_at,
         "owner_id": m.owner_id,
         "is_library": bool(getattr(m, "is_library", False)),
+        # Public price facts (the campus price stays admin-only).
+        "price_inr": getattr(m, "price_inr", None),
+        "discount_price_inr": getattr(m, "discount_price_inr", None),
+        "effective_price_inr": _pricing.effective_price_inr(m),
+        "is_paid": _pricing.is_paid(m),
+        "is_for_sale": bool(getattr(m, "is_for_sale", False)),
     }
 
 
@@ -131,6 +140,59 @@ def restore_bundled_library(db: Session = Depends(get_db), current_user=Depends(
         raise HTTPException(422, 'The bundled model library is incomplete or invalid. Check the release assets.') from exc
 
 
+@router.get("/models/{model_id}/offer")
+async def model_offer(
+    model_id: int,
+    db: Session = Depends(get_db),
+    current_user=Depends(AuthService.get_current_active_user),
+):
+    """What a buyer needs to know about one library model: whether it is paid, the
+    price they would pay, and whether they can already open it. Only library
+    models are ever sold, so any other model looks like it does not exist."""
+    m = db.query(ThreeDModel).filter(ThreeDModel.id == model_id).first()
+    if not m or not m.is_library:
+        raise HTTPException(status_code=404, detail="3D model not found")
+    paid = _pricing.is_paid(m)
+    reason = _pricing.paid_access_reason(db, current_user, m) if paid else None
+    has_access = (not paid) or reason is not None
+    return {
+        "model_id": m.id,
+        "title": m.title,
+        "is_paid": paid,
+        "price_inr": m.price_inr,
+        "discount_price_inr": m.discount_price_inr,
+        "effective_price_inr": _pricing.effective_price_inr(m),
+        "has_access": has_access,
+        "access_reason": reason,
+        "can_buy_now": bool(paid and not has_access and m.is_for_sale),
+    }
+
+
+@router.get("/purchases")
+async def my_model_purchases(
+    db: Session = Depends(get_db),
+    current_user=Depends(AuthService.get_current_active_user),
+):
+    """The paid 3D models this user can open because they bought them (or were
+    given access by an admin), newest first."""
+    from app.models.payment import Order
+    from app.models.three_d import ThreeDModelGrant
+
+    rows = (db.query(ThreeDModelGrant, ThreeDModel, Order)
+            .join(ThreeDModel, ThreeDModel.id == ThreeDModelGrant.model_id)
+            .outerjoin(Order, Order.id == ThreeDModelGrant.order_id)
+            .filter(ThreeDModelGrant.user_id == current_user.id)
+            .order_by(ThreeDModelGrant.granted_at.desc(), ThreeDModelGrant.id.desc()).all())
+    return {"purchases": [{
+        "model_id": model.id,
+        "title": model.title,
+        "granted_at": grant.granted_at,
+        "source": grant.source,
+        "order_id": grant.order_id,
+        "amount_inr": float(order.total_amount) if order is not None and order.total_amount is not None else None,
+    } for grant, model, order in rows]}
+
+
 @router.get("/models/{model_id}/file")
 async def stream_model(
     model_id: int,
@@ -149,7 +211,18 @@ async def stream_model(
     m = db.query(ThreeDModel).filter(ThreeDModel.id == model_id).first()
     if not m:
         raise HTTPException(status_code=404, detail="3D model not found")
-    if current_user is not None and not public_lab:
+    from app.services import three_d_pricing
+    paid = three_d_pricing.is_paid(m)
+    if paid:
+        # A paid model opens only for a buyer, a licensed campus member, its owner or an admin.
+        # Public previews, published labs and tasks, lesson enrolment and the instructor
+        # library shortcut do not unlock it, and neither does the tier parameter.
+        if not three_d_pricing.has_paid_access(db, current_user, m):
+            raise HTTPException(
+                401 if current_user is None else 403,
+                'This is a paid 3D model. Buy it to open it.',
+            )
+    elif current_user is not None and not public_lab:
         from app.services.public_preview import allows_anonymous
         from app.models.course import Course, Lesson
         from app.models.enrollment import Enrollment
@@ -197,6 +270,9 @@ async def delete_model(
     current_user=Depends(AuthService.require_instructor),
 ):
     m = _get_owned(db, model_id, current_user)
+    from app.models.three_d import ThreeDModelGrant
+    if db.query(ThreeDModelGrant.id).filter_by(model_id=model_id).first():
+        raise HTTPException(409, 'This model has buyers and cannot be deleted. Take it off sale instead.')
     from app.models.course import Lesson
     from app.services.lab_model_service import referencing_labs
     from app.models.three_d_task import ThreeDTask

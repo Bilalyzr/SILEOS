@@ -4,7 +4,7 @@ Payment Router - SashaInfinity LMS
 Handles Razorpay order creation and payment verification.
 
 /create-order and /verify accept EXACTLY ONE target — `course_id`,
-`bundle_id`, `invoice_id` or `ebook_id` (enforced by the
+`bundle_id`, `invoice_id`, `ebook_id` or `three_d_model_id` (enforced by the
 `_exactly_one_target` model validator in schemas/payment.py; 422 otherwise).
 Each target has its own branch function below and its own idempotent
 fulfillment write, all keyed on `Payment.gateway_payment_id`. Coupons apply
@@ -304,6 +304,66 @@ async def _create_ebook_order(request, db, current_user):
             "currency": order["currency"], "key_id": key_id}
 
 
+async def _create_model_order(request, db, current_user):
+    """Create a Razorpay order for a 3D model purchase. The price is computed on
+    the server from the model row (the discount is honoured). Coupons are
+    rejected, as for ebooks. The notes carry a price snapshot so /verify, the
+    webhook and the sweeper fulfil exactly the deal that was priced here even if
+    the price changes later."""
+    from app.models.three_d import ThreeDModel
+    from app.services import three_d_pricing as pricing
+
+    if request.coupon_code:
+        raise HTTPException(status_code=400,
+                            detail="Coupons cannot be applied to 3D models")
+    model = db.query(ThreeDModel).filter(
+        ThreeDModel.id == request.three_d_model_id).first()
+    # Only admin library models can be sold. Anything else, and any model that is
+    # not on sale, looks like "does not exist" to a buyer.
+    if not model or not model.is_library:
+        raise HTTPException(status_code=404, detail="3D model not found")
+    if not pricing.is_paid(model):
+        raise HTTPException(status_code=400,
+                            detail="This 3D model is free and does not need a payment.")
+    if not model.is_for_sale:
+        raise HTTPException(status_code=404, detail="3D model not found")
+    if pricing.has_paid_access(db, current_user, model):
+        raise HTTPException(status_code=409,
+                            detail="You already have access to this 3D model")
+
+    list_price_inr = int(model.price_inr or 0)
+    price_inr = pricing.effective_price_inr(model)
+    if price_inr <= 0:
+        # A discount down to zero is free, and Razorpay rejects zero-amount orders.
+        raise HTTPException(status_code=400,
+                            detail="This 3D model is free and does not need a payment.")
+
+    amount_paise = max(int(round(float(price_inr) * 100)), 100)
+    notes = {
+        "three_d_model_id": str(model.id),
+        "user_id": str(current_user.id),
+        # Checkout-time snapshot (whole rupees) and the audit breakdown.
+        "model_price_inr": str(price_inr),
+        "model_list_price_inr": str(list_price_inr),
+        "model_discount_inr": str(max(0, list_price_inr - int(price_inr))),
+    }
+    client = _razorpay_client()
+    try:
+        order = client.order.create({
+            "amount": amount_paise, "currency": "INR",
+            "receipt": f"model_{model.id}_user_{current_user.id}",
+            "notes": notes,
+        })
+    except Exception:
+        logger.exception("Razorpay 3D model order failed (user=%s model=%s)",
+                         current_user.id, model.id)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,
+                            detail="Could not reach the payment gateway.")
+    key_id, _ = _razorpay_creds()
+    return {"order_id": order["id"], "amount": order["amount"],
+            "currency": order["currency"], "key_id": key_id}
+
+
 @router.post("/create-order")
 async def create_razorpay_order(
     request: CreateOrderRequest,
@@ -333,6 +393,9 @@ async def create_razorpay_order(
 
     if request.ebook_id is not None:
         return await _create_ebook_order(request, db, current_user)
+
+    if request.three_d_model_id is not None:
+        return await _create_model_order(request, db, current_user)
 
     course_pk = request.course_id
 
@@ -805,6 +868,107 @@ async def _verify_ebook_payment(request, db, current_user):
     }
 
 
+async def _verify_model_payment(request, db, current_user):
+    """Verify a Razorpay payment for a 3D model and grant access. Same steps as
+    the ebook flow: HMAC signature, order/user/target match against the notes,
+    amount check against the checkout-time price snapshot, then the idempotent
+    fulfilment write. A deleted or unlisted model still fulfils, because the
+    buyer has already paid."""
+    from app.models.three_d import ThreeDModel
+    from app.services.fulfillment_service import fulfill_model_purchase
+    from app.services.three_d_pricing import snapshot_prices_from_notes
+
+    razorpay_order_id = request.razorpay_order_id
+    razorpay_payment_id = request.razorpay_payment_id
+    razorpay_signature = request.razorpay_signature
+
+    _, key_secret = _razorpay_creds()
+    if not key_secret:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Payment gateway not configured — payment captured but not verified. Contact support.",
+        )
+    msg = f"{razorpay_order_id}|{razorpay_payment_id}".encode()
+    expected_sig = hmac.new(key_secret.encode(), msg, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected_sig, razorpay_signature):
+        raise HTTPException(status_code=400, detail="Invalid payment signature")
+
+    model_id = int(request.three_d_model_id)
+    model = db.query(ThreeDModel).filter(ThreeDModel.id == model_id).first()
+
+    client = _razorpay_client()
+    try:
+        order = client.order.fetch(razorpay_order_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Order not found at gateway")
+
+    notes = order.get("notes") or {}
+    if str(notes.get("three_d_model_id")) != str(model_id):
+        raise HTTPException(status_code=400, detail="Order does not match 3D model")
+    if str(notes.get("user_id")) != str(current_user.id):
+        raise HTTPException(status_code=403,
+                            detail="Order does not belong to this user")
+
+    snapshot_inr, list_inr = snapshot_prices_from_notes(notes, model)
+    if not snapshot_inr or snapshot_inr <= 0:
+        logger.error(
+            "3D model verify: unusable price snapshot %r "
+            "(user_id=%s model_id=%s razorpay_payment_id=%s)",
+            notes.get("model_price_inr"), current_user.id, model_id,
+            razorpay_payment_id,
+        )
+        raise HTTPException(
+            status_code=400,
+            detail=("Order is missing its price snapshot — contact support; "
+                    "do not pay again"),
+        )
+
+    expected_amount = max(int(round(float(snapshot_inr) * 100)), 100)
+    if int(order.get("amount", 0)) != expected_amount \
+            or int(order.get("amount_paid", 0)) < expected_amount:
+        raise HTTPException(status_code=400,
+                            detail="Order amount does not match the 3D model price")
+
+    paid_amount = expected_amount / 100.0
+    try:
+        fulfill_model_purchase(
+            db,
+            user=current_user,
+            model_id=model_id,
+            razorpay_order_id=razorpay_order_id,
+            razorpay_payment_id=razorpay_payment_id,
+            paid_amount=paid_amount,
+            list_price_inr=list_inr,
+            currency=order.get("currency") or "INR",
+        )
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        logger.exception(
+            "Payment verified at gateway but 3D model grant write failed "
+            "(user_id=%s model_id=%s razorpay_payment_id=%s razorpay_order_id=%s)",
+            current_user.id, model_id, razorpay_payment_id, razorpay_order_id,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Your payment was received. Access to the model will complete "
+                "automatically within a few minutes — do not pay again. "
+                f"If it does not appear, contact support quoting payment ID "
+                f"{razorpay_payment_id}."
+            ),
+        )
+
+    return {
+        "success": True,
+        "message": "Payment verified — 3D model unlocked",
+        "cohort_id": None,
+    }
+
+
 @router.post("/verify", response_model=VerifyPaymentResponse)
 async def verify_razorpay_payment(
     request: VerifyPaymentRequest,
@@ -842,6 +1006,9 @@ async def verify_razorpay_payment(
 
     if request.ebook_id is not None:
         return await _verify_ebook_payment(request, db, current_user)
+
+    if request.three_d_model_id is not None:
+        return await _verify_model_payment(request, db, current_user)
 
     razorpay_order_id = request.razorpay_order_id
     razorpay_payment_id = request.razorpay_payment_id

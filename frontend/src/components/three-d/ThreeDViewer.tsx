@@ -21,6 +21,8 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { loadGlb } from "./load-glb";
 import { createXRSession } from "./xr-session";
 import { threeDAPI } from "@/api/threeD";
+import { paidLockDetail } from "@/utils/model-offer";
+import { ModelPurchaseCard } from "./ModelPurchaseCard";
 
 export interface ViewerAnchor {
   id: string;
@@ -139,6 +141,9 @@ export function ThreeDViewer({
   const callbacks = useRef({ onAnchorClick, onPickPoint, onEvidence });
   callbacks.current = { onAnchorClick, onPickPoint, onEvidence };
   const [error, setError] = useState<string | null>(null);
+  // The server refused because this is a paid model the viewer has not bought.
+  const [locked, setLocked] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [progress, setProgress] = useState(0);
   const [showText, setShowText] = useState(false);
@@ -186,6 +191,7 @@ export function ThreeDViewer({
     if (!mount) return;
     setLoading(true);
     setError(null);
+    setLocked(false);
     setProgress(0);
 
     let disposed = false;
@@ -388,11 +394,17 @@ export function ThreeDViewer({
             setLoading(false);
             setReady((r) => r + 1);
       })
-      .catch((error: unknown) => {
-        if (!disposed) {
-          setError(error instanceof Error ? error.message : "Could not load the 3D model. Check the model file and retry.");
+      .catch(async (error: unknown) => {
+        // A paid model the viewer has not bought shows the purchase card, not an error.
+        const lock = await paidLockDetail(error);
+        if (disposed) return;
+        if (lock) {
+          setLocked(true);
           setLoading(false);
+          return;
         }
+        setError(error instanceof Error ? error.message : "Could not load the 3D model. Check the model file and retry.");
+        setLoading(false);
       });
 
     let frames = 0;
@@ -487,7 +499,7 @@ export function ThreeDViewer({
       if (renderer.domElement.parentNode === mount)
         mount.removeChild(renderer.domElement);
     };
-  }, [modelId, height, captureRef, sourceUrl, sourceBlob, enableXR]);
+  }, [modelId, height, captureRef, sourceUrl, sourceBlob, enableXR, reloadKey]);
 
   // Rebuild markers whenever anchors / selection change (after the model is ready).
   useEffect(() => {
@@ -551,7 +563,12 @@ export function ThreeDViewer({
           </p>
         </div>
       )}
-      {error && (
+      {locked && (
+        <div className="mb-2">
+          <ModelPurchaseCard modelId={modelId} onUnlocked={() => setReloadKey((n) => n + 1)} />
+        </div>
+      )}
+      {error && !locked && (
         <div
           role="alert"
           className="p-4 border border-amber-200 bg-amber-50 rounded-lg text-sm text-amber-800 mb-2"
@@ -561,7 +578,7 @@ export function ThreeDViewer({
       )}
       <div
         ref={mountRef}
-        style={{ height }}
+        style={{ height, display: locked ? "none" : undefined }}
         className="rounded-xl overflow-hidden border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-400"
         role="img"
         tabIndex={0}
@@ -571,14 +588,14 @@ export function ThreeDViewer({
             : "3D model viewer. Use arrow keys to rotate, plus and minus to zoom, R to reset."
         }
       />
-      {loading && !error && (
+      {loading && !error && !locked && (
         <div className="absolute inset-0 grid place-items-center pointer-events-none">
           <span className="text-sm text-gray-500 bg-white/80 px-3 py-1 rounded-full">
             Loading 3D model…{progress > 0 ? ` ${progress}%` : ""}
           </span>
         </div>
       )}
-      {!error && !loading && (
+      {!error && !loading && !locked && (
         <button
           type="button"
           onClick={() => fitRef.current?.()}
