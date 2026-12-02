@@ -292,6 +292,10 @@ def collect_dependencies(db, data, archive, assets, warnings):
             if row is None: raise ValueError(f'Missing {kind} dependency {ident}; repair this course before export.')
             item = {'id': ident, 'data': fields(row, cols)}
             if kind == 'models':
+                from app.services.three_d_pricing import is_paid
+                if is_paid(row):
+                    # Exporting would copy the file, and importing makes a free copy of it.
+                    raise ValueError(f'This course uses the paid 3D model "{row.title}". Remove it from the course before exporting.')
                 base = model_root()
                 source = safe_path(base, row.file_path.replace('\\', '/'))
                 if not source.is_file(): raise ValueError('A 3D model file is missing.')

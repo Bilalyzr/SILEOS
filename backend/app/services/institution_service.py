@@ -16,6 +16,7 @@ from app.models.institution import (
     InstitutionAudit,
     InstitutionPlanRequest,
 )
+from app.core.security import get_password_hash
 from app.models.user import User
 from app.models.course import Course
 from app.models.enrollment import Enrollment
@@ -30,22 +31,28 @@ LIMITS = {
     "enterprise": {"members": 10000, "batches": 1000, "courses": 2000},
 }
 
-# Platform administrators (admin/superadmin) operate on EVERY institution —
-# without this they see zero campuses (list_mine is membership-scoped) and
-# every campus tool 404s for them, which is how "Bring your campus together",
-# fee-plan assignment and the trust/integrations tab all broke for QA.
-PLATFORM_ADMIN_ROLES = ("admin", "superadmin")
+# Campus platform administrators operate on EVERY institution (support, plan
+# approval, billing recovery). This is a Campus-only role, signed in through
+# /campus/login. LMS admin/superadmin deliberately have NO Campus access so the
+# two products keep separate administrators and separate redirects.
+PLATFORM_ADMIN_ROLES = ("campus_admin",)
+
+# Campus-only account roles. They are separate from the LMS `instructor` and
+# `student` roles so Campus sign-ins never collide with LMS dashboards.
+CAMP_ACCOUNT_ROLES = {"admin": "camp_admin", "teacher": "camp_teacher", "student": "camp_student"}
+CAMP_ONLY_ROLES = ("campus_admin", "camp_admin", "camp_teacher", "camp_student")
 
 
 class _PlatformAdminMember:
-    """Stand-in InstitutionMember for a platform admin without membership.
+    """Stand-in InstitutionMember for a Campus platform admin without membership.
 
-    Grants manager-level ("admin") powers. Owner-only gates (e.g. inviting
-    administrators) still apply — a platform admin is not the campus owner.
+    Grants owner-level powers in every institution (create Camp-Admins, billing,
+    plan and owner-only settings). It is not a database row, so the institution's
+    own owner is unchanged and nothing is added to its member list.
     """
 
     id = None
-    role = "admin"
+    role = "owner"
     status = "active"
 
     def __init__(self, institution_id, user_id):
@@ -163,6 +170,8 @@ def serialize(inst, role):
 
 def create(db, user, data):
     verified(user)
+    if getattr(user, "role", None) in ("camp_admin", "camp_teacher", "camp_student"):
+        raise HTTPException(403, "Camp accounts cannot create institutions.")
     # Lock the account to serialize workspace creation for one owner.
     db.query(User).filter_by(id=user.id).with_for_update().one()
     if (
@@ -195,7 +204,7 @@ def list_mine(db, user):
     # everyone else sees only their active memberships.
     if getattr(user, "role", None) in PLATFORM_ADMIN_ROLES:
         return [
-            serialize(i, "admin")
+            serialize(i, "owner")
             for i in db.query(Institution).order_by(Institution.name).all()
         ]
     return [
@@ -254,6 +263,61 @@ def invite(db, institution_id, user, data, commit=True):
     else:
         db.flush()
     return {"id": row.id, "status": "pending", "delivery": "account_inbox"}
+
+
+def create_camp_account(db, institution_id, actor, data):
+    """Create a Campus-only sign-in (Camp-Teacher / Camp-Student) and add it to this institution.
+
+    Returns a one-time password for the manager to hand over; it is never stored
+    in readable form or written to the audit log.
+    """
+    verified(actor)
+    inst, member = scope(db, institution_id, actor, MANAGERS, lock=True)
+    if data.role == "admin" and member.role != "owner":
+        raise HTTPException(403, "Only the institution owner can create a Camp-Admin.")
+    email = str(data.email).lower()
+    if db.query(User).filter(func.lower(User.user_email) == email).first():
+        raise HTTPException(
+            409,
+            "An account with this email already exists. Invite it from People instead.",
+        )
+    capacity(db, inst, "members")
+    password = secrets.token_urlsafe(10)
+    base = re.sub(r"[^a-z0-9]+", "-", email.split("@")[0]).strip("-")[:40] or "camp"
+    login = f"{base}-{secrets.token_hex(3)}"
+    account_role = CAMP_ACCOUNT_ROLES[data.role]
+    account = User(
+        user_login=login,
+        user_pass=get_password_hash(password),
+        user_nicename=login[:50],
+        user_email=email,
+        display_name=data.full_name,
+        role=account_role,
+        is_active=True,
+        is_verified=True,  # created by an institution manager, so no email loop
+        profile_completed=True,  # no LMS profile-completion redirect
+    )
+    db.add(account)
+    db.flush()
+    db.add(
+        InstitutionMember(
+            institution_id=inst.id,
+            user_id=account.id,
+            role=data.role,
+            department=data.department,
+            status="active",
+        )
+    )
+    audit(db, inst.id, actor, "member.account_created", f"{email} · {account_role}")
+    save(db)
+    return {
+        "user_id": account.id,
+        "email": email,
+        "display_name": data.full_name,
+        "account_role": account_role,
+        "institution_role": data.role,
+        "temporary_password": password,
+    }
 
 
 def pending_invites(db, user):

@@ -103,6 +103,16 @@ export interface InstitutionOverview {
   report: ProgressRow[];
 }
 const root = "/institutions";
+export interface CampAccountResult {
+  user_id: number;
+  email: string;
+  display_name: string;
+  account_role: "camp_admin" | "camp_teacher" | "camp_student";
+  institution_role: "admin" | "teacher" | "student";
+  /** Shown once to the manager; never retrievable again. */
+  temporary_password: string;
+}
+
 export const institutionApi = {
   platformRequests: async () =>
     (await api.get<PlatformPlanRequest[]>(`${root}/platform/plan-requests`))
@@ -133,6 +143,10 @@ export const institutionApi = {
     id: number,
     data: { email: string; role: string; department: string },
   ) => api.post(`${root}/${id}/invitations`, data),
+  createAccount: async (
+    id: number,
+    data: { full_name: string; email: string; role: "admin" | "teacher" | "student"; department: string },
+  ) => (await api.post<CampAccountResult>(`${root}/${id}/accounts`, data)).data,
   revoke: async (id: number, inviteId: number) =>
     api.delete(`${root}/${id}/invitations/${inviteId}`),
   updateMember: async (

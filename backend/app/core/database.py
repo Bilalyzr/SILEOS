@@ -98,6 +98,18 @@ def ensure_schema():
         "ALTER TABLE assignment_submissions ADD COLUMN IF NOT EXISTS graded_by_role VARCHAR(20)",
         # admin_messages — email delivery outcome per recipient
         "ALTER TABLE admin_messages ADD COLUMN IF NOT EXISTS email_status VARCHAR(20)",
+        # coding_submissions — practice runs (Run before Submit) share the
+        # submissions table but must not count as attempts
+        "ALTER TABLE coding_submissions ADD COLUMN IF NOT EXISTS is_practice BOOLEAN NOT NULL DEFAULT FALSE",
+        # three_d_models / orders / order_items — 3D model pricing (alembic 0054)
+        "ALTER TABLE three_d_models ADD COLUMN IF NOT EXISTS price_inr INTEGER",
+        "ALTER TABLE three_d_models ADD COLUMN IF NOT EXISTS discount_price_inr INTEGER",
+        "ALTER TABLE three_d_models ADD COLUMN IF NOT EXISTS campus_price_inr INTEGER",
+        "ALTER TABLE three_d_models ADD COLUMN IF NOT EXISTS is_for_sale BOOLEAN NOT NULL DEFAULT FALSE",
+        "ALTER TABLE orders ADD COLUMN IF NOT EXISTS three_d_model_id INTEGER REFERENCES three_d_models(id)",
+        "ALTER TABLE order_items ADD COLUMN IF NOT EXISTS three_d_model_id INTEGER REFERENCES three_d_models(id)",
+        "CREATE INDEX IF NOT EXISTS ix_orders_three_d_model_id ON orders (three_d_model_id)",
+        "CREATE INDEX IF NOT EXISTS ix_order_items_three_d_model_id ON order_items (three_d_model_id)",
     ]
 
     for stmt in statements:

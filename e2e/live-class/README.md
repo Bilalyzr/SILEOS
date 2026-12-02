@@ -10,7 +10,8 @@ text), and the run keeps going after a failure so one problem does not hide the 
 | T01–T04 | Instructor creates a class from the form, it exists on the server, the instructor starts it and reaches the call |
 | T05–T08 | Both students find the class, join, are recorded in attendance, and appear in the instructor's room count |
 | T09–T11 | Recording: the server records the request, the call really starts recording, students are told |
-| T12–T19 | Live coding: push, both students see it, one passes and one fails, results board, close, reveal solution |
+| T12–T19 | Live coding: the instructor types a task in the class (no Coding Studio setup), both students see it, one passes and one fails, results board with each learner's output and code, close, reveal solution |
+| T19b | A second typed task with no expected output: the instructor sees each student's printed output |
 | T20–T25 | Exit: a student leaves, attendance is kept, the instructor ends the class, the other student is disconnected, rejoin is blocked, attendance is finalized |
 | T20b | A student must not be offered "End meeting for all" (students must not be moderators) |
 

@@ -393,6 +393,141 @@ def grant_ebook(
     return True
 
 
+def grant_model(
+    db: Session, *, model_id: int, user_id: int,
+    order_id: "int | None", source: str,
+) -> bool:
+    """Get-or-create one ThreeDModelGrant (UNIQUE(model_id, user_id) backs the
+    race). An existing grant is left alone except that a NULL order_id is
+    stamped with this order; `source` is never rewritten. Returns True only
+    when a new grant was created."""
+    from app.models.three_d import ThreeDModelGrant
+
+    row = db.query(ThreeDModelGrant).filter(
+        ThreeDModelGrant.model_id == model_id,
+        ThreeDModelGrant.user_id == user_id,
+    ).first()
+    if row is not None:
+        if order_id and not row.order_id:
+            row.order_id = order_id
+        return False
+    db.add(ThreeDModelGrant(model_id=model_id, user_id=user_id,
+                            order_id=order_id, source=source))
+    return True
+
+
+def fulfill_model_purchase(
+    db: Session, *,
+    user: User,
+    model_id: int,
+    razorpay_order_id: str,
+    razorpay_payment_id: str,
+    paid_amount: float,               # rupees actually captured
+    list_price_inr: "float | None" = None,  # checkout-time LIST price (rupees)
+    currency: str = "INR",
+) -> FulfillmentResult:
+    """Write the idempotent Order/OrderItem/Payment/ThreeDModelGrant trail for a
+    successful 3D model purchase. Same shape as `fulfill_ebook_purchase`, keyed
+    on `Payment.gateway_payment_id`, and converged on by /verify, the webhook
+    processor and the reconciliation sweeper. Never touches enrollments. Does
+    not commit; the caller owns commit and rollback.
+
+    A payment that has been REFUNDED never gets its grant back, so a late
+    duplicate webhook cannot undo a refund.
+    """
+    from app.models.three_d import ThreeDModel
+
+    existing_payment = db.query(Payment).filter(
+        Payment.gateway_payment_id == str(razorpay_payment_id)).first()
+    order_row = db.query(Order).filter(Order.id == existing_payment.order_id).first() if existing_payment else None
+    created_order = order_row is None
+
+    model = db.query(ThreeDModel).filter(ThreeDModel.id == model_id).first()
+
+    if model is None and created_order:
+        # Money moved but the model is gone. Write Order + Payment so the capture
+        # stays reconcilable and page a human to refund or hand-grant.
+        from app.services.email_service import EmailService
+        logger.error("3D model %s fulfillment: model missing (user=%s payment=%s)",
+                     model_id, user.id, razorpay_payment_id)
+        EmailService.send_payment_alert(
+            "3D model payment with no resolvable model",
+            f"three_d_model_id={model_id} user_id={user.id}\n"
+            f"razorpay_payment_id={razorpay_payment_id}\n"
+            f"razorpay_order_id={razorpay_order_id}\n"
+            f"paid_amount={paid_amount} {currency}\n"
+            "Order + Payment were written; NO grant created. "
+            "Refund or grant access manually.",
+        )
+
+    if created_order:
+        if list_price_inr is not None:
+            list_price = float(list_price_inr)
+        elif model is not None:
+            list_price = float(model.price_inr or 0)
+        else:
+            list_price = float(paid_amount)
+        list_price = max(list_price, float(paid_amount))
+
+        order_row = Order(
+            user_id=user.id,
+            three_d_model_id=model.id if model is not None else None,
+            order_key=f"3DM_{uuid.uuid4().hex[:12].upper()}",
+            order_status=OrderStatus.COMPLETED,
+            currency=currency,
+            subtotal_amount=list_price,
+            discount_amount=max(0.0, list_price - paid_amount),
+            total_amount=paid_amount,
+            payment_method="razorpay_three_d_model",
+            payment_method_title="Razorpay (3D model)",
+            transaction_id=str(razorpay_payment_id),
+            billing_email=user.user_email or "",
+            date_paid=datetime.now(timezone.utc),
+            date_completed=datetime.now(timezone.utc),
+        )
+        db.add(order_row)
+        db.flush()
+        if model is not None:
+            db.add(OrderItem(
+                order_id=order_row.id,
+                course_id=None,
+                ebook_id=None,
+                three_d_model_id=model.id,
+                order_item_name=model.title or f"3D model {model.id}",
+                order_item_type="three_d_model_item",
+                quantity=1,
+                subtotal=list_price,
+                total=paid_amount,
+            ))
+        db.add(Payment(
+            user_id=user.id,
+            order_id=order_row.id,
+            payment_method="razorpay_three_d_model",
+            gateway_transaction_id=str(razorpay_payment_id),
+            gateway_payment_id=str(razorpay_payment_id),
+            gateway_order_id=str(razorpay_order_id),
+            amount=paid_amount,
+            currency=currency,
+            payment_status=PaymentStatus.COMPLETED,
+            processed_date=datetime.now(timezone.utc),
+        ))
+
+    refunded = existing_payment is not None and existing_payment.payment_status == PaymentStatus.REFUNDED
+    any_new = False
+    if model is not None and not refunded:
+        # Not gated on created_order: a replay self-heals a missing grant, but
+        # never for a refunded payment.
+        any_new = grant_model(db, model_id=model.id, user_id=user.id,
+                              order_id=order_row.id, source="purchase")
+
+    return FulfillmentResult(
+        created_order=created_order,
+        order_id=order_row.id,
+        is_new_enrollment=any_new,
+        cohort_id=None,
+    )
+
+
 def fulfill_ebook_purchase(
     db: Session, *,
     user: User,

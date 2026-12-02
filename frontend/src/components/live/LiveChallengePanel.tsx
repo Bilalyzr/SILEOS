@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { codingAPI, type CodingLanguage, type CodingSubmission, type EditorChallenge } from '@/api/coding'
 import { plannerError } from '@/api/planner'
-import { liveCodingAPI, type LiveBoard, type LiveCodingChallenge } from '@/api/liveCoding'
+import { liveCodingAPI, type LiveBoard, type LiveCodingChallenge, type LiveQuickPush } from '@/api/liveCoding'
 import { CodingWorkspace } from '@/components/coding/CodingWorkspace'
 
 const BOARD_POLL_MS = 5_000
@@ -17,8 +17,9 @@ export interface LiveChallengePanelProps {
 
 /**
  * Live coding exercises for a class session.
- * Staff push a published challenge, watch the results board and reveal the
- * model solution after closing. Learners work on the open challenge inside
+ * Staff type a task on the spot (or reuse a published challenge), watch every
+ * learner's output on the results board and reveal the model solution after
+ * closing. Learners work on the open challenge inside
  * the live view; their submissions go through the live endpoint.
  */
 export const LiveChallengePanel: React.FC<LiveChallengePanelProps> = ({ classId, isStaff = false, courseId, className = '' }) => {
@@ -80,6 +81,7 @@ export const LiveChallengePanel: React.FC<LiveChallengePanelProps> = ({ classId,
           busy={busy}
           courseId={courseId}
           onPush={(body) => run(() => liveCodingAPI.push(classId, body), 'Challenge pushed to learners.')}
+          onPushQuick={(body) => run(() => liveCodingAPI.pushQuick(classId, body), 'Task sent to learners.')}
           onClose={(item) => run(() => liveCodingAPI.close(item.id), 'Challenge closed. Learners can no longer submit.')}
           onReveal={(item) => run(() => liveCodingAPI.reveal(item.id), 'Model solution revealed to learners.')}
         />
@@ -91,7 +93,7 @@ export const LiveChallengePanel: React.FC<LiveChallengePanelProps> = ({ classId,
 }
 
 function StaffView({
-  items, open, loading, busy, courseId, onPush, onClose, onReveal,
+  items, open, loading, busy, courseId, onPush, onPushQuick, onClose, onReveal,
 }: {
   items: LiveCodingChallenge[]
   open: LiveCodingChallenge | null
@@ -99,6 +101,7 @@ function StaffView({
   busy: boolean
   courseId?: number
   onPush: (body: { challenge_id: number; graded: boolean; instructions: string; model_solution: string }) => Promise<boolean>
+  onPushQuick: (body: LiveQuickPush) => Promise<boolean>
   onClose: (item: LiveCodingChallenge) => Promise<boolean>
   onReveal: (item: LiveCodingChallenge) => Promise<boolean>
 }) {
@@ -107,6 +110,16 @@ function StaffView({
   const [graded, setGraded] = React.useState(false)
   const [instructions, setInstructions] = React.useState('')
   const [solution, setSolution] = React.useState('')
+  const [quick, setQuick] = React.useState<LiveQuickPush>({
+    title: '', problem: '', language: 'python', starter_code: '', sample_input: '', expected_output: '', graded: false, model_solution: '',
+  })
+  const setField = <K extends keyof LiveQuickPush>(key: K, value: LiveQuickPush[K]) => setQuick((current) => ({ ...current, [key]: value }))
+  const sendQuick = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!quick.title.trim() || !quick.problem.trim()) return
+    const ok = await onPushQuick(quick)
+    if (ok) setQuick((current) => ({ ...current, title: '', problem: '', starter_code: '', sample_input: '', expected_output: '', model_solution: '' }))
+  }
 
   React.useEffect(() => {
     if (!courseId) return
@@ -125,29 +138,78 @@ function StaffView({
   return (
     <>
       <div className="rounded-2xl border border-slate-200 bg-white p-4">
-        <h3 className="font-semibold text-slate-900">Push a coding challenge</h3>
+        <h3 className="font-semibold text-slate-900">Give learners a coding task</h3>
         {open ? (
-          <p className="mt-2 text-sm text-slate-600">“{open.challenge_title}” is open. Close it before pushing another.</p>
+          <p className="mt-2 text-sm text-slate-600">“{open.challenge_title}” is open. Close it before sending another.</p>
         ) : (
-          <form onSubmit={(event) => void push(event)} className="mt-3 space-y-3">
-            <label className="block text-sm font-medium text-slate-800">Challenge
-              <select value={challengeId} onChange={(event) => setChallengeId(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm">
-                <option value={0}>{published.length ? 'Choose a published challenge' : 'No published challenges in this course'}</option>
-                {published.map((row) => <option key={row.id} value={row.id}>{row.title}</option>)}
-              </select>
-            </label>
-            <label className="block text-sm font-medium text-slate-800">Instructions for learners
-              <textarea rows={2} maxLength={2000} value={instructions} onChange={(event) => setInstructions(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-            </label>
-            <label className="block text-sm font-medium text-slate-800">Model solution (revealed after you close)
-              <textarea rows={4} maxLength={65536} spellCheck={false} value={solution} onChange={(event) => setSolution(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-xs" />
-            </label>
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="checkbox" checked={graded} onChange={(event) => setGraded(event.target.checked)} />
-              Graded session (practice runs otherwise)
-            </label>
-            <button type="submit" disabled={busy || !challengeId} className="rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Push to learners</button>
-          </form>
+          <>
+            <form onSubmit={(event) => void sendQuick(event)} className="mt-3 space-y-3" aria-label="Type a coding task">
+              <p className="text-xs text-slate-500">Type the task now. Learners write and run code during the class, and you see each learner&apos;s code and output below.</p>
+              <label className="block text-sm font-medium text-slate-800">Task title
+                <input value={quick.title} maxLength={200} onChange={(event) => setField('title', event.target.value)} placeholder="e.g. Sum of two numbers" className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+              </label>
+              <label className="block text-sm font-medium text-slate-800">What should learners do?
+                <textarea rows={3} maxLength={4000} value={quick.problem} onChange={(event) => setField('problem', event.target.value)} placeholder="Read two numbers and print their sum." className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+              </label>
+              <label className="block text-sm font-medium text-slate-800">Language
+                <select value={quick.language} onChange={(event) => setField('language', event.target.value as LiveQuickPush['language'])} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                  <option value="python">Python</option>
+                  <option value="javascript">JavaScript</option>
+                  <option value="typescript">TypeScript</option>
+                  <option value="java">Java</option>
+                  <option value="cpp">C++</option>
+                  <option value="c">C</option>
+                </select>
+              </label>
+              <details className="rounded-lg border border-slate-200 p-3">
+                <summary className="cursor-pointer text-sm font-medium text-slate-800">Optional: starter code, test input, expected output</summary>
+                <div className="mt-3 space-y-3">
+                  <label className="block text-sm font-medium text-slate-800">Starter code
+                    <textarea rows={3} spellCheck={false} maxLength={20000} value={quick.starter_code} onChange={(event) => setField('starter_code', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-xs" />
+                  </label>
+                  <label className="block text-sm font-medium text-slate-800">Input given to every run
+                    <textarea rows={2} spellCheck={false} maxLength={5000} value={quick.sample_input} onChange={(event) => setField('sample_input', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-xs" />
+                  </label>
+                  <label className="block text-sm font-medium text-slate-800">Expected output
+                    <textarea rows={2} spellCheck={false} maxLength={5000} value={quick.expected_output} onChange={(event) => setField('expected_output', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-xs" />
+                    <span className="mt-1 block text-xs font-normal text-slate-500">Leave empty to simply see what each learner&apos;s program prints. Fill it in to mark runs passed or failed.</span>
+                  </label>
+                  <label className="block text-sm font-medium text-slate-800">Model solution (revealed after you close)
+                    <textarea rows={3} maxLength={65536} spellCheck={false} value={quick.model_solution} onChange={(event) => setField('model_solution', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-xs" />
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-slate-700">
+                    <input type="checkbox" checked={quick.graded} onChange={(event) => setField('graded', event.target.checked)} />
+                    Graded session (practice otherwise)
+                  </label>
+                </div>
+              </details>
+              <button type="submit" disabled={busy || !quick.title.trim() || !quick.problem.trim()} className="rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Send to learners</button>
+            </form>
+            {published.length > 0 && (
+              <details className="mt-3 rounded-lg border border-slate-200 p-3">
+                <summary className="cursor-pointer text-sm font-medium text-slate-800">Or use a challenge you already published</summary>
+                <form onSubmit={(event) => void push(event)} className="mt-3 space-y-3">
+                  <label className="block text-sm font-medium text-slate-800">Challenge
+                    <select value={challengeId} onChange={(event) => setChallengeId(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                      <option value={0}>Choose a published challenge</option>
+                      {published.map((row) => <option key={row.id} value={row.id}>{row.title}</option>)}
+                    </select>
+                  </label>
+                  <label className="block text-sm font-medium text-slate-800">Instructions for learners
+                    <textarea rows={2} maxLength={2000} value={instructions} onChange={(event) => setInstructions(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+                  </label>
+                  <label className="block text-sm font-medium text-slate-800">Model solution (revealed after you close)
+                    <textarea rows={3} maxLength={65536} spellCheck={false} value={solution} onChange={(event) => setSolution(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-xs" />
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-slate-700">
+                    <input type="checkbox" checked={graded} onChange={(event) => setGraded(event.target.checked)} />
+                    Graded session (practice otherwise)
+                  </label>
+                  <button type="submit" disabled={busy || !challengeId} className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Push to learners</button>
+                </form>
+              </details>
+            )}
+          </>
         )}
       </div>
 
@@ -201,6 +263,9 @@ function LearnerView({ items, open, loading }: { items: LiveCodingChallenge[]; o
             <h3 className="font-semibold text-slate-900">{open.challenge_title}</h3>
             {open.instructions && <p className="mt-1 text-sm text-slate-600">{open.instructions}</p>}
           </div>
+          {open.expects_output === false && (
+            <p className="rounded-lg bg-violet-50 p-2 text-xs text-violet-800" data-testid="live-output-only-note">Your instructor sees the code you run and what it prints. This task has no pass or fail.</p>
+          )}
           <CodingWorkspace slug={open.challenge_slug} embedded submitOverride={submit} />
           {submitted && <p className="text-xs text-slate-500">Last submission: {submitted.status.replace(/_/g, ' ')}</p>}
           <Board liveId={open.id} learner />
@@ -235,9 +300,11 @@ function Board({ liveId, learner = false }: { liveId: number; learner?: boolean 
     return (
       <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700" data-testid="live-my-result">
         {mine
-          ? <>Your best: <strong>{mine.best_score}</strong> pts · {mine.passed ? 'passed' : 'not passed yet'} · {mine.attempts} attempt{mine.attempts === 1 ? '' : 's'}</>
+          ? (board.expects_output === false
+            ? <>Your last run was sent to your instructor · {mine.attempts} attempt{mine.attempts === 1 ? '' : 's'}</>
+            : <>Your best: <strong>{mine.best_score}</strong> pts · {mine.passed ? 'passed' : 'not passed yet'} · {mine.attempts} attempt{mine.attempts === 1 ? '' : 's'}</>)
           : 'No submission yet.'}
-        <span className="ml-2 text-xs text-slate-500">{board.summary.learners_passed} of {board.summary.learners_submitted} learners have passed</span>
+        <span className="ml-2 text-xs text-slate-500">{board.expects_output === false ? `${board.summary.learners_submitted} learner${board.summary.learners_submitted === 1 ? '' : 's'} ran code` : `${board.summary.learners_passed} of ${board.summary.learners_submitted} learners have passed`}</span>
       </div>
     )
   }
@@ -246,18 +313,37 @@ function Board({ liveId, learner = false }: { liveId: number; learner?: boolean 
     <div className="rounded-2xl border border-slate-200 bg-white p-4" data-testid="live-board">
       <div className="flex items-center justify-between text-sm">
         <h3 className="font-semibold text-slate-900">Results board</h3>
-        <span className="text-slate-500">{board.summary.learners_passed} passed · {board.summary.learners_submitted} submitted{board.pending_submissions ? ` · ${board.pending_submissions} running` : ''}</span>
+        <span className="text-slate-500">{board.expects_output === false ? `${board.summary.learners_submitted} ran code` : `${board.summary.learners_passed} passed`} · {board.summary.learners_submitted} submitted{board.pending_submissions ? ` · ${board.pending_submissions} running` : ''}</span>
       </div>
       {(board.rows || []).length === 0 ? (
         <p className="mt-3 text-sm text-slate-500">No finished submissions yet.</p>
       ) : (
         <ol className="mt-3 divide-y divide-slate-100 text-sm">
-          {(board.rows || []).map((row) => (
-            <li key={row.user_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <span className="font-medium text-slate-900">{row.rank}. {row.learner_name || `Learner ${row.user_id}`}</span>
-              <span className="text-slate-600">{row.best_score} pts · {row.passed ? 'passed' : 'not passed'} · {row.attempts} attempt{row.attempts === 1 ? '' : 's'}</span>
-            </li>
-          ))}
+          {(board.rows || []).map((row) => {
+            const outcome = row.latest_outcome
+            const label = outcome === 'ran' ? 'ran' : outcome === 'error' ? 'error' : row.passed ? 'passed' : 'not passed'
+            return (
+              <li key={row.user_id} className="py-2" data-testid="live-board-row">
+                <details>
+                  <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium text-slate-900">{row.rank}. {row.learner_name || `Learner ${row.user_id}`}</span>
+                    <span className="text-slate-600">{label} · {row.attempts} attempt{row.attempts === 1 ? '' : 's'}{board.expects_output === false ? '' : ` · ${row.best_score} pts`}</span>
+                  </summary>
+                  <div className="mt-2 space-y-2 rounded-lg bg-slate-50 p-3">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Output of their latest run</p>
+                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-2 text-xs text-slate-100" data-testid="live-learner-output">{row.latest_output || '(no output)'}</pre>
+                    {row.latest_error ? <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded bg-red-950 p-2 text-xs text-red-100">{row.latest_error}</pre> : null}
+                    {row.latest_code ? (
+                      <>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Their code ({row.latest_language})</p>
+                        <pre className="max-h-48 overflow-auto rounded bg-white p-2 text-xs text-slate-800 ring-1 ring-slate-200">{row.latest_code}</pre>
+                      </>
+                    ) : null}
+                  </div>
+                </details>
+              </li>
+            )
+          })}
         </ol>
       )}
     </div>

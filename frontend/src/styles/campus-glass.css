@@ -760,3 +760,10 @@ body[data-high-contrast="true"] :is(.campus-panel, .campus-hero, .campus-tabs) {
     animation: none;
   }
 }
+
+/* The role-based sidebar already lists these pages on desktop; keep the tab strip for phones, where the sidebar is a drawer. */
+@media (min-width: 1024px) {
+  .campus-tabs {
+    display: none;
+  }
+}

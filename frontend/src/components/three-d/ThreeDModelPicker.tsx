@@ -9,6 +9,7 @@ const ThreeDViewer = lazy(() =>
   import("./ThreeDViewer").then((m) => ({ default: m.ThreeDViewer })),
 );
 import { threeDAPI, type ThreeDModel } from "@/api/threeD";
+import { formatInr } from "@/utils/model-pricing";
 import { useAuthStore } from "@/store/auth";
 
 export function ThreeDModelPicker({
@@ -163,6 +164,15 @@ export function ThreeDModelPicker({
                       <span className="text-xs text-gray-400">
                         ({(m.file_size_bytes / 1048576).toFixed(1)} MB · shared)
                       </span>
+                      {m.is_paid && (
+                        <span
+                          className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800"
+                          title="Paid model: each learner buys it once to open it in your lesson"
+                          data-testid={`picker-paid-${m.id}`}
+                        >
+                          Paid · {formatInr(m.effective_price_inr ?? m.price_inr ?? 0)}
+                        </span>
+                      )}
                     </button>
                   </li>
                 ))}

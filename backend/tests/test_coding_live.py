@@ -237,3 +237,71 @@ def test_closed_challenge_rejects_submissions_and_instructors_cannot_submit(
     # A new challenge can be pushed once the previous one is closed.
     as_user(instructor)
     assert _push(client, as_user, instructor, live_class, challenge.id).status_code == 201
+
+
+def _quick(client, as_user, instructor, live_class, **extra):
+    as_user(instructor)
+    body = {"title": "Print five", "problem": "Print the number 5.", "language": "python", **extra}
+    return client.post(f"{LIVE}/classes/{live_class.id}/coding-challenges/quick", json=body)
+
+
+def test_instructor_can_type_a_task_during_class_and_see_each_learners_output(
+    client, db, make_user, as_user
+):
+    instructor, course = _course(db, make_user)
+    live_class = _live_class(db, course, instructor)
+    # No challenge was published in Coding Studio for this course.
+    other = make_user(role="instructor")
+    assert _quick(client, as_user, other, live_class).status_code == 403
+
+    response = _quick(client, as_user, instructor, live_class, starter_code="# write here\n")
+    assert response.status_code == 201, response.text
+    live = response.json()
+    assert live["quick"] is True and live["expects_output"] is False and live["status"] == "open"
+    assert _quick(client, as_user, instructor, live_class).status_code == 409  # one open at a time
+
+    student = make_user(role="student")
+    _enrol(db, course, student)
+    _join(db, live_class, student)
+    assert _submit_live(client, as_user, student, live["id"], "quick-key-0001").status_code == 202
+    _judge_correct(client)
+
+    as_user(instructor)
+    board = client.get(f"{LIVE}/coding-challenges/{live['id']}/board").json()
+    row = board["rows"][0]
+    assert board["expects_output"] is False
+    assert row["latest_outcome"] == "ran"  # no expected output: the run is shown, not graded
+    assert row["latest_output"].strip() == "5"
+    assert row["latest_code"].strip() == "print(5)"
+    as_user(student)
+    assert "latest_output" not in (client.get(f"{LIVE}/coding-challenges/{live['id']}/board").json().get("my_row") or {})
+
+
+def test_typed_task_with_expected_output_is_marked_and_hidden_from_catalogs(
+    client, db, make_user, as_user
+):
+    instructor, course = _course(db, make_user)
+    live_class = _live_class(db, course, instructor)
+    live = _quick(client, as_user, instructor, live_class, expected_output="5").json()
+    assert live["expects_output"] is True
+    student = make_user(role="student")
+    _enrol(db, course, student)
+    _join(db, live_class, student)
+    _submit_live(client, as_user, student, live["id"], "quick-key-0002")
+    _judge_correct(client)
+    as_user(instructor)
+    row = client.get(f"{LIVE}/coding-challenges/{live['id']}/board").json()["rows"][0]
+    assert row["passed"] is True and row["latest_outcome"] == "passed"
+
+    # One-off tasks stay out of Coding Studio and the learner catalogue.
+    from app.services import coding_assessment_service as coding
+
+    assert all(not c["slug"].startswith("live-session-") for c in coding.list_for_editor(db, course.id, instructor))
+    assert all(not c["slug"].startswith("live-session-") for c in coding.list_for_learner(db, student))
+
+    as_user(instructor)  # a typed task cannot be re-pushed through the published-challenge route
+    from app.models.coding_assessment import CodingChallenge
+
+    quick_id = db.query(CodingChallenge).filter(CodingChallenge.slug.like("live-session-%")).first().id
+    client.post(f"{LIVE}/coding-challenges/{live['id']}/close")
+    assert _push(client, as_user, instructor, live_class, quick_id).status_code == 422

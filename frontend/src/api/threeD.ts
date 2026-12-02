@@ -13,7 +13,37 @@ export interface ThreeDModel {
   created_at: string
   owner_id?: number
   is_library?: boolean
+  price_inr?: number | null
+  discount_price_inr?: number | null
+  effective_price_inr?: number
+  is_paid?: boolean
+  is_for_sale?: boolean
 }
+
+/** What a buyer needs to know about one library model. */
+export interface ModelOffer {
+  model_id: number
+  title: string
+  is_paid: boolean
+  price_inr: number | null
+  discount_price_inr: number | null
+  effective_price_inr: number
+  has_access: boolean
+  access_reason: 'admin' | 'owner' | 'purchased' | 'campus_license' | null
+  can_buy_now: boolean
+}
+
+export interface ModelPurchase {
+  model_id: number
+  title: string
+  granted_at: string | null
+  source: 'purchase' | 'admin'
+  order_id: number | null
+  amount_inr: number | null
+}
+
+export interface ModelOrder { order_id: string; amount: number; currency: string; key_id: string }
+export interface ModelPaymentProof { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }
 
 export const threeDAPI = {
   restoreLibrary: async () => (await api.post<{models: {model_id: number; title: string}[]}>('/three-d/models/restore-library')).data,
@@ -30,6 +60,11 @@ export const threeDAPI = {
     const { data } = await api.get<{ models: ThreeDModel[]; library: ThreeDModel[] }>('/three-d/models')
     return data
   },
+  offer: async (id: number) => (await api.get<ModelOffer>(`/three-d/models/${id}/offer`)).data,
+  purchases: async () => (await api.get<{ purchases: ModelPurchase[] }>('/three-d/purchases')).data,
+  createOrder: async (id: number) => (await api.post<ModelOrder>('/payments/create-order', { three_d_model_id: id })).data,
+  verifyPayment: async (id: number, proof: ModelPaymentProof) =>
+    (await api.post<{ success: boolean; message: string }>('/payments/verify', { ...proof, three_d_model_id: id })).data,
   /** Pre-build T2/T3 GLBs on the server (gltf-transform). 503 when the tool is missing. */
   buildTiers: async (id: number) => (await api.post<{ model_id: number; tiers: Record<string, string>; sizes: Record<string, number> }>(`/three-d/models/${id}/build-tiers`)).data,
   remove: async (id: number) => {

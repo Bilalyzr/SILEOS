@@ -316,6 +316,54 @@ def _fulfill_ebook_from_notes(db: Session, entity: dict, notes: dict) -> None:
         currency=str(entity.get("currency") or "INR"))
 
 
+def _fulfill_model_from_notes(db: Session, entity: dict, notes: dict) -> None:
+    """Webhook leg for 3D model purchases. Converges on the same
+    `fulfill_model_purchase` as /verify and the sweeper, and prices the capture
+    off the same `model_price_inr` order-notes snapshot. The captured amount is
+    what gets booked; a mismatch with the snapshot is alerted but never blocks
+    the grant."""
+    from app.models.three_d import ThreeDModel
+    from app.services.fulfillment_service import fulfill_model_purchase
+    from app.services.three_d_pricing import snapshot_prices_from_notes
+
+    payment_id = str(entity.get("id"))
+    if db.query(Payment).filter(Payment.gateway_payment_id == payment_id).first():
+        return
+    try:
+        user_id = int(notes.get("user_id"))
+        model_id = int(notes.get("three_d_model_id"))
+    except (TypeError, ValueError):
+        raise UnrecoverableEvent(
+            f"unusable 3D model notes on payment {payment_id}: {notes!r}")
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise UnrecoverableEvent(
+            f"user {user_id} not found for 3D model payment {payment_id}")
+
+    model = db.query(ThreeDModel).filter(ThreeDModel.id == model_id).first()
+    snapshot_inr, list_inr = snapshot_prices_from_notes(notes, model)
+
+    captured_paise = int(entity.get("amount") or 0)
+    paid_amount = captured_paise / 100.0
+    if snapshot_inr:
+        expected_paise = max(int(round(float(snapshot_inr) * 100)), 100)
+        if captured_paise != expected_paise:
+            EmailService.send_payment_alert(
+                f"captured amount mismatch for 3D model {model_id} payment {payment_id}",
+                f"user_id={user_id} expected_paise={expected_paise} "
+                f"captured_paise={captured_paise}. Granted at the captured "
+                "amount — verify the price snapshot manually.",
+            )
+
+    fulfill_model_purchase(
+        db, user=user, model_id=model_id,
+        razorpay_order_id=str(entity.get("order_id") or ""),
+        razorpay_payment_id=payment_id,
+        paid_amount=paid_amount,
+        list_price_inr=list_inr,
+        currency=str(entity.get("currency") or "INR"))
+
+
 def _settle_invoice_from_notes(db: Session, entity: dict, notes: dict) -> None:
     from app.models.company_invoice import CompanyInvoice, InvoiceStatus
     from app.services.invoice_service import settle_invoice
@@ -419,7 +467,8 @@ def _handle_payment_captured(db: Session, event: WebhookEvent) -> None:
     notes = entity.get("notes") or {}
     ids = _extract_ids(notes)
     if (ids is None and not notes.get("bundle_id")
-            and not notes.get("invoice_id") and not notes.get("ebook_id")):
+            and not notes.get("invoice_id") and not notes.get("ebook_id")
+            and not notes.get("three_d_model_id")):
         # Spec fallback: the payment entity's notes can be empty even though
         # the ORDER carries them. Ask the gateway before giving up. The order's
         # notes then also supply cohort_id / referral_code_id below (and may
@@ -428,7 +477,8 @@ def _handle_payment_captured(db: Session, event: WebhookEvent) -> None:
         order_notes = _fetch_order_notes(entity.get("order_id"))
         ids = _extract_ids(order_notes)
         if (ids is not None or order_notes.get("bundle_id")
-                or order_notes.get("invoice_id") or order_notes.get("ebook_id")):
+                or order_notes.get("invoice_id") or order_notes.get("ebook_id")
+                or order_notes.get("three_d_model_id")):
             notes = order_notes
 
     if notes.get("bundle_id"):
@@ -444,6 +494,11 @@ def _handle_payment_captured(db: Session, event: WebhookEvent) -> None:
     # fall through to the "unusable notes" escalation below.
     if notes.get("ebook_id"):
         _fulfill_ebook_from_notes(db, entity, notes)
+        return
+
+    # A 3D model capture likewise carries user_id but no course_id.
+    if notes.get("three_d_model_id"):
+        _fulfill_model_from_notes(db, entity, notes)
         return
 
     if ids is None:
@@ -590,6 +645,16 @@ def _handle_refund_processed(db: Session, event: WebhookEvent) -> None:
     # /admin/payment-health surfaces refunded payments with live enrollments so
     # a human decides. Idempotent: re-setting the same status changes nothing.
     payment.payment_status = PaymentStatus.REFUNDED
+    # A 3D model purchase loses its access on a FULL refund even when the refund
+    # was made outside the system (a partial refund leaves access in place).
+    try:
+        refunded_paise = int(entity.get("amount") or 0)
+        paid_paise = int(round(float(payment.amount or 0) * 100))
+        if paid_paise > 0 and refunded_paise >= paid_paise:
+            from app.services.three_d_pricing import revoke_grants_for_order
+            revoke_grants_for_order(db, payment.order_id)
+    except (TypeError, ValueError):
+        logger.warning("could not read refund amount for payment %s", payment.id)
     logger.info(
         "refund.processed recorded (external, access left for human decision) "
         "event_id=%s order_id=%s payment_id=%s gateway_payment_id=%s",

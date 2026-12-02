@@ -39,6 +39,8 @@ class Order(Base):
     bundle_id = Column(Integer, ForeignKey("bundles.id"), nullable=True, index=True)
     # Set by ebook fulfillment; NULL for course/bundle/subscription orders.
     ebook_id = Column(Integer, ForeignKey("ebooks.id"), nullable=True, index=True)
+    # Set by 3D model fulfillment; NULL for every other kind of order.
+    three_d_model_id = Column(Integer, ForeignKey("three_d_models.id"), nullable=True, index=True)
 
     # Order details
     order_key = Column(String(255), unique=True, nullable=False)
@@ -105,6 +107,8 @@ class OrderItem(Base):
     # by the writers in fulfillment_service, not a DB constraint).
     course_id = Column(Integer, ForeignKey("courses.id"), nullable=True)
     ebook_id = Column(Integer, ForeignKey("ebooks.id"), nullable=True, index=True)
+    # A 3D model line item has neither a course nor an ebook.
+    three_d_model_id = Column(Integer, ForeignKey("three_d_models.id"), nullable=True, index=True)
 
     # Item details
     order_item_name = Column(Text, nullable=False)

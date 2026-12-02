@@ -22,6 +22,7 @@ import {
   EyeOff,
   Plus,
   RefreshCw,
+  Tag,
 } from "lucide-react";
 import {
   contentLibraryAdmin,
@@ -31,6 +32,8 @@ import {
   type LibraryModel,
 } from "@/api/labs";
 import { VirtualLabPlayer } from "@/components/labs/VirtualLabPlayer";
+import { ModelPricingDialog } from "@/components/admin/ModelPricingDialog";
+import { describePrice, formatInr, hasPrice } from "@/utils/model-pricing";
 
 type Tab = "labs" | "three-d" | "games";
 
@@ -614,6 +617,7 @@ function ThreeDTab() {
   const [models, setModels] = useState<LibraryModel[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [pricing, setPricing] = useState<LibraryModel | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -710,6 +714,8 @@ function ThreeDTab() {
                 <th className="px-4 py-2">Title</th>
                 <th className="px-4 py-2">Size</th>
                 <th className="px-4 py-2">Shared</th>
+                <th className="px-4 py-2">Price</th>
+                <th className="px-4 py-2">Sales</th>
                 <th className="px-4 py-2 text-right">Actions</th>
               </tr>
             </thead>
@@ -730,11 +736,46 @@ function ThreeDTab() {
                       <span className="text-gray-400">No</span>
                     )}
                   </td>
+                  <td className="px-4 py-2" data-testid={`model-price-${m.id}`}>
+                    <span className={hasPrice(m) ? "font-medium text-gray-900" : "text-gray-400"}>
+                      {describePrice(m)}
+                    </span>
+                    {hasPrice(m) && (
+                      <span
+                        className={`ml-2 rounded-full px-2 py-0.5 text-xs ${m.is_for_sale ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-500"}`}
+                      >
+                        {m.is_for_sale ? "On sale" : "Not on sale"}
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2 text-xs text-gray-600" data-testid={`model-sales-${m.id}`}>
+                    {m.sales && (m.sales.orders > 0 || m.sales.refunded > 0 || m.sales.hand_grants > 0) ? (
+                      <>
+                        {m.sales.buyers} {m.sales.buyers === 1 ? "buyer" : "buyers"} · {formatInr(m.sales.revenue_inr)}
+                        {m.sales.refunded > 0 && <> · {m.sales.refunded} refunded ({formatInr(m.sales.refunded_inr)})</>}
+                        {m.sales.hand_grants > 0 && <> · {m.sales.hand_grants} given by hand</>}
+                      </>
+                    ) : (
+                      <span className="text-gray-400">None yet</span>
+                    )}
+                  </td>
                   <td className="px-4 py-2 text-right whitespace-nowrap">
+                    {m.is_library && (
+                      <button
+                        type="button"
+                        title="Set the price"
+                        onClick={() => setPricing(m)}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-xs text-blue-600 hover:underline"
+                      >
+                        <Tag className="w-3.5 h-3.5" /> {hasPrice(m) ? "Edit price" : "Set price"}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => toggle(m)}
-                      className="px-2 py-1 text-xs text-blue-600 hover:underline"
+                      disabled={m.is_library && hasPrice(m)}
+                      title={m.is_library && hasPrice(m) ? "Remove the price before unsharing" : undefined}
+                      className="px-2 py-1 text-xs text-blue-600 hover:underline disabled:cursor-not-allowed disabled:text-gray-400 disabled:no-underline"
                     >
                       {m.is_library ? "Unshare" : "Share"}
                     </button>
@@ -753,6 +794,13 @@ function ThreeDTab() {
           </table>
         )}
       </div>
+      {pricing && (
+        <ModelPricingDialog
+          model={pricing}
+          close={() => setPricing(null)}
+          saved={load}
+        />
+      )}
     </div>
   );
 }

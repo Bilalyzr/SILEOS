@@ -225,6 +225,57 @@ def reconcile_gateway_orders(db: Session, client, lookback_hours: int = 24) -> i
                 )
             continue
 
+        if notes.get("three_d_model_id"):
+            # Third leg for 3D model purchases: same fulfil function and the same
+            # model_price_inr notes snapshot as /verify and the webhook processor.
+            from app.models.three_d import ThreeDModel
+            from app.services.fulfillment_service import fulfill_model_purchase
+            from app.services.three_d_pricing import snapshot_prices_from_notes
+            try:
+                user_id = int(notes.get("user_id"))
+                model_id = int(notes.get("three_d_model_id"))
+            except (TypeError, ValueError):
+                EmailService.send_payment_alert(
+                    f"orphaned 3D model capture {pay_id} — unusable notes",
+                    f"gateway order {order.get('id')} amount={order.get('amount')} "
+                    f"notes={notes!r}. Fulfil manually.",
+                )
+                continue
+            user = db.query(User).filter(User.id == user_id).first()
+            if not user:
+                EmailService.send_payment_alert(
+                    f"orphaned 3D model capture {pay_id} — user missing",
+                    f"user_id={user_id} three_d_model_id={model_id} "
+                    f"gateway order {order.get('id')}. Fulfil manually.",
+                )
+                continue
+            try:
+                model = db.query(ThreeDModel).filter(ThreeDModel.id == model_id).first()
+                _, list_inr = snapshot_prices_from_notes(notes, model)
+                fulfill_model_purchase(
+                    db, user=user, model_id=model_id,
+                    razorpay_order_id=str(order["id"]),
+                    razorpay_payment_id=pay_id,
+                    paid_amount=int(captured.get("amount") or 0) / 100.0,
+                    list_price_inr=list_inr,
+                    currency=str(captured.get("currency") or "INR"),
+                )
+                db.commit()
+                fulfilled += 1
+                logger.warning(
+                    "reconciliation fulfilled orphaned 3D model capture %s "
+                    "(user %s, model %s)", pay_id, user_id, model_id,
+                )
+            except Exception as exc:
+                db.rollback()
+                logger.exception(
+                    "reconciliation 3D model fulfillment failed for %s", pay_id)
+                EmailService.send_payment_alert(
+                    f"reconciliation failed for 3D model capture {pay_id}",
+                    f"error: {exc}. Fulfil manually.",
+                )
+            continue
+
         if notes.get("invoice_id"):
             try:
                 invoice_id = int(notes.get("invoice_id"))

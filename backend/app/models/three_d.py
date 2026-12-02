@@ -6,7 +6,7 @@ the authenticated /file endpoint — same doctrine as ebooks. Attachable to
 lessons of MP (meiporul) and UP (utporul) courses only; enforced in the
 courses.py content resolver.
 """
-from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, String
+from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.sql import func
 
 from app.core.database import Base
@@ -25,4 +25,33 @@ class ThreeDModel(Base):
     # attachable cross-owner (content libraries, 2026-09-05).
     tier_files = Column(JSON, nullable=True)   # {"T2": rel_path, "T3": rel_path} built by media_pipeline
     is_library = Column(Boolean, nullable=False, default=False, server_default="0")
+    # Pricing (3D model pricing plan, 2026-12-02). Whole rupees, like ebooks and
+    # courses. NULL or 0 = free. Only admin library models may carry a price
+    # (validated in app.services.three_d_pricing). `campus_price_inr` is the
+    # separate institution licence price. `is_for_sale` only controls whether
+    # NEW purchases are open: unlisting never makes a paid model free.
+    price_inr = Column(Integer, nullable=True)
+    discount_price_inr = Column(Integer, nullable=True)
+    campus_price_inr = Column(Integer, nullable=True)
+    is_for_sale = Column(Boolean, nullable=False, default=False, server_default="0")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class ThreeDModelGrant(Base):
+    """One user's access to one paid 3D model (one-time purchase, no expiry).
+    order_id NULL = hand-grant by an admin; set = paid purchase (the money
+    trail). A refund deletes the row. Mirrors EbookGrant."""
+    __tablename__ = "three_d_model_grants"
+    __table_args__ = (
+        UniqueConstraint("model_id", "user_id", name="uq_three_d_model_grants_model_user"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    model_id = Column(Integer, ForeignKey("three_d_models.id"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    order_id = Column(Integer, ForeignKey("orders.id"), nullable=True)
+    source = Column(String(16), nullable=False, default="purchase")  # purchase | admin
+    granted_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    def __repr__(self):
+        return f"<ThreeDModelGrant(model_id={self.model_id}, user_id={self.user_id}, source={self.source})>"

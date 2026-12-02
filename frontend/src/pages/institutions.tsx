@@ -66,40 +66,52 @@ import {
   apiError,
   type InstitutionDialogState,
 } from "@/components/institutions/InstitutionDialog";
+import { campRoleLabel, isCampOnlyRole } from "@/utils/camp-roles";
+import { CampAccountDialog } from "@/components/institutions/CampAccountDialog";
 import { InstitutionPlanQueue } from "@/components/institutions/InstitutionPlanQueue";
 import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import type { Role } from "@/components/dashboard/DashboardSidebar";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/store/auth";
+import { campusNav } from "@/utils/campus-nav";
 import { roleHomePath } from "@/utils/role-routing";
 import toast from "react-hot-toast";
+
+type CampusRole = "owner" | "admin" | "teacher" | "student";
+const MANAGER_ROLES: CampusRole[] = ["owner", "admin"];
+const STAFF_ROLES: CampusRole[] = ["owner", "admin", "teacher"];
 
 const sections: {
   key: string;
   label: string;
   icon: LucideIcon;
-  manager?: boolean;
-  staff?: boolean;
+  /** Roles that may see this page. Omitted = every member. Matches docs/CAMPUS_ROLE_PERMISSIONS_PLAN.md. */
+  roles?: CampusRole[];
 }[] = [
   { key: "overview", label: "Overview", icon: Building2 },
   { key: "today", label: "Today", icon: BellRing },
   { key: "daily", label: "Daily campus", icon: CalendarDays },
-  { key: "admissions", label: "Admissions", icon: UserPlus, manager: true },
-  { key: "finance", label: "Finance", icon: WalletCards },
-  { key: "people", label: "People", icon: Users, staff: true },
+  { key: "admissions", label: "Admissions", icon: UserPlus, roles: MANAGER_ROLES },
+  { key: "finance", label: "Finance", icon: WalletCards, roles: ["owner", "admin", "student"] },
+  { key: "people", label: "People", icon: Users, roles: STAFF_ROLES },
   { key: "batches", label: "Batches", icon: Layers },
   { key: "courses", label: "Courses", icon: BookOpen },
   { key: "reports", label: "Progress", icon: BarChart3 },
   { key: "academics", label: "Academics", icon: CalendarDays },
   { key: "exams", label: "Exams", icon: ClipboardList },
-  { key: "staff", label: "Staff", icon: CalendarOff, staff: true },
+  { key: "staff", label: "Staff", icon: CalendarOff, roles: STAFF_ROLES },
   { key: "transport", label: "Transport", icon: Bus },
   { key: "hostel", label: "Hostel", icon: BedDouble },
   { key: "resources", label: "Resources", icon: BookOpen },
-  { key: "plan", label: "Plan & usage", icon: CreditCard, manager: true },
-  { key: "settings", label: "Settings", icon: Settings, manager: true },
-  { key: "trust", label: "Trust & integrations", icon: ShieldCheck, manager: true },
+  { key: "plan", label: "Plan & usage", icon: CreditCard, roles: MANAGER_ROLES },
+  { key: "settings", label: "Settings", icon: Settings, roles: MANAGER_ROLES },
+  { key: "trust", label: "Trust & integrations", icon: ShieldCheck, roles: MANAGER_ROLES },
 ];
+export function sectionsForRole(role?: string) {
+  return sections.filter(
+    (s) => !s.roles || (!!role && s.roles.includes(role as CampusRole)),
+  );
+}
 function Empty({
   title,
   text,
@@ -179,6 +191,7 @@ export default function InstitutionsPage() {
   const user = useAuthStore((s) => s.user);
   const cache = useQueryClient();
   const [dialog, setDialog] = useState<InstitutionDialogState | null>(null);
+  const [campDialog, setCampDialog] = useState(false);
   const [search, setSearch] = useState("");
   const [reportBatch, setReportBatch] = useState("");
   const [busy, setBusy] = useState(false);
@@ -200,10 +213,10 @@ export default function InstitutionsPage() {
   const inst = data?.institution;
   const manager = inst?.role === "owner" || inst?.role === "admin";
   const staff = manager || inst?.role === "teacher";
-  const visibleSections = sections.filter(
-    (s) => (!s.manager || manager) && (!s.staff || staff),
-  );
+  const visibleSections = sectionsForRole(inst?.role);
   const base = `/institutions/${id}`;
+  const isOpen = (key: string) =>
+    section === key && visibleSections.some((s) => s.key === key);
   const visible = <T extends { name?: string; title?: string; email?: string }>(
     items: T[],
   ) =>
@@ -249,22 +262,21 @@ export default function InstitutionsPage() {
   const nav = [
     {
       to: "/institutions",
-      label: "My institutions",
+      label: "Campus dashboard",
       icon: Building2,
       exact: true,
     },
-    ...(inst
-      ? visibleSections.map((s) => ({
-          to: `${base}/${s.key}`,
-          label: s.label,
-          icon: s.icon,
-        }))
-      : []),
-    {
-      to: roleHomePath(user?.role),
-      label: "My LMS dashboard",
-      icon: GraduationCap,
-    },
+    ...(inst ? campusNav(inst.role, visibleSections, base) : []),
+    // Campus-only accounts (Campus admin, Camp-Teacher, Camp-Student) have no LMS dashboard to return to.
+    ...(isCampOnlyRole(user?.role)
+      ? []
+      : [
+          {
+            to: roleHomePath(user?.role),
+            label: "My LMS dashboard",
+            icon: GraduationCap,
+          },
+        ]),
   ];
   const content = () => {
     if (!id)
@@ -273,7 +285,7 @@ export default function InstitutionsPage() {
           <div className="campus-topline">
             <div>
               <span className="campus-eyebrow">SashaInfinity Campus</span>
-              <h1>Your institutions</h1>
+              <h1>Campus dashboard</h1>
               <p>
                 A shared home for schools, colleges and the people who make
                 them.
@@ -296,7 +308,7 @@ export default function InstitutionsPage() {
               </Button>
             }
           />
-          {(user?.role === "admin" || user?.role === "superadmin") && (
+          {user?.role === "campus_admin" && (
             <>
               <InstitutionPlanQueue />
               <BillingRecovery />
@@ -322,7 +334,7 @@ export default function InstitutionsPage() {
                   <div className="campus-step-copy">
                     <strong>{i.institution_name}</strong>
                     <p>
-                      Join as {i.role} · expires{" "}
+                      Join as {campRoleLabel(i.role)} · expires{" "}
                       {new Date(i.expires_at).toLocaleDateString()}
                     </p>
                   </div>
@@ -409,7 +421,7 @@ export default function InstitutionsPage() {
                   Retry
                 </Button>
                 <Button asChild>
-                  <Link to="/institutions">My institutions</Link>
+                  <Link to="/institutions">Campus dashboard</Link>
                 </Button>
               </div>
             }
@@ -499,6 +511,15 @@ export default function InstitutionsPage() {
                 Invite people
               </Button>
             )}
+            {manager && (
+              <Button
+                variant="outline"
+                leftIcon={<Plus size={15} />}
+                onClick={() => setCampDialog(true)}
+              >
+                Create Camp IDs
+              </Button>
+            )}
           </div>
         </div>
         <nav className="campus-tabs" aria-label="Institution sections">
@@ -525,7 +546,7 @@ export default function InstitutionsPage() {
           "reports",
           "plan",
         ].includes(section) && <CampusBrandedHero id={inst.id} compact />}
-        {section === "overview" && (
+        {isOpen("overview") && (
           <>
             <CampusBrandedHero id={inst.id} />
             <div className="campus-stats">
@@ -582,7 +603,7 @@ export default function InstitutionsPage() {
                   <span className="campus-chip">
                     {manager
                       ? `${steps.filter((s) => s.done).length} / 4 complete`
-                      : inst.role}
+                      : campRoleLabel(inst.role)}
                   </span>
                 </div>
                 {manager ? (
@@ -652,38 +673,38 @@ export default function InstitutionsPage() {
             </div>
           </>
         )}
-        {section === "today" && (
+        {isOpen("today") && (
           <CampusActionCenter key={inst.id} data={data} />
         )}
-        {section === "daily" && <CampusPilot key={inst.id} data={data} />}
-        {section === "admissions" && manager && (
+        {isOpen("daily") && <CampusPilot key={inst.id} data={data} />}
+        {isOpen("admissions") && manager && (
           <CampusAdmissions key={inst.id} data={data} />
         )}
-        {section === "finance" && (
+        {isOpen("finance") && (
           <CampusFinance key={inst.id} data={data} studentUserId={user?.id} />
         )}
-        {section === "academics" && (
+        {isOpen("academics") && (
           <CampusAcademics key={inst.id} data={data} />
         )}
-        {section === "exams" && (
+        {isOpen("exams") && (
           <CampusExams key={inst.id} data={data} studentUserId={user?.id} />
         )}
-        {section === "staff" && staff && (
+        {isOpen("staff") && staff && (
           <CampusStaff key={inst.id} data={data} />
         )}
-        {section === "transport" && (
+        {isOpen("transport") && (
           <CampusTransport key={inst.id} data={data} studentUserId={user?.id} />
         )}
-        {section === "hostel" && (
+        {isOpen("hostel") && (
           <CampusHostel key={inst.id} data={data} studentUserId={user?.id} />
         )}
-        {section === "resources" && (
+        {isOpen("resources") && (
           <CampusResources key={inst.id} data={data} />
         )}
-        {section === "people" && manager && (
+        {isOpen("people") && manager && (
           <BulkInvites id={inst.id} saved={refresh} />
         )}
-        {section === "people" && staff && (
+        {isOpen("people") && staff && (
           <section className="campus-panel">
             <div className="campus-panel-heading">
               <div>
@@ -718,7 +739,7 @@ export default function InstitutionsPage() {
                         <strong>{m.name}</strong>
                         <small>{m.email}</small>
                       </td>
-                      <td className="capitalize">{m.role}</td>
+                      <td>{campRoleLabel(m.role)}</td>
                       <td>{m.department || "—"}</td>
                       <td>
                         <span
@@ -771,7 +792,7 @@ export default function InstitutionsPage() {
                     <div className="campus-step-copy">
                       <strong>{i.email}</strong>
                       <p>
-                        {i.role} · {i.status}
+                        {campRoleLabel(i.role)} · {i.status}
                       </p>
                     </div>
                     {i.status === "pending" &&
@@ -805,7 +826,7 @@ export default function InstitutionsPage() {
             )}
           </section>
         )}
-        {section === "batches" && (
+        {isOpen("batches") && (
           <>
             <div className="campus-toolbar">
               <p className="campus-muted">
@@ -899,8 +920,8 @@ export default function InstitutionsPage() {
             )}
           </>
         )}
-        {section === "courses" && <CampusLearning key={inst.id} data={data} />}
-        {section === "courses" && (
+        {isOpen("courses") && <CampusLearning key={inst.id} data={data} />}
+        {isOpen("courses") && (
           <>
             <div className="campus-toolbar">
               <p className="campus-muted">
@@ -990,7 +1011,7 @@ export default function InstitutionsPage() {
             )}
           </>
         )}
-        {section === "reports" && (
+        {isOpen("reports") && (
           <section className="campus-panel">
             <div className="campus-panel-heading">
               <div>
@@ -1076,20 +1097,20 @@ export default function InstitutionsPage() {
             </p>
           </section>
         )}
-        {section === "plan" && manager && (
+        {isOpen("plan") && manager && (
           <CampusBilling id={inst.id} owner={inst.role === "owner"} />
         )}
-        {section === "plan" && manager && (
+        {isOpen("plan") && manager && (
           <Plan
             data={data}
             request={(plan) => setDialog({ kind: "plan", plan })}
           />
         )}
-        {section === "settings" && manager && <CampusBranding id={inst.id} />}
-        {section === "settings" && manager && (
+        {isOpen("settings") && manager && <CampusBranding id={inst.id} />}
+        {isOpen("settings") && manager && (
           <SettingsForm key={inst.id} data={data} saved={refresh} />
         )}
-        {section === "trust" && manager && (
+        {isOpen("trust") && manager && (
           <CampusControlPlane key={inst.id} id={inst.id} />
         )}
         {!visibleSections.some((s) => s.key === section) && (
@@ -1121,6 +1142,14 @@ export default function InstitutionsPage() {
           </p>
         )}
         {id && !tail ? <Navigate to={`${base}/overview`} replace /> : content()}
+        {campDialog && inst && (
+          <CampAccountDialog
+            institutionId={inst.id}
+            isOwner={inst.role === "owner"}
+            close={() => setCampDialog(false)}
+            changed={() => refresh()}
+          />
+        )}
         {dialog && (
           <InstitutionDialog
             key={`${id}-${dialog.kind}-${dialog.batch?.id || dialog.member?.id || "new"}`}

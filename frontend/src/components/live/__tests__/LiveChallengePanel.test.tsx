@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
 import { LiveChallengePanel } from '../LiveChallengePanel'
 import * as liveCoding from '@/api/liveCoding'
 import type { LiveCodingChallenge } from '@/api/liveCoding'
@@ -12,6 +12,7 @@ vi.mock('@/api/liveCoding', async () => {
       ...actual.liveCodingAPI,
       list: vi.fn(),
       push: vi.fn(),
+      pushQuick: vi.fn(),
       close: vi.fn(),
       reveal: vi.fn(),
       board: vi.fn(),
@@ -99,7 +100,40 @@ describe('LiveChallengePanel', () => {
     api.list.mockResolvedValue([openChallenge])
     render(<LiveChallengePanel classId={42} isStaff courseId={5} />)
     await waitFor(() => expect(screen.getByTestId('live-board')).toBeInTheDocument())
-    expect(screen.getByText(/is open\. Close it before pushing another/)).toBeInTheDocument()
+    expect(screen.getByText(/is open\. Close it before sending another/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
+  })
+
+  it('lets instructors type a task during class, with no published challenge needed', async () => {
+    api.list.mockResolvedValue([])
+    api.pushQuick.mockResolvedValue({ ...openChallenge, quick: true })
+    render(<LiveChallengePanel classId={42} isStaff courseId={5} />)
+    const send = await screen.findByRole('button', { name: 'Send to learners' })
+    expect(send).toBeDisabled()
+    expect(screen.queryByText(/No published challenges/)).toBeNull()
+    fireEvent.change(screen.getByLabelText(/Task title/), { target: { value: 'Sum' } })
+    fireEvent.change(screen.getByLabelText(/What should learners do/), { target: { value: 'Print a+b' } })
+    expect(send).toBeEnabled()
+    fireEvent.click(send)
+    await waitFor(() => expect(api.pushQuick).toHaveBeenCalledWith(42, expect.objectContaining({ title: 'Sum', problem: 'Print a+b', language: 'python' })))
+  })
+
+  it('shows the instructor each learner\'s output and code', async () => {
+    api.list.mockResolvedValue([{ ...openChallenge, quick: true }])
+    api.board.mockResolvedValue({
+      ...emptyBoard,
+      expects_output: false,
+      summary: { learners_submitted: 1, learners_passed: 0 },
+      rows: [{
+        user_id: 9, learner_name: 'Asha', best_score: 0, passed: false, attempts: 2, total_ms: 10, peak_memory_kb: 1, rank: 1,
+        latest_outcome: 'ran', latest_output: '5\n', latest_error: '', latest_language: 'python', latest_code: 'print(2+3)',
+      }],
+    })
+    render(<LiveChallengePanel classId={42} isStaff courseId={5} />)
+    await waitFor(() => expect(screen.getByTestId('live-learner-output')).toHaveTextContent('5'))
+    expect(screen.getByText('print(2+3)')).toBeInTheDocument()
+    expect(screen.getByTestId('live-board-row')).toHaveTextContent('Asha')
+    expect(screen.getByTestId('live-board-row')).toHaveTextContent('ran')
+    expect(screen.getByTestId('live-board')).toHaveTextContent('1 ran code')
   })
 })

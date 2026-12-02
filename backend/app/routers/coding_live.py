@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.coding_assessment import SubmissionCreate
-from app.schemas.coding_live import LivePushIn
+from app.schemas.coding_live import LivePushIn, LiveQuickPushIn
 from app.services import coding_live_service as service
 from app.services.auth_service import AuthService
 
@@ -25,6 +25,16 @@ def push_challenge(
     user=Depends(AuthService.get_current_active_user),
 ):
     return service.push(db, class_id, command, user)
+
+
+@router.post("/classes/{class_id}/coding-challenges/quick", status_code=201)
+def push_quick_challenge(
+    class_id: int,
+    command: LiveQuickPushIn,
+    db: Session = Depends(get_db),
+    user=Depends(AuthService.get_current_active_user),
+):
+    return service.push_quick(db, class_id, command, user)
 
 
 @router.get("/classes/{class_id}/coding-challenges")

@@ -19,6 +19,7 @@ row is written, so a bad entry never leaves a half-imported library.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import uuid
 from pathlib import Path
@@ -31,7 +32,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models.content_library import VirtualLabCatalog
 from app.models.game import Game
-from app.models.three_d import ThreeDModel
+from app.models.three_d import ThreeDModel, ThreeDModelGrant
 from app.models.user import User
 from app.routers.three_d import GLB_MAGIC, MAX_GLB_BYTES, _model_dict, _model_dir, _resolve
 from app.routers.virtual_labs import BUILTIN_BY_SLUG, _row_dict
@@ -39,6 +40,7 @@ from app.schemas.game_config import GameConfigError, validate_game_config
 from app.schemas.lab_config import LabCatalogEntryIn, LabConfigError
 from app.services.auth_service import AuthService
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 SEED_PACK_DIR = Path(__file__).resolve().parent.parent.parent / "seed_packs"
@@ -269,7 +271,8 @@ async def admin_list_library_models(
 ):
     rows = (db.query(ThreeDModel).filter(ThreeDModel.is_library == True)  # noqa: E712
             .order_by(ThreeDModel.created_at.desc()).all())
-    return {"models": [_model_dict(m) for m in rows]}
+    sales = _sales_by_model(db, [m.id for m in rows])
+    return {"models": [_admin_model_dict(m, sales.get(m.id)) for m in rows]}
 
 
 @router.post("/three-d/import", status_code=201)
@@ -313,6 +316,101 @@ async def admin_import_models(
     return {"models": [{**_model_dict(m), "budget": budgets.get(name)} for (name, _), m in zip(blobs, out)]}
 
 
+def _sales_by_model(db: Session, model_ids: List[int]) -> dict:
+    """Per-model sales figures for the admin screen, in two grouped queries.
+
+    buyers        grants that came from a purchase and are still active
+    hand_grants   access an admin gave by hand
+    orders        completed paid orders; revenue_inr is what they brought in
+    refunded      refunded orders and the amount returned
+    """
+    from sqlalchemy import func
+    from app.models.payment import Order, OrderItem, OrderStatus
+
+    empty = lambda: {"buyers": 0, "hand_grants": 0, "orders": 0, "revenue_inr": 0.0, "refunded": 0, "refunded_inr": 0.0}
+    out = {mid: empty() for mid in model_ids}
+    if not model_ids:
+        return out
+    for model_id, source, count in (
+        db.query(ThreeDModelGrant.model_id, ThreeDModelGrant.source, func.count(ThreeDModelGrant.id))
+        .filter(ThreeDModelGrant.model_id.in_(model_ids))
+        .group_by(ThreeDModelGrant.model_id, ThreeDModelGrant.source)
+        .all()
+    ):
+        out[model_id]["buyers" if source == "purchase" else "hand_grants"] += int(count)
+    for model_id, status, count, total in (
+        db.query(OrderItem.three_d_model_id, Order.order_status, func.count(OrderItem.id),
+                 func.coalesce(func.sum(OrderItem.total), 0))
+        .join(Order, Order.id == OrderItem.order_id)
+        .filter(OrderItem.three_d_model_id.in_(model_ids))
+        .group_by(OrderItem.three_d_model_id, Order.order_status)
+        .all()
+    ):
+        if status == OrderStatus.COMPLETED:
+            out[model_id]["orders"] += int(count)
+            out[model_id]["revenue_inr"] += float(total)
+        elif status == OrderStatus.REFUNDED:
+            out[model_id]["refunded"] += int(count)
+            out[model_id]["refunded_inr"] += float(total)
+    return out
+
+
+def _admin_model_dict(m: ThreeDModel, sales: Optional[dict] = None) -> dict:
+    return {
+        **_model_dict(m),
+        "campus_price_inr": m.campus_price_inr,
+        "sales": sales or {"buyers": 0, "hand_grants": 0, "orders": 0, "revenue_inr": 0.0, "refunded": 0, "refunded_inr": 0.0},
+    }
+
+
+class ModelPricingIn(BaseModel):
+    """The full pricing state of one library model. Sending null clears a price,
+    and sending no price at all makes the model free."""
+    price_inr: Optional[int] = Field(None, ge=0, le=10_000_000)
+    discount_price_inr: Optional[int] = Field(None, ge=0, le=10_000_000)
+    campus_price_inr: Optional[int] = Field(None, ge=0, le=10_000_000)
+    is_for_sale: bool = False
+
+
+@router.patch("/three-d/{model_id}/pricing")
+async def admin_set_model_pricing(
+    model_id: int,
+    payload: ModelPricingIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(AuthService.require_admin),
+):
+    """Set the price, discount, campus price and on-sale switch. Only library
+    models can be priced. Buyers keep their access whatever the new price is,
+    and an order already in progress is charged the price it started with."""
+    from app.services import three_d_pricing
+
+    m = db.query(ThreeDModel).filter(ThreeDModel.id == model_id).first()
+    if not m:
+        raise HTTPException(status_code=404, detail="3D model not found")
+    price = payload.price_inr or None
+    discount = payload.discount_price_inr if price else None
+    campus = payload.campus_price_inr or None
+    for_sale = bool(payload.is_for_sale)
+    if not price:
+        campus = None   # a campus price means nothing without a price; asking to sell with no price is rejected below
+    try:
+        three_d_pricing.validate_pricing(
+            is_library=bool(m.is_library), price_inr=price, discount_price_inr=discount,
+            campus_price_inr=campus, is_for_sale=for_sale,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    before = (m.price_inr, m.discount_price_inr, m.campus_price_inr, bool(m.is_for_sale))
+    m.price_inr, m.discount_price_inr, m.campus_price_inr, m.is_for_sale = price, discount, campus, for_sale
+    db.commit()
+    db.refresh(m)
+    logger.info(
+        "3D model pricing changed model_id=%s by admin_id=%s: %s -> %s",
+        m.id, current_user.id, before, (price, discount, campus, for_sale),
+    )
+    return _admin_model_dict(m, _sales_by_model(db, [m.id]).get(m.id))
+
+
 class LibraryModelPatch(BaseModel):
     is_library: Optional[bool] = None
     title: Optional[str] = Field(None, min_length=1, max_length=200)
@@ -329,12 +427,14 @@ async def admin_patch_model(
     if not m:
         raise HTTPException(status_code=404, detail="3D model not found")
     if payload.is_library is not None:
+        if payload.is_library is False and (m.price_inr or m.discount_price_inr or m.campus_price_inr or m.is_for_sale):
+            raise HTTPException(status_code=409, detail="This model has a price. Remove the price before taking it out of the library.")
         m.is_library = payload.is_library
     if payload.title is not None:
         m.title = payload.title.strip()[:200]
     db.commit()
     db.refresh(m)
-    return _model_dict(m)
+    return _admin_model_dict(m, _sales_by_model(db, [m.id]).get(m.id))
 
 
 @router.delete("/three-d/{model_id}")
@@ -346,6 +446,9 @@ async def admin_delete_model(
     m = db.query(ThreeDModel).filter(ThreeDModel.id == model_id).first()
     if not m:
         raise HTTPException(status_code=404, detail="3D model not found")
+    from app.models.three_d import ThreeDModelGrant
+    if db.query(ThreeDModelGrant.id).filter_by(model_id=model_id).first():
+        raise HTTPException(409, 'This model has buyers and cannot be deleted. Take it off sale instead.')
     from app.models.course import Lesson
     in_use = db.query(Lesson).filter(Lesson.three_d_model_id == model_id).count()
     if in_use:

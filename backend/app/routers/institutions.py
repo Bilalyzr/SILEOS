@@ -10,6 +10,7 @@ from app.services import institution_service as svc
 from app.schemas.institution import (
     InstitutionCreate,
     InviteCreate,
+    CampAccountCreate,
     MemberUpdate,
     BatchCreate,
     BatchMembers,
@@ -32,8 +33,8 @@ CurrentUser = Depends(AuthService.get_current_active_user)
 
 @router.get("/platform/plan-requests")
 def platform_requests(db: Session = Depends(get_db), user=CurrentUser):
-    if user.role not in ("admin", "superadmin"):
-        raise HTTPException(403, "Platform administrator access required.")
+    if user.role not in svc.PLATFORM_ADMIN_ROLES:
+        raise HTTPException(403, "Campus administrator access required.")
     return [
         {
             "id": r.id,
@@ -61,8 +62,8 @@ def review_request(
     db: Session = Depends(get_db),
     user=CurrentUser,
 ):
-    if user.role not in ("admin", "superadmin"):
-        raise HTTPException(403, "Platform administrator access required.")
+    if user.role not in svc.PLATFORM_ADMIN_ROLES:
+        raise HTTPException(403, "Campus administrator access required.")
     row = (
         db.query(InstitutionPlanRequest)
         .filter_by(id=request_id)
@@ -133,6 +134,16 @@ def invite(
     user=CurrentUser,
 ):
     return svc.invite(db, institution_id, user, data)
+
+
+@router.post("/{institution_id}/accounts", status_code=201)
+def create_camp_account(
+    institution_id: int,
+    data: CampAccountCreate,
+    db: Session = Depends(get_db),
+    user=CurrentUser,
+):
+    return svc.create_camp_account(db, institution_id, user, data)
 
 
 @router.delete("/{institution_id}/invitations/{invite_id}")

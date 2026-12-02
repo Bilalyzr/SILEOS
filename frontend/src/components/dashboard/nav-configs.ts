@@ -27,6 +27,7 @@ export const STUDENT_NAV: SidebarItem[] = [
     { kind: 'link', to: '/student/live-classes', label: 'Live classes', icon: Video, matchPrefix: '/student/live-classes' },
     { kind: 'link', to: '/coding', label: 'Code practice', icon: Code2, matchPrefix: '/coding' },
     { kind: 'link', to: '/my-library',       label: 'My Library',    icon: Library },
+    { kind: 'link', to: '/my-3d-models',     label: 'My 3D models',  icon: Box },
   ]},
   { kind: 'group', label: 'Progress', icon: BarChart3, children: [
     { kind: 'link', to: '/my-grades',         label: 'My Grades',     icon: GraduationCap },
