@@ -358,6 +358,101 @@ def main():
             return "instructor saw student A's output without any expected answer"
         step("T19b", "Second task with no expected output: instructor sees each student's output", t_output_only, needs=["T19", "T05"])
 
+        # ---- 5b. RUN BEFORE SUBMIT ----------------------------------------
+        def t_run_before_submit():
+            """A learner must be able to run code and read the output BEFORE sending it to the instructor."""
+            bp.locator(".monaco-editor .view-lines").first.click()
+            bp.keyboard.press("Control+A"); bp.keyboard.press("Delete")
+            bp.keyboard.insert_text("print('hello from B')\n")
+            bp.wait_for_timeout(600)
+            st, before = api("instructor", "GET", f"/live/classes/{state['class_id']}/coding-challenges")
+            bp.get_by_role("button", name="Run", exact=True).click()
+            panel = bp.get_by_test_id("run-panel")
+            panel.wait_for(timeout=30000)
+            text = ""
+            for _ in range(60):
+                bp.wait_for_timeout(1000)
+                text = re.sub(r"\s+", " ", panel.inner_text())
+                if "Running your code" not in text:
+                    break
+            assert "hello from B" in text, "student B does not see the program's output after Run: " + text[:240]
+            assert "Run · not an attempt" in text, "run is not marked as practice: " + text[:120]
+            ip.get_by_role("tab", name="Coding").click(); ip.wait_for_timeout(5000)
+            board = ip.get_by_test_id("live-board").inner_text()
+            assert "LC Student B" not in board, "the instructor's board already shows student B before B submitted"
+            return "student B saw 'hello from B' after Run; nothing reached the instructor"
+        step("R01", "Student runs code and sees the output before submitting", t_run_before_submit, needs=["T19b", "T06"])
+
+        def t_submit_after_run():
+            bp.get_by_role("button", name="Submit attempt").click()
+            row = ip.get_by_test_id("live-board-row").filter(has_text="LC Student B")
+            for _ in range(45):
+                ip.wait_for_timeout(2000)
+                if row.count() > 0:
+                    break
+            assert row.count() > 0, "student B's submission never reached the instructor"
+            row.locator("summary").click()
+            out = row.get_by_test_id("live-learner-output").inner_text()
+            assert "hello from B" in out, f"instructor sees {out!r}"
+            return "after Submit the instructor sees B's output"
+        step("R02", "Submitting after a run sends it to the instructor", t_submit_after_run, needs=["R01"])
+
+        # ---- 5c. POLLS -----------------------------------------------------
+        POLLQ = "Which topic next? " + TITLE[-4:]
+        def poll_card(page):
+            return page.get_by_test_id("poll-panel").locator('[data-testid^="poll-card-"]').filter(has_text=POLLQ)
+
+        def t_poll_create():
+            ip.get_by_role("tab", name=re.compile("^Polls")).click()
+            ip.get_by_role("button", name="New poll").click()
+            ip.get_by_placeholder("Question").fill(POLLQ)
+            ip.get_by_placeholder("Option 1").fill("Loops")
+            ip.get_by_placeholder("Option 2").fill("Functions")
+            ip.get_by_role("button", name="Create", exact=True).click()
+            ip.wait_for_timeout(1500)
+            return "poll created by the instructor"
+        step("P01", "Instructor creates a poll", t_poll_create, needs=["T04"])
+
+        def t_poll_live_for_students():
+            """What an instructor expects: after creating, students see it. Launch only if the UI still asks for it."""
+            launch = ip.get_by_test_id("poll-panel").get_by_role("button", name="Launch")
+            if launch.count() > 0:
+                state["poll_needed_launch"] = True
+                launch.first.click()
+            ip.wait_for_timeout(1000)
+            seen = {}
+            for who, page in (("a", ap), ("b", bp)):
+                for _ in range(40):
+                    page.wait_for_timeout(1000)
+                    if poll_card(page).count() > 0:
+                        seen[who] = True
+                        break
+            assert seen.get("a") and seen.get("b"), f"students who see the poll within 40 s: {sorted(seen)}"
+            return "both students see the poll" + (" (instructor had to press Launch)" if state.get("poll_needed_launch") else " right after creating it")
+        step("P02", "Students see the instructor's poll", t_poll_live_for_students, needs=["P01", "T05", "T06"])
+
+        def vote(page, option):
+            card = poll_card(page)
+            card.get_by_role("button", name=option).click()
+            card.get_by_test_id("poll-learner-note").wait_for(timeout=15000)
+            return card.get_by_test_id("poll-learner-note").inner_text()
+        step("P03", "Student A votes and is told the vote was recorded", lambda: vote(ap, "Loops"), needs=["P02"])
+
+        def t_instructor_sees_votes(expected):
+            def inner():
+                card = poll_card(ip)
+                got = ""
+                for _ in range(30):
+                    ip.wait_for_timeout(1000)
+                    got = card.inner_text() if card.count() else ""
+                    if f"{expected} votes" in got or (expected == 1 and "1 votes" in got):
+                        return f"instructor sees {expected} vote(s)"
+                raise AssertionError(f"instructor never saw {expected} vote(s); card says: " + re.sub(r"\s+", " ", got)[:160])
+            return inner
+        step("P04", "Instructor sees student A's vote", t_instructor_sees_votes(1), needs=["P03"])
+        step("P05", "Student B votes", lambda: vote(bp, "Functions"), needs=["P02"])
+        step("P06", "Instructor sees both votes", t_instructor_sees_votes(2), needs=["P05", "P03"])
+
         # ---- 6. EXIT -------------------------------------------------------
         def hang_up(page, who):
             """Click Leave. The call's toolbar hides itself, so wake it first and retry once if it did not react.

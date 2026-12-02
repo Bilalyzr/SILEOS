@@ -1,7 +1,7 @@
 from sqlalchemy import text
 from app.core.database import SessionLocal
 db = SessionLocal()
-ids = [r[0] for r in db.execute(text("select id from live_classes where title like 'LC suite%' or title like 'End repro %'"))]
+ids = [r[0] for r in db.execute(text("select id from live_classes where title like 'LC suite%' or title like 'End repro %' or title like 'LC brand %' or title like 'LC logo probe %' or title like 'LC poll %' or title like 'LC lc %'"))]
 if not ids:
     print("no suite classes to remove")
 else:
@@ -12,6 +12,8 @@ else:
         where c.contype='f' and rf.relname='live_classes'""")).fetchall()
     # live coding rows hang off live_coding_challenges, remove those children first
     db.execute(text("delete from live_coding_submissions where live_id in (select id from live_coding_challenges where class_id = any(:ids))"), {"ids": ids})
+    # poll votes hang off live_class_polls, remove those children first
+    db.execute(text("delete from live_class_poll_votes where poll_id in (select id from live_class_polls where class_id = any(:ids))"), {"ids": ids})
     for table, col in fks:
         n = db.execute(text(f'delete from "{table}" where "{col}" = any(:ids)'), {"ids": ids}).rowcount
         if n: print("  removed", n, "from", table)

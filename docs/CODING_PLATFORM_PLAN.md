@@ -241,7 +241,7 @@ Limits and follow-ups:
   - Submit latency: p50 1.42 s, p95 1.99 s, max 2.20 s. The first run's p95 was 3.70 s.
   - All 100 were judged `passed`. The queue drained in 191 s, about 1.9 s per job.
   - Test data was removed; dev counts were back to 31 submissions and 9 utporul courses.
-- Cause of the slow drain (confirmed): `code-judge-worker/worker.py` is a single loop that claims one job at a time and runs its test cases one after another. Dev runs one worker container (`docker-compose.prod.yml` sets 2 replicas). At this rate, 100 students submitting together wait about 3 minutes for the last result.
+- Cause of the slow drain (confirmed): `code-judge-worker/worker.py` is a single loop that claims one job at a time and runs its test cases one after another. Dev runs one worker container. (Correction: the `replicas: 2` in `docker-compose.prod.yml` belongs to the backend, not the worker. The blue/green production deploy in `deploy/` does not run the judge worker or Judge0 at all.) At this rate, 100 students submitting together wait about 3 minutes for the last result.
 - Next step if live classes need faster judging: run more worker replicas (the lease-based queue already supports several workers), or let one worker run jobs or test cases in parallel.
 
 ### HTML and CSS challenges (added 2026-11-27)

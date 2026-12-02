@@ -8,6 +8,26 @@ import { getLiveClass, reportRecordingFailed, sendHeartbeat } from '@/api/liveCl
 // mounts (e.g. re-join after a drop) never inject the script twice.
 // ---------------------------------------------------------------------------
 
+/**
+ * Sileos branding for the call: the name and logo replace Jitsi's in the call
+ * itself (watermark, welcome page, invite and about dialogs). Only the
+ * interface is changed; the video server is untouched.
+ */
+export function sileosBranding(origin: string = typeof window !== 'undefined' ? window.location.origin : '') {
+  const logo = `${origin}/brand/sileos-mark.svg`
+  return {
+    APP_NAME: 'Sileos',
+    NATIVE_APP_NAME: 'Sileos',
+    PROVIDER_NAME: 'Sileos',
+    DEFAULT_LOGO_URL: logo,
+    DEFAULT_WELCOME_PAGE_LOGO_URL: logo,
+    SHOW_JITSI_WATERMARK: false,
+    SHOW_BRAND_WATERMARK: true,
+    BRAND_WATERMARK_LINK: origin,
+    SHOW_POWERED_BY: false,
+  }
+}
+
 let externalApiScriptPromise: Promise<void> | null = null
 
 function loadExternalApiScript(jitsiUrl: string): Promise<void> {
@@ -20,7 +40,7 @@ function loadExternalApiScript(jitsiUrl: string): Promise<void> {
     const existing = document.querySelector<HTMLScriptElement>('script[data-jitsi-external-api]')
     if (existing) {
       existing.addEventListener('load', () => resolve())
-      existing.addEventListener('error', () => reject(new Error('Failed to load Jitsi external_api.js')))
+      existing.addEventListener('error', () => reject(new Error('Could not load the video call. Refresh the page and try again.')))
       return
     }
     const script = document.createElement('script')
@@ -28,7 +48,7 @@ function loadExternalApiScript(jitsiUrl: string): Promise<void> {
     script.async = true
     script.dataset.jitsiExternalApi = 'true'
     script.onload = () => resolve()
-    script.onerror = () => reject(new Error('Failed to load Jitsi external_api.js'))
+    script.onerror = () => reject(new Error('Could not load the video call. Refresh the page and try again.'))
     document.head.appendChild(script)
   }).catch((err) => {
     // Allow a later mount to retry after a failed load instead of caching
@@ -218,6 +238,7 @@ export const JitsiStage: React.FC<JitsiStageProps> = ({
           },
           interfaceConfigOverwrite: {
             TOOLBAR_BUTTONS: toolbarButtons,
+            ...sileosBranding(),
           },
         })
 
@@ -282,7 +303,7 @@ export const JitsiStage: React.FC<JitsiStageProps> = ({
 
         api.addEventListener('errorOccurred', (event: any) => {
           if (callClosed || endedHandled) return
-          const message = event?.error?.message || 'A Jitsi conference error occurred'
+          const message = event?.error?.message || 'A video call error occurred'
           const showError = () => {
             if (cancelled || callClosed || endedHandled) return
             setConnectionStatus('error', message)

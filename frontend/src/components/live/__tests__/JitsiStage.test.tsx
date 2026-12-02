@@ -101,6 +101,11 @@ describe('JitsiStage', () => {
     expect(instance.options.userInfo.displayName).toBe('Test Student')
     // Student config: muted by default, restricted toolbar (no recording/desktop).
     expect(instance.options.configOverwrite.startWithAudioMuted).toBe(true)
+    const branding = instance.options.interfaceConfigOverwrite
+    expect(branding.APP_NAME).toBe('Sileos')
+    expect(branding.PROVIDER_NAME).toBe('Sileos')
+    expect(branding.DEFAULT_LOGO_URL).toMatch(/\/brand\/sileos-mark\.svg$/)
+    expect(branding.SHOW_JITSI_WATERMARK).toBe(false)
     expect(instance.options.configOverwrite.toolbarButtons).not.toContain('recording')
   })
 
