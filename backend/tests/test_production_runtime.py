@@ -132,6 +132,12 @@ def test_metrics_token_is_separate_from_user_auth(client, as_user, make_user, mo
     from app.routers import observability
     secret = "metrics-test-token-" + "x" * 40
     monkeypatch.setattr(observability, "get_settings", lambda: SimpleNamespace(OBSERVABILITY_TOKEN=secret))
+    # The token contract is what this test verifies; pin the telemetry state
+    # so the assertion does not depend on whether the test host has a
+    # reachable Redis (inside the backend container it does).
+    async def unavailable():
+        return {"status": "unavailable", "window_minutes": 15}
+    monkeypatch.setattr(observability.telemetry, "snapshot", unavailable)
     as_user(make_user(role="admin"))
     path = "/api/v1/internal/observability/metrics"
     assert client.get(path).status_code == 403
@@ -145,8 +151,11 @@ def test_metrics_token_is_separate_from_user_auth(client, as_user, make_user, mo
 
 
 def test_disabled_metrics_do_not_open_redis(monkeypatch):
+    from app.core import runtime_telemetry
     from app.core.runtime_telemetry import Telemetry
     instance = Telemetry()
+    monkeypatch.setattr(runtime_telemetry, "get_settings",
+                        lambda: SimpleNamespace(RUNTIME_METRICS_ENABLED=False))
     monkeypatch.setattr(instance, "connection", lambda: pytest.fail("Disabled metrics must not connect"))
     assert asyncio.run(instance.snapshot())["status"] == "disabled"
 
@@ -187,8 +196,13 @@ def test_runtime_migration_reentrant_and_roundtrip(tmp_path, monkeypatch):
         assert not operational_logger.disabled
         command.upgrade(cfg, "head")
         assert {"runtime_jobs", "runtime_runs"} <= set(inspect(engine).get_table_names())
+        # Resolve the current head from the migration scripts instead of
+        # hardcoding it — a fixed revision string broke with every new
+        # migration added after this test was written.
+        from alembic.script import ScriptDirectory
+        head = ScriptDirectory.from_config(cfg).get_current_head()
         with engine.connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0051"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == head
         command.downgrade(cfg, "0049")
         assert "runtime_jobs" not in inspect(engine).get_table_names()
         command.upgrade(cfg, "head")

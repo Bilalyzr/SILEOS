@@ -50,6 +50,37 @@ def summary(db: Session = Depends(get_db)):
     return {"queues": svc.queues(db), "outcomes": svc.outcomes(db), "health": svc.health(db), "as_of": svc.now()}
 
 
+@router.get("/runtime")
+def runtime_state(db: Session = Depends(get_db)):
+    """Maintenance-worker evidence for the Runtime Monitor panel: scheduled
+    jobs, recent runs, delivery queues and AI provider health. Read-only —
+    schedules are created by the worker itself, so an idle deployment
+    reports honest "not_started" jobs instead of a fake healthy state."""
+    from app.core.config import get_settings
+    from app.services import runtime_service as runtime
+    snap = runtime.snapshot(db)
+    snap["mode"] = get_settings().BACKGROUND_TASK_MODE
+    return snap
+
+
+@router.post("/runtime/{job_name}/retry")
+def runtime_retry(job_name: str, db: Session = Depends(get_db),
+                  current_user=Depends(AuthService.get_current_active_user)):
+    """Operator recovery for a failed/dead-lettered maintenance job. The
+    action is audit-logged by the service with the requesting admin."""
+    from app.services import runtime_service as runtime
+    return runtime.request_retry(db, job_name, current_user)
+
+
+@router.get("/telemetry")
+async def telemetry():
+    """Bounded Redis request metrics for the last 15 minutes (no bodies,
+    no secrets). Reports "unavailable"/"disabled" rather than zeros when
+    metrics cannot be read."""
+    from app.core.runtime_telemetry import telemetry
+    return await telemetry.snapshot()
+
+
 @router.get("/portfolio")
 def portfolio(start: date = Query(default_factory=lambda: _business_today() - timedelta(days=30)), end: date = Query(default_factory=lambda: _business_today()), db: Session = Depends(get_db)):
     if end < start or (end - start).days > 366:

@@ -46,7 +46,12 @@ def downgrade():
     for table in ('order_items', 'orders'):
         if 'three_d_model_id' in _columns(table):
             op.drop_index(f'ix_{table}_three_d_model_id', table_name=table)
-            op.drop_column(table, 'three_d_model_id')
+            # batch mode on SQLite: a plain DROP COLUMN leaves the table's
+            # FOREIGN KEY clause referencing the removed column, which makes
+            # every later statement on the table fail. Batch recreates the
+            # table without the column; Postgres gets the simple path.
+            with op.batch_alter_table(table) as batch_op:
+                batch_op.drop_column('three_d_model_id')
     if sa.inspect(op.get_bind()).has_table('three_d_model_grants'):
         op.drop_table('three_d_model_grants')
     existing = _columns('three_d_models')

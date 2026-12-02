@@ -43,7 +43,9 @@ ENV VITE_API_URL=$VITE_API_URL \
     VITE_FIREBASE_APP_ID=$VITE_FIREBASE_APP_ID
 
 # Build Vite app
-RUN npm run build
+# --max-old-space-size: the app outgrew Node's default heap and the build
+# died with "Ineffective mark-compacts near heap limit" inside the container.
+RUN NODE_OPTIONS="--max-old-space-size=6144" npm run build
 
 
 # ===========================

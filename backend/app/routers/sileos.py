@@ -13,7 +13,8 @@ from datetime import datetime, timedelta, timezone
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func as sa_func
+from sqlalchemy import cast, func as sa_func
+from sqlalchemy import String as sa_String
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -601,9 +602,15 @@ def _compute_risk(db: Session, course: Course, enrollment: Enrollment,
     reasons: list[str] = []
     score = 0
 
+    # `context` is a JSON column. A bare Column.contains(dict) compiles to a
+    # LIKE on the raw column, which PostgreSQL rejects ("operator does not
+    # exist: json ~~ text") — it only ever worked on the SQLite test engine,
+    # where JSON is stored as TEXT. Cast to VARCHAR first so the same
+    # serialization-substring match works on both dialects.
     last_stmt = (db.query(XapiStatement)
                  .filter(XapiStatement.actor_user_id == enrollment.user_id,
-                         XapiStatement.context.contains({"course_id": course.id}))
+                         cast(XapiStatement.context, sa_String)
+                         .contains(json.dumps({"course_id": course.id})))
                  .order_by(XapiStatement.stored_at.desc()).first())
     reference_dt = last_stmt.stored_at.replace(tzinfo=timezone.utc) if last_stmt and last_stmt.stored_at else None
     enrolled_dt = enrollment.enrollment_date

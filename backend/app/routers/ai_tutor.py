@@ -58,6 +58,24 @@ def _parse_json_array(text: str) -> list:
     return json.loads(cleaned[start:end + 1])
 
 
+def _record_tutor_signal(db: Session, *, user, course_id: int, session_key: str,
+                         message: str, guarded: bool = False) -> dict:
+    """Diagnose + persist one course-linked tutor turn and return the
+    explainable signal payload for the chat response."""
+    from app.services.tutor_insights_service import record_course_question
+    row = record_course_question(db, user_id=user.id, course_id=course_id,
+                                 session_key=session_key or "", message=message,
+                                 guarded=guarded)
+    return {
+        "concept": row.concept,
+        "score": round(float(row.struggle_score), 1),
+        "severity": row.severity,
+        "likely_gap": row.likely_gap,
+        "reasons": row.reasons or [],
+        "repeat_count": row.repeat_count,
+    }
+
+
 CURATE_SYSTEM = (
     "You create structured study guides from course material. Given lesson "
     "titles, text content and quiz topics, output ONLY JSON: "
@@ -201,6 +219,25 @@ async def tutor_chat(
     history = payload.get("history") or []
     if not message:
         raise HTTPException(status_code=422, detail="message is required")
+    # Course-linked turns feed the instructor learning monitor, so only
+    # enrolled learners (or the course editor) may link a chat to a course.
+    # General Sasha use (no course_id) needs no enrollment and is never
+    # recorded in instructor analytics.
+    learning_signal = None
+    if course_id:
+        from app.models.course import Course as _Course
+        from app.models.enrollment import Enrollment as _Enrollment
+        from app.services.course_access import can_edit as _can_edit
+        course = db.query(_Course).filter(_Course.id == course_id).first()
+        if not course:
+            raise HTTPException(status_code=404, detail="Course not found")
+        is_enrolled = db.query(_Enrollment.id).filter(
+            _Enrollment.user_id == current_user.id,
+            _Enrollment.course_id == course_id,
+            _Enrollment.enrollment_status.in_(["enrolled", "completed"]),
+        ).first()
+        if not is_enrolled and not _can_edit(db, course, current_user):
+            raise HTTPException(status_code=403, detail="Enrol in the course first")
     # v2.0 §9.4 (WP7): graded-item answer guard — deterministic, before any
     # LLM call, works without a key. Audited like every other tutor turn.
     from app.services import ai_layer_service as ai_svc
@@ -211,7 +248,12 @@ async def tutor_chat(
                     output_json={"guarded": guarded}, finished_at=datetime.now(timezone.utc))
         db.add(job)
         db.commit()
-        return {"reply": ai_svc.GUARD_REPLY, "guarded": True, "job_id": job.id}
+        if course_id:
+            learning_signal = _record_tutor_signal(db, user=current_user, course_id=course_id,
+                                                   session_key=payload.get("session_id") or "",
+                                                   message=message, guarded=True)
+        return {"reply": ai_svc.GUARD_REPLY, "guarded": True, "job_id": job.id,
+                "learning_signal": learning_signal}
     if not llm_configured():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -268,7 +310,11 @@ async def tutor_chat(
     job.output_json = {"reply": reply}
     job.finished_at = datetime.now(timezone.utc)
     db.commit()
-    return {"reply": reply, "job_id": job.id}
+    if course_id:
+        learning_signal = _record_tutor_signal(db, user=current_user, course_id=course_id,
+                                               session_key=payload.get("session_id") or "",
+                                               message=message, guarded=False)
+    return {"reply": reply, "job_id": job.id, "learning_signal": learning_signal}
 
 
 @router.post("/generate-exam-paper", status_code=status.HTTP_200_OK)
