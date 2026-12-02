@@ -8,6 +8,8 @@
   POST /adaptive/{course_id}/build          personalised practice set (learner)
   GET  /adaptive/{session_id}               questions (no answer keys)
   POST /adaptive/{session_id}/submit        server-side grading → mastery evidence
+  GET  /courses/{id}/hotspots               30-day struggle segments (course editor)
+  GET  /courses/{id}/sasha-insights         Sasha tutor learning monitor (course editor)
 """
 from __future__ import annotations
 
@@ -188,3 +190,15 @@ async def course_hotspots(course_id: int, days: int = Query(30, ge=1, le=365), d
                           current_user: User = Depends(AuthService.get_current_active_user)):
     _course_editor(db, course_id, current_user)
     return svc.course_hotspots(db, course_id, days)
+
+
+@router.get("/courses/{course_id}/sasha-insights")
+async def course_sasha_insights(course_id: int, days: int = Query(30, ge=1, le=365),
+                                db: Session = Depends(get_db),
+                                current_user: User = Depends(AuthService.get_current_active_user)):
+    """Instructor rollup of course-linked Sasha tutor questions: who is
+    struggling, on which concept, with the evidence behind every score.
+    General (non course-linked) chats and AI replies are never included."""
+    from app.services.tutor_insights_service import course_insights
+    _course_editor(db, course_id, current_user)
+    return course_insights(db, course_id, days)

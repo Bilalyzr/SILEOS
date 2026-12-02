@@ -21,7 +21,10 @@ interface Metrics {
 }
 const stamp = (value: string | null) => value ? new Date(value).toLocaleString() : "No evidence yet";
 const panel = "rounded-2xl border border-orange-200/30 bg-[var(--pb,#ffffff)] p-5 text-slate-900 shadow-sm";
-const action = "aurum-secondary inline-flex items-center gap-2 rounded-xl border border-orange-200 bg-white px-4 py-2 text-sm font-semibold disabled:opacity-50";
+// Explicit text color instead of aurum-secondary: that class has no live CSS
+// on this screen, so inside the orange hero (text-white) the label rendered
+// white-on-white and looked like an unlabeled dead button.
+const action = "inline-flex items-center gap-2 rounded-xl border border-orange-200 bg-white px-4 py-2 text-sm font-semibold text-orange-800 hover:bg-orange-50 disabled:opacity-50";
 
 export function RuntimeMonitor() {
   const [runtime, setRuntime] = useState<Runtime | null>(null);

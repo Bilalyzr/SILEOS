@@ -32,9 +32,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 config = context.config
 
 # Interpret the config file for Python logging.
-# This line sets up loggers basically.
+# This line sets up loggers basically. disable_existing_loggers=False is
+# deliberate: migrations run inside the booted API process, and the
+# fileConfig default (True) would silence every app logger — including
+# app.services.runtime_service — for the rest of the process lifetime.
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Import all models so they register on Base.metadata before we hand it to
 # Alembic for autogenerate/compare support.
