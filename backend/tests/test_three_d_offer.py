@@ -22,7 +22,8 @@ def test_offer_for_a_paid_model_a_user_can_buy(client, db, make_user, as_user, s
     as_user(student_user)
     body = client.get(OFFER.format(model.id)).json()
     assert body == {"model_id": model.id, "title": "Heart", "is_paid": True, "price_inr": 500, "discount_price_inr": 400,
-                    "effective_price_inr": 400, "has_access": False, "access_reason": None, "can_buy_now": True}
+                    "effective_price_inr": 400, "has_access": False, "access_reason": None, "can_buy_now": True,
+                    "campus_price_inr": None, "campuses": []}
 
 
 def test_offer_says_so_when_the_model_is_off_sale(client, db, make_user, as_user, student_user):

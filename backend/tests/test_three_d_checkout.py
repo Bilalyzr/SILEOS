@@ -343,7 +343,8 @@ class TestRefunds:
         assert _can_open(client, model) == 200
         order = db.query(Order).filter(Order.three_d_model_id == model.id).one()
 
-        refund_order(db, order.id, reason=self.REASON, actor_id=1)
+        result = refund_order(db, order.id, reason=self.REASON, actor_id=1)
+        assert result["revoked_model_ids"] == [model.id] and result["revoked_course_ids"] == []
         assert refund_gateway == [("pay_TEST1", PRICE * 100, self.REASON)]
         assert db.query(ThreeDModelGrant).filter_by(model_id=model.id, user_id=student_user.id).count() == 0
         assert _can_open(client, model) == 403
@@ -396,3 +397,38 @@ class TestRefunds:
                                razorpay_payment_id="pay_WEB1", paid_amount=float(PRICE))
         db.commit()
         assert db.query(ThreeDModelGrant).count() == 0
+
+
+class TestPlatformKeepsTheMoney:
+    def test_a_model_sale_creates_no_instructor_earning_and_no_enrolment(self, client, db, make_user, as_user, student_user, storage, gateway):
+        from app.models.enrollment import Enrollment
+        from app.models.payment import Earning
+
+        model = _model(db, storage, make_user(role="admin"))
+        as_user(student_user)
+        assert _buy(client, model.id).status_code == 200
+        assert db.query(Earning).count() == 0
+        assert db.query(Enrollment).count() == 0
+
+
+class TestRevenueReporting:
+    def test_each_model_is_named_in_the_admin_revenue_breakdown(self, client, db, make_user, student_user, storage):
+        """A model line has no course and no ebook; unfixed it showed as 'Course #None'."""
+        from app.core.security import create_access_token
+        from app.services.fulfillment_service import fulfill_model_purchase
+
+        admin = make_user(role="admin")
+        heart = _model(db, storage, admin, price=500)
+        lung = _model(db, storage, admin, price=300)
+        for model, pay_id, amount in ((heart, "pay_R1", 500.0), (lung, "pay_R2", 300.0)):
+            model.title = "Heart" if model is heart else "Lung"
+            fulfill_model_purchase(db, user=student_user, model_id=model.id, razorpay_order_id="order_" + pay_id,
+                                   razorpay_payment_id=pay_id, paid_amount=amount)
+        db.commit()
+        client.headers["Authorization"] = "Bearer " + create_access_token({"sub": str(admin.id)})
+        body = client.get("/api/v1/admin/revenue").json()
+        rows = {row["course_title"]: row for row in body["top_courses"]}
+        assert "Course #None" not in rows and "Uncategorized" not in rows
+        assert rows["Heart"]["revenue"] == 500.0 and rows["Heart"]["transactions"] == 1
+        assert rows["Lung"]["revenue"] == 300.0
+        assert body["course_revenue"] == 800.0

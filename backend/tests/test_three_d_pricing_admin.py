@@ -145,9 +145,9 @@ def test_the_list_shows_price_and_sales(client, db, make_user, as_user):
     as_user(admin)
     rows = {row["id"]: row for row in client.get(ADMIN).json()["models"]}
     sales = rows[model.id]["sales"]
-    assert sales == {"buyers": 2, "hand_grants": 1, "orders": 2, "revenue_inr": 800.0, "refunded": 1, "refunded_inr": 400.0}
+    assert sales == {"buyers": 2, "hand_grants": 1, "orders": 2, "revenue_inr": 800.0, "refunded": 1, "refunded_inr": 400.0, "licences": 0}
     assert rows[model.id]["effective_price_inr"] == 400 and rows[model.id]["campus_price_inr"] is None
-    assert rows[free.id]["sales"] == {"buyers": 0, "hand_grants": 0, "orders": 0, "revenue_inr": 0.0, "refunded": 0, "refunded_inr": 0.0}
+    assert rows[free.id]["sales"] == {"buyers": 0, "hand_grants": 0, "orders": 0, "revenue_inr": 0.0, "refunded": 0, "refunded_inr": 0.0, "licences": 0}
 
 
 def test_instructors_see_prices_but_not_the_campus_price(client, db, make_user, as_user):

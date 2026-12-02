@@ -117,10 +117,23 @@ export const contentLibraryAdmin = {
   },
   patchModel: async (id: number, patch: { is_library?: boolean; title?: string }) =>
     (await api.patch<LibraryModel>(`${ADMIN}/three-d/${id}`, patch)).data,
+  /** Creates (or finds) the sellable campus licence offer, priced at the model's campus price. */
+  createLicenceOffer: async (id: number) =>
+    (await api.post<LicenceOffer>(`${ADMIN}/three-d/${id}/licence-offer`)).data,
   /** Replaces the whole pricing state of one library model. */
   setModelPricing: async (id: number, pricing: ModelPricingBody) =>
     (await api.patch<LibraryModel>(`${ADMIN}/three-d/${id}/pricing`, pricing)).data,
   deleteModel: async (id: number) => (await api.delete(`${ADMIN}/three-d/${id}`)).data,
+}
+
+export interface LicenceOffer {
+  id: number
+  sku: string
+  name: string
+  unit_amount: number
+  billing_model: string
+  /** False when an offer at this price already existed. */
+  created: boolean
 }
 
 export interface ModelPricingBody {
@@ -140,6 +153,8 @@ export interface ModelSales {
   revenue_inr: number
   refunded: number
   refunded_inr: number
+  /** Campus licences that are active now. */
+  licences?: number
 }
 
 export interface LibraryModel {

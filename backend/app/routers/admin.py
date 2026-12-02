@@ -1981,10 +1981,17 @@ async def get_revenue_analytics(
             # ebook sale into one row labelled "Course #None"; key it on the
             # ebook instead so the breakdown names the product that was sold.
             ebook_id = getattr(item, "ebook_id", None)
+            model_id = getattr(item, "three_d_model_id", None)
             if item.course_id is None and ebook_id is not None:
                 key = f"ebook:{ebook_id}"
                 titles.setdefault(
                     key, item.order_item_name or f"Ebook #{ebook_id}")
+            elif item.course_id is None and model_id is not None:
+                # A 3D model line has neither a course nor an ebook. Keyed on the
+                # model so each sold model is named, not lumped into "Course #None".
+                key = f"model:{model_id}"
+                titles.setdefault(
+                    key, item.order_item_name or f"3D model #{model_id}")
             else:
                 key = item.course_id
                 titles.setdefault(

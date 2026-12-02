@@ -34,6 +34,19 @@ describe("My 3D models", () => {
     await waitFor(() => expect(screen.queryByTestId("viewer")).toBeNull());
   });
 
+  it("shows a model opened through a campus licence, with the campus and the end date", async () => {
+    purchases.mockResolvedValue({ purchases: [
+      { model_id: 5, title: "Kidney", granted_at: "2026-12-02T10:00:00Z", source: "campus_license", order_id: null, amount_inr: null, campus: "Greenwood College", valid_until: "2027-12-01" },
+      { model_id: 6, title: "Eye", granted_at: null, source: "campus_license", order_id: null, amount_inr: null, campus: "Greenwood College", valid_until: null },
+    ] });
+    renderPage();
+    const kidney = await screen.findByTestId("purchase-note-5");
+    expect(kidney).toHaveTextContent("Included with the Greenwood College licence, until");
+    expect(kidney).not.toHaveTextContent("Paid");
+    expect(screen.getByTestId("purchase-note-6")).toHaveTextContent("Included with the Greenwood College licence");
+    expect(screen.getByTestId("purchase-note-6")).not.toHaveTextContent("until");
+  });
+
   it("explains an empty list", async () => {
     purchases.mockResolvedValue({ purchases: [] });
     renderPage();

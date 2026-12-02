@@ -36,6 +36,26 @@ export function ModelPricingDialog({
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const buyers = model.sales?.buyers ?? 0;
+  const [offerBusy, setOfferBusy] = useState(false);
+  const [offerNote, setOfferNote] = useState("");
+
+  async function createOffer() {
+    setOfferBusy(true);
+    setError("");
+    setOfferNote("");
+    try {
+      const offer = await contentLibraryAdmin.createLicenceOffer(model.id);
+      setOfferNote(
+        offer.created
+          ? `Offer ${offer.sku} created at ₹${Number(offer.unit_amount).toLocaleString("en-IN")}.`
+          : `Offer ${offer.sku} already exists at ₹${Number(offer.unit_amount).toLocaleString("en-IN")}.`,
+      );
+    } catch (err) {
+      setError(serverMessage(err));
+    } finally {
+      setOfferBusy(false);
+    }
+  }
 
   const set = <K extends keyof PricingFormValues>(key: K, value: PricingFormValues[K]) => {
     setError("");
@@ -108,6 +128,24 @@ export function ModelPricingDialog({
             className={field}
           />
         </label>
+        {Number(model.campus_price_inr || 0) > 0 && (
+          <div className="rounded-lg bg-gray-50 p-3 text-xs text-gray-600" data-testid="licence-offer-box">
+            <p>
+              Campuses buy a licence once and every member of the campus can open the model. Create the offer at the saved campus price
+              (₹{Number(model.campus_price_inr).toLocaleString("en-IN")}), then add it to a campus contract in the billing screens with the resource{" "}
+              <span className="font-mono">asset_license</span> and the reference <span className="font-mono">{model.id}</span>. The campus needs its workspace set up first.
+            </p>
+            <button
+              type="button"
+              onClick={createOffer}
+              disabled={pending || offerBusy}
+              className="mt-2 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-800 hover:bg-gray-100 disabled:opacity-50"
+            >
+              {offerBusy ? "Creating…" : "Create campus licence offer"}
+            </button>
+            {offerNote && <p className="mt-2 text-emerald-700" data-testid="licence-offer-note">{offerNote}</p>}
+          </div>
+        )}
         <label className="flex items-start gap-2 text-sm text-gray-800">
           <input
             type="checkbox"

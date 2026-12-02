@@ -35,7 +35,7 @@ export default function My3DModelsPage() {
         <PageBanner
           eyebrow="Your models"
           title="My 3D models"
-          description="The paid 3D models you have bought. They stay yours, including inside lessons that use them."
+          description="The paid 3D models you have bought, or can open through your campus licence."
           actions={<Link className="brand-text-link" to="/my-library">My Library →</Link>}
         />
       }
@@ -60,9 +60,13 @@ export default function My3DModelsPage() {
                   <Box className="h-5 w-5 text-orange-600" aria-hidden />
                   <div>
                     <p className="font-medium text-gray-900">{item.title}</p>
-                    <p className="text-xs text-gray-500">
-                      {item.source === "admin" ? "Given by an administrator" : item.amount_inr !== null ? `Paid ${formatInr(item.amount_inr)}` : "Purchased"}
-                      {item.granted_at ? ` · ${new Date(item.granted_at).toLocaleDateString("en-IN")}` : ""}
+                    <p className="text-xs text-gray-500" data-testid={`purchase-note-${item.model_id}`}>
+                      {item.source === "campus_license"
+                        ? `Included with ${item.campus ? `the ${item.campus}` : "your campus"} licence${item.valid_until ? `, until ${new Date(item.valid_until).toLocaleDateString("en-IN")}` : ""}`
+                        : item.source === "admin"
+                          ? "Given by an administrator"
+                          : item.amount_inr !== null ? `Paid ${formatInr(item.amount_inr)}` : "Purchased"}
+                      {item.source !== "campus_license" && item.granted_at ? ` · ${new Date(item.granted_at).toLocaleDateString("en-IN")}` : ""}
                     </p>
                   </div>
                 </div>

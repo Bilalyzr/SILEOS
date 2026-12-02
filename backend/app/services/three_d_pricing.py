@@ -133,3 +133,11 @@ def revoke_grants_for_order(db, order_id):
     for row in rows:
         db.delete(row)
     return revoked
+
+
+def purchase_model_ids_for_order(db, order_id):
+    """Models that a purchase order gave access to (what a refund of it will take back)."""
+    from app.models.three_d import ThreeDModelGrant
+
+    return [row.model_id for row in db.query(ThreeDModelGrant).filter(
+        ThreeDModelGrant.order_id == order_id, ThreeDModelGrant.source == "purchase").all()]

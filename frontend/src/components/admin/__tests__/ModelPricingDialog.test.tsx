@@ -7,9 +7,10 @@ import type { LibraryModel } from "@/api/labs";
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/api/labs", async () => {
   const actual = await vi.importActual<typeof api>("@/api/labs");
-  return { ...actual, contentLibraryAdmin: { ...actual.contentLibraryAdmin, setModelPricing: vi.fn() } };
+  return { ...actual, contentLibraryAdmin: { ...actual.contentLibraryAdmin, setModelPricing: vi.fn(), createLicenceOffer: vi.fn() } };
 });
 const setModelPricing = api.contentLibraryAdmin.setModelPricing as unknown as ReturnType<typeof vi.fn>;
+const createLicenceOffer = api.contentLibraryAdmin.createLicenceOffer as unknown as ReturnType<typeof vi.fn>;
 
 const model = (over: Partial<LibraryModel> = {}): LibraryModel => ({
   id: 7, title: "Heart", format: "glb", file_size_bytes: 1000, created_at: "2026-12-02", owner_id: 1, is_library: true, ...over,
@@ -22,6 +23,7 @@ const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabe
 
 beforeEach(() => {
   setModelPricing.mockReset();
+  createLicenceOffer.mockReset();
 });
 afterEach(() => cleanup());
 
@@ -99,5 +101,33 @@ describe("ModelPricingDialog", () => {
   it("shows no buyer note for a model nobody has bought", () => {
     renderDialog(model({ price_inr: 499 }));
     expect(screen.queryByTestId("pricing-buyers-note")).toBeNull();
+  });
+
+  it("offers the campus licence offer only when a campus price is saved", () => {
+    const { unmount } = renderDialog(model({ price_inr: 499 }));
+    expect(screen.queryByTestId("licence-offer-box")).toBeNull();
+    unmount();
+    renderDialog(model({ price_inr: 499, campus_price_inr: 4999 }));
+    expect(screen.getByTestId("licence-offer-box")).toHaveTextContent("₹4,999");
+    expect(screen.getByTestId("licence-offer-box")).toHaveTextContent("asset_license");
+    expect(screen.getByRole("button", { name: "Create campus licence offer" })).toBeEnabled();
+  });
+
+  it("creates the licence offer and says whether it is new", async () => {
+    createLicenceOffer.mockResolvedValueOnce({ id: 3, sku: "MODEL-7-CAMPUS-4999", name: "x", unit_amount: 4999, billing_model: "one_time", created: true });
+    renderDialog(model({ price_inr: 499, campus_price_inr: 4999 }));
+    fireEvent.click(screen.getByRole("button", { name: "Create campus licence offer" }));
+    expect(await screen.findByTestId("licence-offer-note")).toHaveTextContent("Offer MODEL-7-CAMPUS-4999 created at ₹4,999");
+    expect(createLicenceOffer).toHaveBeenCalledWith(7);
+    createLicenceOffer.mockResolvedValueOnce({ id: 3, sku: "MODEL-7-CAMPUS-4999", name: "x", unit_amount: 4999, billing_model: "one_time", created: false });
+    fireEvent.click(screen.getByRole("button", { name: "Create campus licence offer" }));
+    await waitFor(() => expect(screen.getByTestId("licence-offer-note")).toHaveTextContent("already exists"));
+  });
+
+  it("shows the server's reason when the licence offer cannot be created", async () => {
+    createLicenceOffer.mockRejectedValue({ response: { data: { detail: "Set a campus licence price on this library model first." } } });
+    renderDialog(model({ price_inr: 499, campus_price_inr: 4999 }));
+    fireEvent.click(screen.getByRole("button", { name: "Create campus licence offer" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Set a campus licence price");
   });
 });

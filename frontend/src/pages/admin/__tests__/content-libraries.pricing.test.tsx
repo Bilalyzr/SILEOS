@@ -30,7 +30,7 @@ const base = { format: "glb", file_size_bytes: 2097152, created_at: "2026-12-02"
 const free: LibraryModel = { ...base, id: 1, title: "Free cube", price_inr: null };
 const priced: LibraryModel = {
   ...base, id: 2, title: "Heart", price_inr: 500, discount_price_inr: 400, effective_price_inr: 400, is_paid: true, is_for_sale: true,
-  sales: { buyers: 2, hand_grants: 1, orders: 2, revenue_inr: 800, refunded: 1, refunded_inr: 400 },
+  sales: { buyers: 2, hand_grants: 1, orders: 2, revenue_inr: 800, refunded: 1, refunded_inr: 400, licences: 2 },
 };
 
 async function openThreeD() {
@@ -54,6 +54,7 @@ describe("Admin 3D library pricing", () => {
     expect(sales).toHaveTextContent("₹800");
     expect(sales).toHaveTextContent("1 refunded (₹400)");
     expect(sales).toHaveTextContent("1 given by hand");
+    expect(sales).toHaveTextContent("2 campus licences");
   });
 
   it("will not unshare a priced model, but will unshare a free one", async () => {

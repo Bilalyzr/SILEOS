@@ -151,6 +151,12 @@ export function ModelPurchaseCard({ modelId, onUnlocked }: { modelId: number; on
           ) : (
             <p className="mt-1 text-sm text-gray-700" data-testid="model-not-on-sale">This model is not on sale right now. Ask your instructor or an administrator.</p>
           )}
+          {offer?.campus_price_inr ? (
+            <p className="mt-2 rounded-lg bg-white/70 p-2 text-xs text-gray-700" data-testid="model-campus-note">
+              Your campus{offer.campuses && offer.campuses.length ? ` (${offer.campuses.join(', ')})` : ''} can license this model for all its
+              members for <span className="font-semibold">{formatInr(offer.campus_price_inr)}</span>. Ask your campus administrator.
+            </p>
+          ) : null}
           {isAuthenticated && (
             <p className="mt-2 text-xs text-gray-500">
               Already bought it? <Link className="underline" to="/my-3d-models">See your 3D models</Link>

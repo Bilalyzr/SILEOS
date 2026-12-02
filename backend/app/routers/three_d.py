@@ -155,7 +155,13 @@ async def model_offer(
     paid = _pricing.is_paid(m)
     reason = _pricing.paid_access_reason(db, current_user, m) if paid else None
     has_access = (not paid) or reason is not None
+    # A member of a campus is told what a campus licence costs, so they can ask their
+    # campus administrator. Nobody else sees the campus price.
+    from app.services.growth_fulfillment import campus_names
+    campuses = campus_names(db, current_user.id) if (paid and not has_access and m.campus_price_inr) else []
     return {
+        "campus_price_inr": m.campus_price_inr if campuses else None,
+        "campuses": campuses,
         "model_id": m.id,
         "title": m.title,
         "is_paid": paid,
@@ -183,14 +189,37 @@ async def my_model_purchases(
             .outerjoin(Order, Order.id == ThreeDModelGrant.order_id)
             .filter(ThreeDModelGrant.user_id == current_user.id)
             .order_by(ThreeDModelGrant.granted_at.desc(), ThreeDModelGrant.id.desc()).all())
-    return {"purchases": [{
+    purchases = [{
         "model_id": model.id,
         "title": model.title,
         "granted_at": grant.granted_at,
         "source": grant.source,
         "order_id": grant.order_id,
         "amount_inr": float(order.total_amount) if order is not None and order.total_amount is not None else None,
-    } for grant, model, order in rows]}
+        "campus": None,
+        "valid_until": None,
+    } for grant, model, order in rows]
+    # Models opened through a campus licence. A model the user also bought is listed once, as bought.
+    from app.services.growth_fulfillment import licensed_assets
+    owned = {item["model_id"] for item in purchases}
+    for licence in licensed_assets(db, current_user.id):
+        if licence["model_id"] in owned:
+            continue
+        model = db.query(ThreeDModel).filter(ThreeDModel.id == licence["model_id"]).first()
+        if model is None:
+            continue
+        owned.add(model.id)
+        purchases.append({
+            "model_id": model.id,
+            "title": model.title,
+            "granted_at": licence["delivered_at"],
+            "source": "campus_license",
+            "order_id": None,
+            "amount_inr": None,
+            "campus": licence["campus"],
+            "valid_until": licence["valid_until"].isoformat() if licence["valid_until"] else None,
+        })
+    return {"purchases": purchases}
 
 
 @router.get("/models/{model_id}/file")

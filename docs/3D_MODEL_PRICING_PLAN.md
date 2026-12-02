@@ -1,6 +1,6 @@
 # 3D Model Pricing: Implementation Plan
 
-Status: decisions made (section 8). Phases 1 to 5 done in code. Open: a real Razorpay test payment (needs test keys on dev). Next: phase 6 (campus licence).
+Status: decisions made (section 8). All seven phases are done in code. Open: a real Razorpay test payment and a refund through the admin screen (needs Razorpay test keys on dev), and a hand check of the admin pricing screen (admin sign-in needs two-factor).
 
 ## 1. Goal
 
@@ -86,8 +86,8 @@ Remove the lesson-enrolment shortcut for paid models only. Free models keep it.
 | 3 | Razorpay order and webhook for models, grants, invoice | **Done in code 2026-12-02, with one check still open.** Checkout, verify, webhook, sweeper and refunds are built and tested with a fake gateway (26 tests, 287 pass across the payment suites). Still to do: a real payment in Razorpay test mode, which needs a priced model and the buy screen (phases 4 and 5) |
 | 4 | Instructor/admin pricing UI and sales view | **Done in code 2026-12-02, browser check by the admin still open.** Admin pricing route, price and sales on the 3D tab, pricing dialog; 17 backend tests and 29 frontend tests. Deployed to dev; the check as a signed-in admin (needs two-factor) has not been done |
 | 5 | Buyer UI: buy button, My models | **Done in code 2026-12-02, real payment still open.** Purchase card in the viewer, My 3D models page, price badge in the instructor picker; checked in a real browser on dev except the payment itself (dev has no Razorpay keys) |
-| 6 | Campus licence display | Campus member sees included models without buying |
-| 7 | Refund flow, reporting, knowledge base, e2e script (similar to `e2e/live-class`) | E2e run on dev, cleanup script removes test orders |
+| 6 | Campus licence display | **Done in code 2026-12-02.** A campus member opens a licensed model without buying; tested end to end with a real campus, offer, contract, invoice, payment and delivery (15 tests). Needs the campus to have a tenant first (see section 15) |
+| 7 | Refund flow, reporting, knowledge base, e2e script (similar to `e2e/live-class`) | **Done 2026-12-02** (details in section 16). Refund result names the models revoked, revenue report names each model, end-to-end suite `e2e/model-pricing/` with its own cleanup |
 
 Estimated size: phases 1–3 are the core and carry most risk. Phases 4–5 are UI work.
 
@@ -221,3 +221,63 @@ What a paid model (price above zero) now allows, and what it no longer does:
 1. **Real payment:** dev has no Razorpay keys, so a test payment through the Razorpay window has not been run. It needs Razorpay *test* keys added to the dev environment, then one purchase and one refund end to end.
 2. **Older gap found:** the ebook "Buy" button creates an order but never opens the Razorpay window, so ebooks cannot actually be paid for from that page. Not changed here. Models use the working bundle pattern.
 3. **Offer for licensed campuses** is phase 6.
+
+## 15. Notes from phase 6
+
+**How a campus licence works**
+
+1. An admin sets a campus price on a library model (phase 4) and presses **Create campus licence offer** in the pricing dialog. This creates the sellable offer `MODEL-<id>-CAMPUS-<price>` at exactly the campus price, so it cannot be mistyped. Asking again at the same price returns the same offer. A new campus price makes a new offer and leaves existing contracts on the old one.
+2. The campus needs its platform workspace (tenant). An admin gives a campus one with `POST /platform/tenants/institutions/{campus id}/provision` (safe to repeat).
+3. The contract, invoice, GST (the platform rate, 18% by default), payment, refund and delivery run through the existing billing screens: the contract uses the resource `asset_license` and the model id as the reference. Nothing in that workflow was rebuilt.
+4. Once the delivery is active, every active member of the campus opens the model. Access is read from the campus itself, so a member who is suspended or leaves loses it, and a new member gets it, with no list to keep in step. A suspended workspace, a refund, a revoked or expired delivery all close it.
+
+**What campus members see**
+
+- My 3D models lists licensed models as "Included with the <campus> licence", with the end date when there is one. A model they also bought is listed once, as bought.
+- A locked model shows a campus member a line saying their campus can license it for all its members for the campus price, and to ask the campus administrator. Nobody outside a campus sees the campus price.
+- Admins see "N campus licences" next to each model's sales (active licences only).
+
+**Found while doing this: campuses are not given a tenant**
+
+- `provision_institution` (creates a campus's tenant) and `sync_institution_member` (mirrors members) exist but nothing calls them. An earlier commit (`a5e0665`, "student dashboard fixes") removed the calls from campus creation, invitations and member changes, and removed `tenant_id` from the campus data. The same commit's removal of the `tenant_id` column is what broke the campus overview earlier.
+- So no campus on dev has a tenant, and a campus could not receive a licence or a commercial plan. I did not change campus creation. Instead the licence reads campus members directly, and an admin can give one campus its tenant on request (step 2).
+- Five existing tests fail today because of that removal, not because of this work: three in `test_platform_tenant_kernel.py` and two in `test_commercial_revenue.py`. They expect new campuses to get a tenant and expect `tenant_id` in the campus data.
+- **Decision for you:** restore the three removed calls so every new campus gets a tenant automatically (and the five tests pass again), or keep the on-demand step. Restoring changes how every new campus is created, so I left it.
+
+**Not done**
+
+- No screen for step 2 yet; it is an admin API call.
+- Not looked at in a browser. The licence reaching a campus member is tested against the real workflow; the member screens are covered by component tests.
+
+## 16. Notes from phase 7
+
+**Campus tenants restored (decision taken on section 15)**
+
+- New campuses get their tenant when they are created again, and members are mirrored into it on invite, member change, Camp ID creation and admissions conversion (`institution_service.py`, `admissions_service.py`). `tenant_id` is back in the campus data. The five older tests that depended on this pass again (313 tests passed across the campus, admissions, tenant, growth, commercial and 3D suites).
+- Campuses that already existed were given a tenant with `backend/scripts/provision_campus_tenants.py` (safe to repeat, `--dry-run` shows what it would do). On dev: campuses 2, 5 and 10 (Demo Campus) now have tenants and their members are mirrored. Campus 1 has no owner left, so it was skipped. **Production needs the same script run once.**
+- New tests in `tests/test_campus_tenant_wiring.py` keep this in place.
+
+**Refund policy (decision 4: access is removed at once, no window)**
+
+- Already built in phase 3 for admin refunds and full dashboard refunds. Phase 7 adds `revoked_model_ids` to the admin refund result, so the admin can see which models the refund took back.
+- A partial refund keeps access; a late duplicate payment event cannot give access back (both tested in phase 3).
+
+**Reporting**
+
+- The admin revenue breakdown used to show every model sale as one row, "Course #None". Each model now has its own row with its own revenue and sale count. A test fails without the fix.
+- Model sales create no instructor earnings and no enrolments (decision 1, tested).
+- Per-model sales, refunds, hand-given access and active campus licences are on the admin 3D Assets tab (phase 4 and 6).
+
+**End-to-end suite** (`e2e/model-pricing/`, run with `bash e2e/model-pricing/run.sh`)
+
+- Two real students in separate browsers on the live dev site: a locked model with its price and Buy button, the campus price shown only to campus members, an off-sale model, a free model, a model given by an admin, My 3D models, the server's 403 and 200 answers, and what Buy does. It makes its own models, lessons, students and a campus, and removes them afterwards.
+- Buy is recorded as a skip while dev has no payment keys: the card shows its clear error and stays locked. With Razorpay test keys it checks that the payment window opens.
+- Not covered by a script: the admin pricing screen (two-factor sign-in), completing a card payment, and the paid campus licence (covered by `test_three_d_licence.py` instead, so it leaves no financial records on dev). The README lists these as hand checks.
+
+**Still open before this is live for real money**
+
+1. Razorpay test keys on dev, then: buy a model, check it opens, refund it from Admin, check access is gone.
+2. Look at the admin pricing screen once as a signed-in admin.
+3. Run `provision_campus_tenants.py` once on production.
+4. Decide on a GST line on receipts (price includes GST, as for courses and ebooks).
+5. The ebook Buy button does not open Razorpay (older gap, not part of this feature).

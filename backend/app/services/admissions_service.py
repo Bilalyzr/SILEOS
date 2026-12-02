@@ -935,6 +935,11 @@ def convert_application(
         )
         db.add(member)
         db.flush()
+        from app.services.platform_tenant_service import sync_institution_member
+
+        sync_institution_member(
+            db, institution=institution, user_id=resolved.id, role="student", status="active"
+        )
         invitation = _pending_invitation(db, institution_id, row.email)
         if invitation:
             invitation.status = "accepted"

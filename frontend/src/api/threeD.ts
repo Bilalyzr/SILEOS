@@ -31,15 +31,21 @@ export interface ModelOffer {
   has_access: boolean
   access_reason: 'admin' | 'owner' | 'purchased' | 'campus_license' | null
   can_buy_now: boolean
+  /** Shown only to members of a campus: what a campus licence for all its members costs. */
+  campus_price_inr?: number | null
+  campuses?: string[]
 }
 
 export interface ModelPurchase {
   model_id: number
   title: string
   granted_at: string | null
-  source: 'purchase' | 'admin'
+  source: 'purchase' | 'admin' | 'campus_license'
   order_id: number | null
   amount_inr: number | null
+  /** Set for a campus licence: the campus and the day it ends (empty = no end date). */
+  campus?: string | null
+  valid_until?: string | null
 }
 
 export interface ModelOrder { order_id: string; amount: number; currency: string; key_id: string }

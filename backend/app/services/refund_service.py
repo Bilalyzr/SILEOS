@@ -438,6 +438,8 @@ def refund_order(db: Session, order_id: int, *, reason: str, actor_id: int) -> d
                 f"adopted existing gateway refund {refund_id} on retry "
                 f"(amount_paise={amount_paise}); no new refund was created"
             )
+            from app.services.three_d_pricing import purchase_model_ids_for_order
+            revoked_models = purchase_model_ids_for_order(db, payment.order_id)
             revoked, released = apply_refund_effects(db, payment, gateway_refund_id=refund_id)
             db.commit()
             logger.info(
@@ -447,7 +449,7 @@ def refund_order(db: Session, order_id: int, *, reason: str, actor_id: int) -> d
                 order.id, payment.id, payment.payment_method, payment.gateway_refund_id,
                 amount_paise, actor_id, revoked, released,
             )
-            return _refund_result(order, payment, amount_paise, revoked, released, adopted=True)
+            return _refund_result(order, payment, amount_paise, revoked, released, adopted=True, revoked_models=revoked_models)
 
     # ---- 2. gateway -----------------------------------------------------------
     try:
@@ -474,6 +476,8 @@ def refund_order(db: Session, order_id: int, *, reason: str, actor_id: int) -> d
             f"retry issued a new gateway refund {refund_id or '?'} "
             f"(no matching existing refund at the gateway)"
         )
+    from app.services.three_d_pricing import purchase_model_ids_for_order
+    revoked_models = purchase_model_ids_for_order(db, payment.order_id)   # read before the refund removes them
     revoked, released = apply_refund_effects(db, payment, gateway_refund_id=refund_id)
     db.commit()
     logger.info(
@@ -482,11 +486,12 @@ def refund_order(db: Session, order_id: int, *, reason: str, actor_id: int) -> d
         order.id, payment.id, payment.payment_method, payment.gateway_refund_id,
         amount_paise, actor_id, is_retry, revoked, released,
     )
-    return _refund_result(order, payment, amount_paise, revoked, released, adopted=False)
+    return _refund_result(order, payment, amount_paise, revoked, released, adopted=False, revoked_models=revoked_models)
 
 
 def _refund_result(order: Order, payment: Payment, amount_paise: int,
-                   revoked: list[int], released: list[int], *, adopted: bool) -> dict:
+                   revoked: list[int], released: list[int], *, adopted: bool,
+                   revoked_models: list[int] | None = None) -> dict:
     """The endpoint's 200 body. Nullable/"" text columns are read defensively
     so the router never surfaces a bare NULL to the admin UI."""
     return {
@@ -503,6 +508,8 @@ def _refund_result(order: Order, payment: Payment, amount_paise: int,
         # Access this order only RESCUED (membership / company seat): handed
         # back to its original owner, deliberately NOT revoked.
         "released_course_ids": released,
+        # 3D models whose access this refund took back (a refund removes access at once).
+        "revoked_model_ids": list(revoked_models or []),
         # True when a retry adopted a refund the gateway already held rather
         # than creating a second one (no money moved on this call).
         "adopted_existing_refund": adopted,

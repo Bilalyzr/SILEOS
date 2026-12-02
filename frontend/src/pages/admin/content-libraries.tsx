@@ -749,11 +749,12 @@ function ThreeDTab() {
                     )}
                   </td>
                   <td className="px-4 py-2 text-xs text-gray-600" data-testid={`model-sales-${m.id}`}>
-                    {m.sales && (m.sales.orders > 0 || m.sales.refunded > 0 || m.sales.hand_grants > 0) ? (
+                    {m.sales && (m.sales.orders > 0 || m.sales.refunded > 0 || m.sales.hand_grants > 0 || (m.sales.licences ?? 0) > 0) ? (
                       <>
                         {m.sales.buyers} {m.sales.buyers === 1 ? "buyer" : "buyers"} · {formatInr(m.sales.revenue_inr)}
                         {m.sales.refunded > 0 && <> · {m.sales.refunded} refunded ({formatInr(m.sales.refunded_inr)})</>}
                         {m.sales.hand_grants > 0 && <> · {m.sales.hand_grants} given by hand</>}
+                        {(m.sales.licences ?? 0) > 0 && <> · {m.sales.licences} campus {m.sales.licences === 1 ? "licence" : "licences"}</>}
                       </>
                     ) : (
                       <span className="text-gray-400">None yet</span>

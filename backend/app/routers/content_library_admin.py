@@ -25,7 +25,7 @@ import uuid
 from pathlib import Path
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -327,7 +327,7 @@ def _sales_by_model(db: Session, model_ids: List[int]) -> dict:
     from sqlalchemy import func
     from app.models.payment import Order, OrderItem, OrderStatus
 
-    empty = lambda: {"buyers": 0, "hand_grants": 0, "orders": 0, "revenue_inr": 0.0, "refunded": 0, "refunded_inr": 0.0}
+    empty = lambda: {"buyers": 0, "hand_grants": 0, "orders": 0, "revenue_inr": 0.0, "refunded": 0, "refunded_inr": 0.0, "licences": 0}
     out = {mid: empty() for mid in model_ids}
     if not model_ids:
         return out
@@ -352,6 +352,18 @@ def _sales_by_model(db: Session, model_ids: List[int]) -> dict:
         elif status == OrderStatus.REFUNDED:
             out[model_id]["refunded"] += int(count)
             out[model_id]["refunded_inr"] += float(total)
+    # Campus licences that are currently active (paid, delivered, not revoked or expired).
+    from app.models.growth import CommercialDelivery
+    from app.services.growth_billing import today
+    for reference, count in (
+        db.query(CommercialDelivery.resource_reference, func.count(CommercialDelivery.id))
+        .filter(CommercialDelivery.resource_type == "asset_license", CommercialDelivery.status == "active",
+                CommercialDelivery.resource_reference.in_([str(mid) for mid in model_ids]),
+                (CommercialDelivery.valid_until.is_(None)) | (CommercialDelivery.valid_until > today()))
+        .group_by(CommercialDelivery.resource_reference).all()
+    ):
+        if str(reference).isdigit() and int(reference) in out:
+            out[int(reference)]["licences"] += int(count)
     return out
 
 
@@ -359,7 +371,7 @@ def _admin_model_dict(m: ThreeDModel, sales: Optional[dict] = None) -> dict:
     return {
         **_model_dict(m),
         "campus_price_inr": m.campus_price_inr,
-        "sales": sales or {"buyers": 0, "hand_grants": 0, "orders": 0, "revenue_inr": 0.0, "refunded": 0, "refunded_inr": 0.0},
+        "sales": sales or {"buyers": 0, "hand_grants": 0, "orders": 0, "revenue_inr": 0.0, "refunded": 0, "refunded_inr": 0.0, "licences": 0},
     }
 
 
@@ -409,6 +421,48 @@ async def admin_set_model_pricing(
         m.id, current_user.id, before, (price, discount, campus, for_sale),
     )
     return _admin_model_dict(m, _sales_by_model(db, [m.id]).get(m.id))
+
+
+@router.post("/three-d/{model_id}/licence-offer")
+async def admin_create_licence_offer(
+    model_id: int,
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(AuthService.require_admin),
+):
+    """Create the sellable offer for a campus licence of this model, priced at the
+    model's campus price, so the amount cannot be mistyped. The contract, invoice,
+    GST, payment and delivery then run through the existing campus billing screens.
+    The SKU carries the price, so changing the campus price makes a new offer and
+    leaves existing contracts on the old one. Asking twice for the same price returns
+    the same offer."""
+    from decimal import Decimal
+    from app.models.commercial import CommercialOffer
+    from app.schemas.commercial import OfferCreate
+    from app.services import commercial_service
+
+    m = db.query(ThreeDModel).filter(ThreeDModel.id == model_id).first()
+    if not m:
+        raise HTTPException(status_code=404, detail="3D model not found")
+    if not m.is_library or not m.campus_price_inr:
+        raise HTTPException(status_code=422, detail="Set a campus licence price on this library model first.")
+    sku = f"MODEL-{m.id}-CAMPUS-{m.campus_price_inr}"
+    existing = db.query(CommercialOffer).filter(CommercialOffer.sku == sku).first()
+    if existing is not None:
+        return {**commercial_service._serialize_offer(existing), "created": False}
+    offer = commercial_service.create_offer(
+        db,
+        OfferCreate(
+            sku=sku, business_vertical="meiporul", revenue_stream="asset_licensing",
+            name=f"Campus licence: {m.title}"[:180],
+            description=f"One-time campus licence for the 3D model #{m.id} ({m.title}). Use the model id as the resource reference.",
+            billing_model="one_time", unit_amount=Decimal(m.campus_price_inr),
+        ),
+        current_user.id,
+    )
+    response.status_code = 201
+    logger.info("3D model licence offer created model_id=%s sku=%s admin_id=%s", m.id, sku, current_user.id)
+    return {**offer, "created": True}
 
 
 class LibraryModelPatch(BaseModel):

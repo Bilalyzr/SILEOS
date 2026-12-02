@@ -95,3 +95,34 @@ def create_domain(
         is_primary=command.is_primary,
         actor_id=user.id,
     )
+
+
+@router.post("/institutions/{institution_id}/provision", status_code=201)
+def provision_campus_tenant(
+    institution_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(AuthService.require_admin),
+):
+    """Give one campus its platform tenant, so that licences and commercial plans can be
+    sold to it. Safe to repeat: a campus that already has a tenant returns it. Campus
+    members are read from the campus, so nobody has to be added by hand."""
+    from fastapi import HTTPException
+    from app.models.institution import Institution, InstitutionMember
+
+    institution = db.query(Institution).filter(Institution.id == institution_id).with_for_update().first()
+    if institution is None:
+        raise HTTPException(status_code=404, detail="Campus not found")
+    owner_row = (
+        db.query(InstitutionMember)
+        .filter_by(institution_id=institution.id, role="owner", status="active")
+        .order_by(InstitutionMember.id)
+        .first()
+    )
+    owner = db.query(User).filter(User.id == owner_row.user_id).first() if owner_row else None
+    if owner is None:
+        raise HTTPException(status_code=409, detail="This campus has no active owner to set up a workspace for.")
+    already = bool(institution.tenant_id)
+    tenant = service.provision_institution(db, institution, owner)
+    db.commit()
+    return {"institution_id": institution.id, "tenant_id": tenant.id, "name": tenant.name,
+            "status": tenant.status, "created": not already}

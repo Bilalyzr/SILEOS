@@ -91,6 +91,20 @@ describe("ModelPurchaseCard", () => {
     expect(opened).toBeNull();
   });
 
+  it("tells a campus member what a campus licence costs, and nobody else", async () => {
+    threeD.offer.mockResolvedValue(offer({ campus_price_inr: 4999, campuses: ["Greenwood College"] }));
+    renderCard();
+    const note = await screen.findByTestId("model-campus-note");
+    expect(note).toHaveTextContent("Greenwood College");
+    expect(note).toHaveTextContent("₹4,999");
+    expect(note).toHaveTextContent("Ask your campus administrator");
+    cleanup();
+    threeD.offer.mockResolvedValue(offer({ campus_price_inr: null, campuses: [] }));
+    renderCard();
+    await screen.findByTestId("model-purchase-card");
+    expect(screen.queryByTestId("model-campus-note")).toBeNull();
+  });
+
   it("shows a clear message, not another service's error page, when the payment service is down", async () => {
     threeD.offer.mockResolvedValue(offer());
     threeD.createOrder.mockRejectedValue({ message: "Request failed with status code 502", response: { status: 502, data: "<html>The origin web server returned an invalid or incomplete response to Cloudflare.</html>" } });
