@@ -99,6 +99,17 @@ def submit(
     return service.submit(db, slug, command, user)
 
 
+@router.post("/challenges/{slug}/run", status_code=202)
+def run(
+    slug: str,
+    command: SubmissionCreate,
+    db: Session = Depends(get_db),
+    user=Depends(AuthService.get_current_active_user),
+):
+    """Run the learner's code on the sample cases without recording an attempt."""
+    return service.run(db, slug, command, user)
+
+
 @router.get("/courses/{course_id}/metrics")
 def course_metrics(
     course_id: int,

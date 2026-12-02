@@ -29,6 +29,7 @@ import logging
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import case
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sse_starlette.sse import EventSourceResponse
@@ -51,6 +52,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 SSE_KEEPALIVE_SECONDS = 15
+# Upper bound on what a student's poll list can grow to for one class.
+STUDENT_VISIBLE_POLL_LIMIT = 25
 
 
 # ---------------------------------------------------------------------------
@@ -308,17 +311,25 @@ async def list_polls(
         )
         return [_poll_to_out_impl(db, p, current_user) for p in polls]
 
-    # Student: only the currently ACTIVE poll (if any), plus their own vote
-    # and tallies iff show_results.
-    active = (
+    # Student: the currently ACTIVE poll first, then the class's CLOSED polls
+    # (newest first), each with their own vote and tallies iff show_results.
+    # A learner keeps seeing a poll and its final results after the instructor
+    # closes it, instead of the poll vanishing the moment voting ends. Drafts
+    # are never exposed to students.
+    visible = (
         db.query(LiveClassPoll)
-        .filter(LiveClassPoll.class_id == class_id, LiveClassPoll.status == PollStatus.ACTIVE)
-        .order_by(LiveClassPoll.activated_at.desc())
-        .first()
+        .filter(
+            LiveClassPoll.class_id == class_id,
+            LiveClassPoll.status.in_((PollStatus.ACTIVE, PollStatus.CLOSED)),
+        )
+        .order_by(
+            case((LiveClassPoll.status == PollStatus.ACTIVE, 0), else_=1),
+            LiveClassPoll.created_at.desc(),
+        )
+        .limit(STUDENT_VISIBLE_POLL_LIMIT)
+        .all()
     )
-    if active is None:
-        return []
-    return [_poll_to_out_impl(db, active, current_user)]
+    return [_poll_to_out_impl(db, p, current_user) for p in visible]
 
 
 # ---------------------------------------------------------------------------

@@ -1,6 +1,9 @@
 /**
  * Student join flow: DevicePrecheck -> requestJoinToken -> JitsiStage.
  * onLeft (readyToClose / hangup) routes back to the live-classes list.
+ * In the call the learner also gets the class poll (under the stage, with a
+ * banner above it while a poll is waiting for their vote) and the live
+ * coding panel.
  */
 import * as React from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -8,6 +11,7 @@ import { ArrowLeft } from 'lucide-react'
 import { DevicePrecheck } from '@/components/live/DevicePrecheck'
 import { JitsiStage } from '@/components/live/JitsiStage'
 import { LiveChallengePanel } from '@/components/live/LiveChallengePanel'
+import { PollBanner, PollPanel, useLivePolls } from '@/components/live/PollPanel'
 import { RecordingBadge } from '@/components/live/RecordingBadge'
 import { ErrorState } from '@/components/dashboard/primitives'
 import { useAuth } from '@/hooks/use-auth'
@@ -70,6 +74,19 @@ export function StudentLiveClassJoinPage() {
     setTokenData(null)
     setLiveClass((cls) => (cls ? { ...cls, status: 'ended' } : cls))
     setStage('ended')
+  }, [])
+
+  // Polls are read from the moment the learner is in the call. The panel sits
+  // under the 70vh stage, so a poll that is still waiting for this learner's
+  // vote is also announced in a banner above the stage.
+  const inCall = stage === 'in-call' && tokenData !== null
+  const pollState = useLivePolls(classId, inCall)
+  const pollAwaitingVote = pollState.polls.find(
+    (poll) => poll.status === 'active' && poll.my_vote == null,
+  )
+  const pollSectionRef = React.useRef<HTMLElement>(null)
+  const scrollToPoll = React.useCallback(() => {
+    pollSectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
   }, [])
 
   if (!Number.isFinite(classId)) {
@@ -147,6 +164,7 @@ export function StudentLiveClassJoinPage() {
 
       {stage === 'in-call' && tokenData && (
         <>
+        {pollAwaitingVote && <PollBanner poll={pollAwaitingVote} onViewPoll={scrollToPoll} />}
         <div className="h-[70vh] min-h-[420px] flex flex-col gap-2">
           {isRecording && <RecordingBadge isRecording className="self-start" />}
           <div className="flex-1 min-h-0">
@@ -169,6 +187,11 @@ export function StudentLiveClassJoinPage() {
             />
           </div>
         </div>
+        {/* Before the coding panel: a poll is time-boxed to the moment the
+            instructor launches it, so it must not sit below a long editor. */}
+        <section ref={pollSectionRef} className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+          <PollPanel classId={classId} isModerator={false} {...pollState} />
+        </section>
         <LiveChallengePanel classId={classId} className="mt-4" />
         </>
       )}

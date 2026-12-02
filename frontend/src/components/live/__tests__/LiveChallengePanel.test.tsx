@@ -17,6 +17,7 @@ vi.mock('@/api/liveCoding', async () => {
       reveal: vi.fn(),
       board: vi.fn(),
       submit: vi.fn(),
+      run: vi.fn(),
     },
   }
 })
@@ -26,8 +27,20 @@ vi.mock('@/api/coding', async () => {
   return { ...actual, codingAPI: { ...actual.codingAPI, editorChallenges: vi.fn().mockResolvedValue([]) } }
 })
 
+// The real workspace has its own suite; here it only needs to show how the
+// live panel wires it up and to let a test fire its Run / Submit actions.
 vi.mock('@/components/coding/CodingWorkspace', () => ({
-  CodingWorkspace: ({ slug }: { slug: string }) => <div data-testid="workspace">{slug}</div>,
+  CodingWorkspace: ({ slug, submitOverride, runOverride }: {
+    slug: string
+    submitOverride?: (...args: unknown[]) => Promise<unknown>
+    runOverride?: (...args: unknown[]) => Promise<unknown>
+  }) => (
+    <div data-testid="workspace">
+      {slug}
+      <button onClick={() => void runOverride?.('python', 'print(5)\n', 'live-run-0001')}>fire run</button>
+      <button onClick={() => void submitOverride?.('python', 'print(5)\n', 'live-submit-0001')}>fire submit</button>
+    </div>
+  ),
 }))
 
 const api = liveCoding.liveCodingAPI as unknown as Record<string, ReturnType<typeof vi.fn>>
@@ -135,5 +148,65 @@ describe('LiveChallengePanel', () => {
     expect(screen.getByTestId('live-board-row')).toHaveTextContent('Asha')
     expect(screen.getByTestId('live-board-row')).toHaveTextContent('ran')
     expect(screen.getByTestId('live-board')).toHaveTextContent('1 ran code')
+  })
+
+  // Learners used to have no way to run their code before it went to the
+  // instructor's board: the live panel only wired up a submit action.
+  describe('run before submit', () => {
+    const submission = { id: 101, status: 'queued', is_practice: false }
+
+    beforeEach(() => {
+      api.run.mockReset()
+      api.submit.mockReset()
+    })
+
+    it("sends a learner's Run to the live run endpoint, not to submissions", async () => {
+      api.list.mockResolvedValue([openChallenge])
+      api.run.mockResolvedValue({ live_id: 7, counts_for_grade: false, submission: { ...submission, is_practice: true } })
+      render(<LiveChallengePanel classId={42} />)
+
+      fireEvent.click(await screen.findByRole('button', { name: 'fire run' }))
+
+      await waitFor(() => expect(api.run).toHaveBeenCalledWith(7, 'python', 'print(5)\n', 'live-run-0001'))
+      expect(api.submit).not.toHaveBeenCalled()
+      // A run is not a submission, so nothing is reported as one.
+      expect(screen.queryByText(/Last submission:/)).not.toBeInTheDocument()
+    })
+
+    it("sends a learner's Submit attempt to the live submissions endpoint", async () => {
+      api.list.mockResolvedValue([openChallenge])
+      api.submit.mockResolvedValue({ live_id: 7, counts_for_grade: false, submission })
+      render(<LiveChallengePanel classId={42} />)
+
+      fireEvent.click(await screen.findByRole('button', { name: 'fire submit' }))
+
+      await waitFor(() => expect(api.submit).toHaveBeenCalledWith(7, 'python', 'print(5)\n', 'live-submit-0001'))
+      expect(api.run).not.toHaveBeenCalled()
+      expect(screen.getByText(/Last submission: queued/)).toBeInTheDocument()
+    })
+
+    it('tells learners of an output-only task to check their output with Run before sending it', async () => {
+      api.list.mockResolvedValue([{ ...openChallenge, quick: true, expects_output: false }])
+      render(<LiveChallengePanel classId={42} />)
+
+      const note = await screen.findByTestId('live-output-only-note')
+      expect(note).toHaveTextContent('use Run to check your output first')
+      expect(note).toHaveTextContent('Your instructor sees what you send with Submit attempt')
+    })
+
+    it('tells a learner when Run is unavailable because the challenge has no sample case', async () => {
+      api.list.mockResolvedValue([{ ...openChallenge, runnable: false }])
+      render(<LiveChallengePanel classId={42} />)
+
+      expect(await screen.findByTestId('live-not-runnable-note')).toHaveTextContent('Run is not available')
+    })
+
+    it('shows no run warning for a challenge that has a sample case', async () => {
+      api.list.mockResolvedValue([{ ...openChallenge, runnable: true }])
+      render(<LiveChallengePanel classId={42} />)
+
+      await screen.findByTestId('workspace')
+      expect(screen.queryByTestId('live-not-runnable-note')).toBeNull()
+    })
   })
 })

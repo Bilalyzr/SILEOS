@@ -2,7 +2,7 @@
 
 from app.models.course import Course
 from app.models.enrollment import Enrollment
-from app.models.coding_assessment import CodingJudgeJob, CodingSubmission
+from app.models.coding_assessment import CodingJudgeJob, CodingSubmission, CodingTestCase
 
 
 ROOT = "/api/v1/utporul/coding"
@@ -120,8 +120,17 @@ def test_end_to_end_submission_hides_answers_and_uses_judge_lease(
     learner = client.get(f"{ROOT}/challenges/{slug}")
     assert learner.status_code == 200, learner.text
     assert len(learner.json()["sample_cases"]) == 1
+    sample_case_id = (
+        db.query(CodingTestCase)
+        .filter_by(challenge_id=challenge["id"], visibility="sample")
+        .one()
+        .id
+    )
     assert learner.json()["sample_cases"] == [
         {
+            # Sample case ids are disclosed so the learner UI can line each
+            # result of a run up with its input; hidden case ids never are.
+            "id": sample_case_id,
             "ordinal": 1,
             "input_text": "2 3",
             "expected_output": "5",

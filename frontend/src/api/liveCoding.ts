@@ -11,6 +11,8 @@ export interface LiveCodingChallenge {
   quick?: boolean
   /** False = no expected output, so runs are shown rather than marked. */
   expects_output?: boolean
+  /** False = the challenge has no sample case, so a learner's Run cannot execute it. */
+  runnable?: boolean
   status: 'open' | 'closed'
   graded: boolean
   instructions: string
@@ -95,6 +97,14 @@ export const liveCodingAPI = {
     (await api.get<LearnerLiveChallenge>(`/live/coding-challenges/${liveId}`)).data,
   submit: async (liveId: number, language: CodingLanguage, sourceCode: string, idempotencyKey: string) =>
     (await api.post<LiveSubmitResult>(`/live/coding-challenges/${liveId}/submissions`, {
+      language,
+      source_code: sourceCode,
+      idempotency_key: idempotencyKey,
+    })).data,
+  /** Run the code on the sample cases and return the output. Not a
+   *  submission: nothing reaches the instructor's results board. */
+  run: async (liveId: number, language: CodingLanguage, sourceCode: string, idempotencyKey: string) =>
+    (await api.post<LiveSubmitResult>(`/live/coding-challenges/${liveId}/run`, {
       language,
       source_code: sourceCode,
       idempotency_key: idempotencyKey,

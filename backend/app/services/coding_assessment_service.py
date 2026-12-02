@@ -38,6 +38,11 @@ MAX_JUDGE_ATTEMPTS = 5
 SUBMITS_PER_MINUTE = 6
 QUEUE_CAPACITY = 500
 RETRY_AFTER_SECONDS = 60
+# Practice runs ("Run" in the learner UI, before they submit) are free — they
+# never use up an attempt — but they are paced on their own counter and judged
+# after graded submissions, so a burst of runs cannot block real attempts.
+RUNS_PER_MINUTE = 20
+PRACTICE_JOB_PRIORITY = 200
 
 
 # Tasks typed by an instructor during a live class. They are real challenges so
@@ -60,6 +65,16 @@ def _save(db):
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "This coding record already exists. Refresh and retry.") from None
+
+
+def _graded(query):
+    """Restrict a CodingSubmission query to graded attempts.
+
+    Practice runs live in the same table (they need the judge job and the case
+    results), so every count, list or statistic that means "an attempt" must
+    go through this filter.
+    """
+    return query.filter(CodingSubmission.is_practice.is_(False))
 
 
 def _course_editor(db, course_id: int, user, *, lock: bool = False) -> Course:
@@ -200,7 +215,7 @@ def list_for_learner(db, user) -> list[dict]:
         )
     challenge_ids = [challenge.id for challenge, _ in rows]
     attempts_by_challenge = dict(
-        db.query(CodingSubmission.challenge_id, func.count(CodingSubmission.id))
+        _graded(db.query(CodingSubmission.challenge_id, func.count(CodingSubmission.id)))
         .filter(
             CodingSubmission.user_id == user.id,
             CodingSubmission.challenge_id.in_(challenge_ids or [-1]),
@@ -460,46 +475,64 @@ def learner_challenge(db, slug: str, user) -> dict:
     challenge = _student_challenge(db, slug, user)
     samples = [
         {
+            # Sample case ids are already disclosed by submission_detail; the
+            # learner UI needs them to line each result up with its input.
+            "id": row.id,
             "ordinal": row.ordinal,
             "input_text": row.input_text,
             "expected_output": row.expected_output,
             "comparison": row.comparison,
         }
-        for row in db.query(CodingTestCase)
-        .filter_by(challenge_id=challenge.id, visibility="sample")
-        .order_by(CodingTestCase.ordinal)
-        .all()
+        for row in _sample_cases(db, challenge.id)
     ]
-    attempts = (
-        db.query(CodingSubmission)
-        .filter_by(challenge_id=challenge.id, user_id=user.id)
-        .count()
-    )
+    attempts = _graded(db.query(CodingSubmission)).filter_by(
+        challenge_id=challenge.id, user_id=user.id
+    ).count()
     return {**_challenge_dict(challenge), "sample_cases": samples, "attempts_used": attempts}
 
 
-def _enforce_submit_limits(db, user) -> None:
-    """Reject a new submission when the learner is submitting too fast or the judge queue is full.
+def _sample_cases(db, challenge_id: int) -> list[CodingTestCase]:
+    return (
+        db.query(CodingTestCase)
+        .filter_by(challenge_id=challenge_id, visibility="sample")
+        .order_by(CodingTestCase.ordinal)
+        .all()
+    )
 
-    Both checks run after the user row is locked, so two requests from one
-    learner cannot both pass the pacing check.
+
+def _judged_cases(db, challenge_id: int, submission: "CodingSubmission") -> dict[int, CodingTestCase]:
+    """The test cases a judge job for `submission` must cover, by id.
+
+    Every case for a graded attempt; only the sample cases for a practice run,
+    so running code before submitting can never execute — or reveal the result
+    of — a hidden case.
     """
-    window_start = _now() - timedelta(seconds=RETRY_AFTER_SECONDS)
-    recent = (
+    query = db.query(CodingTestCase).filter_by(challenge_id=challenge_id)
+    if submission.is_practice:
+        query = query.filter_by(visibility="sample")
+    return {row.id: row for row in query.order_by(CodingTestCase.ordinal).all()}
+
+
+def _next_attempt_number(db, challenge_id: int, user_id: int) -> int:
+    """Next free slot in the (challenge, user) attempt sequence.
+
+    Graded attempts and practice runs share it: the table enforces uniqueness
+    of (challenge, user, attempt_number), so practice rows need a number that
+    cannot collide with a graded one. Callers hold the user's row lock.
+    """
+    used = (
         db.query(func.count(CodingSubmission.id))
         .filter(
-            CodingSubmission.user_id == user.id,
-            CodingSubmission.submitted_at >= window_start,
+            CodingSubmission.challenge_id == challenge_id,
+            CodingSubmission.user_id == user_id,
         )
         .scalar()
         or 0
     )
-    if recent >= SUBMITS_PER_MINUTE:
-        raise HTTPException(
-            429,
-            "You are submitting too quickly. Wait a minute, then try again.",
-            headers={"Retry-After": str(RETRY_AFTER_SECONDS)},
-        )
+    return used + 1
+
+
+def _reject_if_queue_full(db) -> None:
     waiting = (
         db.query(func.count(CodingJudgeJob.id))
         .filter(CodingJudgeJob.status.in_(("queued", "leased")))
@@ -514,6 +547,47 @@ def _enforce_submit_limits(db, user) -> None:
         )
 
 
+def _recent_count(db, user, *, practice: bool) -> int:
+    window_start = _now() - timedelta(seconds=RETRY_AFTER_SECONDS)
+    return (
+        db.query(func.count(CodingSubmission.id))
+        .filter(
+            CodingSubmission.user_id == user.id,
+            CodingSubmission.is_practice.is_(practice),
+            CodingSubmission.submitted_at >= window_start,
+        )
+        .scalar()
+        or 0
+    )
+
+
+def _enforce_submit_limits(db, user) -> None:
+    """Reject a new submission when the learner is submitting too fast or the judge queue is full.
+
+    Both checks run after the user row is locked, so two requests from one
+    learner cannot both pass the pacing check. Practice runs are paced
+    separately (see _enforce_run_limits) and never use up submit pacing.
+    """
+    if _recent_count(db, user, practice=False) >= SUBMITS_PER_MINUTE:
+        raise HTTPException(
+            429,
+            "You are submitting too quickly. Wait a minute, then try again.",
+            headers={"Retry-After": str(RETRY_AFTER_SECONDS)},
+        )
+    _reject_if_queue_full(db)
+
+
+def _enforce_run_limits(db, user) -> None:
+    """Same shape as _enforce_submit_limits, for practice runs."""
+    if _recent_count(db, user, practice=True) >= RUNS_PER_MINUTE:
+        raise HTTPException(
+            429,
+            "You are running code too quickly. Wait a minute, then try again.",
+            headers={"Retry-After": str(RETRY_AFTER_SECONDS)},
+        )
+    _reject_if_queue_full(db)
+
+
 def submit(db, slug: str, command, user) -> dict:
     challenge = _student_challenge(db, slug, user)
     if command.language not in (challenge.allowed_languages or []):
@@ -522,7 +596,7 @@ def submit(db, slug: str, command, user) -> dict:
     if len(source.encode("utf-8")) > challenge.max_source_bytes:
         raise HTTPException(413, "Source code exceeds this challenge's size limit.")
     existing = (
-        db.query(CodingSubmission)
+        _graded(db.query(CodingSubmission))
         .filter_by(user_id=user.id, idempotency_key=command.idempotency_key)
         .first()
     )
@@ -535,7 +609,7 @@ def submit(db, slug: str, command, user) -> dict:
 
     db.query(User).filter_by(id=user.id).with_for_update().one()
     attempts = (
-        db.query(func.count(CodingSubmission.id))
+        _graded(db.query(func.count(CodingSubmission.id)))
         .filter(
             CodingSubmission.challenge_id == challenge.id,
             CodingSubmission.user_id == user.id,
@@ -557,11 +631,81 @@ def submit(db, slug: str, command, user) -> dict:
         score=0,
         passed_cases=0,
         total_cases=db.query(CodingTestCase).filter_by(challenge_id=challenge.id).count(),
-        attempt_number=attempts + 1,
+        attempt_number=_next_attempt_number(db, challenge.id, user.id),
+        is_practice=False,
     )
     db.add(submission)
     db.flush()
     db.add(CodingJudgeJob(submission_id=submission.id, status="queued", priority=100))
+    _save(db)
+    return submission_detail(db, submission.id, user)
+
+
+def run(db, slug: str, command, user) -> dict:
+    """Execute the learner's code on the challenge's SAMPLE cases without recording an attempt.
+
+    This is the "Run" button: the learner sees their program's output for the
+    sample inputs, then decides whether to submit. The run uses the same
+    judge queue and lease protocol as a submission — the worker is unchanged —
+    but the job carries only sample cases, and the row is flagged
+    `is_practice` so it is left out of attempts, submit pacing, analytics,
+    review and the live-class board.
+    """
+    challenge = _student_challenge(db, slug, user)
+    if command.language not in (challenge.allowed_languages or []):
+        raise HTTPException(422, "This language is not enabled for the challenge.")
+    source = command.source_code.replace("\x00", "")
+    if len(source.encode("utf-8")) > challenge.max_source_bytes:
+        raise HTTPException(413, "Source code exceeds this challenge's size limit.")
+    sample_count = (
+        db.query(func.count(CodingTestCase.id))
+        .filter_by(challenge_id=challenge.id, visibility="sample")
+        .scalar()
+        or 0
+    )
+    if sample_count == 0:
+        raise HTTPException(
+            422, "This challenge has no sample cases to run. Submit it to run the full test suite."
+        )
+    # Idempotent per client key like submit, but in a namespace of its own so a
+    # run can never be mistaken for, or collide with, a graded attempt.
+    run_key = f"run:{hashlib.sha256(command.idempotency_key.encode('utf-8')).hexdigest()[:48]}"
+    existing = (
+        db.query(CodingSubmission)
+        .filter_by(user_id=user.id, idempotency_key=run_key, is_practice=True)
+        .first()
+    )
+    if existing:
+        if existing.challenge_id != challenge.id:
+            raise HTTPException(409, "This run key was already used.")
+        return submission_detail(db, existing.id, user)
+
+    from app.models.user import User
+
+    # Same user-row lock as submit: numbering and pacing are serialized with it.
+    db.query(User).filter_by(id=user.id).with_for_update().one()
+    _enforce_run_limits(db, user)
+    submission = CodingSubmission(
+        challenge_id=challenge.id,
+        user_id=user.id,
+        language=command.language,
+        source_code=source,
+        source_sha256=hashlib.sha256(source.encode("utf-8")).hexdigest(),
+        idempotency_key=run_key,
+        status="queued",
+        score=0,
+        passed_cases=0,
+        total_cases=sample_count,
+        attempt_number=_next_attempt_number(db, challenge.id, user.id),
+        is_practice=True,
+    )
+    db.add(submission)
+    db.flush()
+    db.add(
+        CodingJudgeJob(
+            submission_id=submission.id, status="queued", priority=PRACTICE_JOB_PRIORITY
+        )
+    )
     _save(db)
     return submission_detail(db, submission.id, user)
 
@@ -621,6 +765,7 @@ def submission_detail(db, submission_id: int, user) -> dict:
         "error_code": submission.error_code,
         "attempt_number": submission.attempt_number,
         "judge_version": submission.judge_version,
+        "is_practice": bool(submission.is_practice),
         "submitted_at": submission.submitted_at,
         "started_at": submission.started_at,
         "completed_at": submission.completed_at,
@@ -682,12 +827,8 @@ def claim_job(db, judge_version: str) -> dict | None:
         return None
     submission = db.get(CodingSubmission, job.submission_id)
     challenge = db.get(CodingChallenge, submission.challenge_id)
-    cases = (
-        db.query(CodingTestCase)
-        .filter_by(challenge_id=challenge.id)
-        .order_by(CodingTestCase.ordinal)
-        .all()
-    )
+    # A practice run is handed only the sample cases (see _judged_cases).
+    cases = list(_judged_cases(db, challenge.id, submission).values())
     job.status = "leased"
     job.attempts += 1
     job.lease_token = secrets.token_urlsafe(32)
@@ -747,12 +888,9 @@ def complete_job(db, job_id: int, command) -> dict:
         raise HTTPException(409, "Judge lease is invalid or expired.")
     submission = db.get(CodingSubmission, job.submission_id)
     challenge = db.get(CodingChallenge, submission.challenge_id)
-    cases = {
-        row.id: row
-        for row in db.query(CodingTestCase)
-        .filter_by(challenge_id=challenge.id)
-        .all()
-    }
+    # Must match what the job was given in claim_job: every case for a graded
+    # attempt, sample cases only for a practice run.
+    cases = _judged_cases(db, challenge.id, submission)
     provided = {row.test_case_id for row in command.results}
     if provided != set(cases) or len(provided) != len(command.results):
         raise HTTPException(422, "Judge results must cover every test case exactly once.")

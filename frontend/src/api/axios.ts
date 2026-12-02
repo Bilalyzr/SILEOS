@@ -464,8 +464,13 @@ api.interceptors.response.use(
 // Helper function to handle API errors
 export const handleApiError = (error: any) => {
   if (error.response) {
-    // Server responded with error status
-    const message = error.response.data?.message || error.response.statusText
+    // Server responded with error status. FastAPI puts the reason the user
+    // should read in `detail` (e.g. "You have already voted on this poll");
+    // older endpoints use `message`. Without this the caller only ever saw
+    // the HTTP status text ("Forbidden", "Conflict").
+    const data = error.response.data
+    const detail = typeof data?.detail === 'string' ? data.detail.trim() : ''
+    const message = detail || data?.message || error.response.statusText
     return new Error(message)
   } else if (error.request) {
     // Request made but no response received

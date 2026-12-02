@@ -83,6 +83,17 @@ def submit_challenge(
     return service.submit(db, live_id, command, user)
 
 
+@router.post("/coding-challenges/{live_id}/run", status_code=202)
+def run_challenge(
+    live_id: int,
+    command: SubmissionCreate,
+    db: Session = Depends(get_db),
+    user=Depends(AuthService.get_current_active_user),
+):
+    """Run the learner's code on the sample cases without recording a submission."""
+    return service.run(db, live_id, command, user)
+
+
 @router.get("/coding-challenges/{live_id}/board")
 def results_board(
     live_id: int,

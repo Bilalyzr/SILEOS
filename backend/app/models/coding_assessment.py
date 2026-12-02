@@ -1,6 +1,7 @@
 """Utporul coding challenges, hidden tests, submissions, and judge queue."""
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Column,
     DateTime,
@@ -143,6 +144,13 @@ class CodingSubmission(Base):
     submitted_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     started_at = Column(DateTime(timezone=True), nullable=True)
     completed_at = Column(DateTime(timezone=True), nullable=True)
+    # A practice run ("Run" in the learner UI before they submit): judged on
+    # the challenge's sample cases only. It rides the same judge pipeline as a
+    # submission but is never an attempt — it does not count toward
+    # max_attempts or submit pacing and stays out of analytics, review and the
+    # live-class board. Added after the first deploy; ensure_schema() adds the
+    # column to existing databases.
+    is_practice = Column(Boolean, nullable=False, default=False)
 
     __table_args__ = (
         UniqueConstraint("user_id", "idempotency_key", name="uq_coding_submission_idempotency"),

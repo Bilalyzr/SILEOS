@@ -2,7 +2,7 @@ import * as React from 'react'
 import { Users, Vote, Timer as TimerIcon, Circle, MicOff, Lock, Unlock, Code2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AttendancePanel } from './AttendancePanel'
-import { PollPanel } from './PollPanel'
+import { MODERATOR_POLL_INTERVAL_MS, PollPanel, totalVotes, useLivePolls } from './PollPanel'
 import { LiveChallengePanel } from './LiveChallengePanel'
 import { RaiseHandList } from './RaiseHandList'
 import { useLiveClassStore } from '@/store/liveClassStore'
@@ -55,6 +55,13 @@ export const InstructorDock: React.FC<InstructorDockProps> = ({ liveClass, jitsi
   const isRecording = useLiveClassStore((s) => s.isRecording)
   const recordingError = useLiveClassStore((s) => s.recordingError)
   const connectionStatus = useLiveClassStore((s) => s.connectionStatus)
+
+  // One poll-list refresh loop for the whole dock. It runs on every tab: it
+  // feeds the live vote count on the Polls tab, so votes are noticed even
+  // while another tab is open, and the panel itself when that tab is showing.
+  const pollState = useLivePolls(liveClass.id, true, MODERATOR_POLL_INTERVAL_MS)
+  const openPoll = pollState.polls.find((poll) => poll.status === 'active')
+  const openPollVotes = openPoll ? totalVotes(openPoll) : 0
 
   // Participant count — 10s poll of the Jitsi API, per the plan's binding
   // behavior (getNumberOfParticipants), independent of the raise-hand store.
@@ -151,6 +158,17 @@ export const InstructorDock: React.FC<InstructorDockProps> = ({ liveClass, jitsi
           >
             <Icon className="h-3.5 w-3.5" />
             {label}
+            {key === 'polls' && openPoll && (
+              <span
+                data-testid="polls-tab-badge"
+                aria-label={`${openPollVotes} vote${openPollVotes === 1 ? '' : 's'} on the open poll`}
+                className={`rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
+                  tab === 'polls' ? 'bg-primary-100 text-primary-700' : 'bg-primary-600 text-white'
+                }`}
+              >
+                {openPollVotes}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -185,7 +203,7 @@ export const InstructorDock: React.FC<InstructorDockProps> = ({ liveClass, jitsi
           </div>
         )}
 
-        {tab === 'polls' && <PollPanel classId={liveClass.id} isModerator />}
+        {tab === 'polls' && <PollPanel classId={liveClass.id} isModerator {...pollState} />}
 
         {tab === 'challenge' && <LiveChallengePanel classId={liveClass.id} isStaff courseId={liveClass.course_id} />}
 

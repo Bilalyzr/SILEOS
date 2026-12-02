@@ -58,10 +58,12 @@ def _performance_by_submission(db, submission_ids: list[int]) -> dict[int, tuple
 
 
 def _final_submissions(db, challenge_id: int) -> list[CodingSubmission]:
+    # Graded attempts only: practice runs are not attempts.
     return (
         db.query(CodingSubmission)
         .filter(
             CodingSubmission.challenge_id == challenge_id,
+            CodingSubmission.is_practice.is_(False),
             CodingSubmission.status.in_(FINAL_STATUSES),
         )
         .order_by(CodingSubmission.submitted_at, CodingSubmission.id)
@@ -142,6 +144,7 @@ def _failing_cases(db, challenge: CodingChallenge) -> list[dict]:
         .join(CodingSubmission, CodingSubmission.id == CodingCaseResult.submission_id)
         .filter(
             CodingSubmission.challenge_id == challenge.id,
+            CodingSubmission.is_practice.is_(False),
             CodingSubmission.status.in_(FINAL_STATUSES),
         )
         .group_by(CodingCaseResult.test_case_id, CodingCaseResult.status)
@@ -285,6 +288,7 @@ def learner_progress(db, user) -> dict:
         db.query(CodingSubmission)
         .filter(
             CodingSubmission.user_id == user.id,
+            CodingSubmission.is_practice.is_(False),
             CodingSubmission.status.in_(FINAL_STATUSES),
             CodingSubmission.challenge_id.in_(list(by_id) or [-1]),
         )

@@ -59,7 +59,10 @@ export interface ChallengeSummary {
 }
 
 export interface LearnerChallenge extends Omit<EditorChallenge, 'test_cases'> {
+  /** `id` is the sample case's id, so each result of a run can be lined up
+   *  with its input. Hidden case ids are never sent to learners. */
   sample_cases: Array<{
+    id?: number
     ordinal: number
     input_text: string
     expected_output: string
@@ -97,6 +100,9 @@ export interface CodingSubmission {
   started_at: string | null
   completed_at: string | null
   results: CodingCaseResult[]
+  /** True for a practice run ("Run"): judged on sample cases only, not an
+   *  attempt, never shown to the instructor. Absent on older responses. */
+  is_practice?: boolean
 }
 
 export interface LessonCodingBlock {
@@ -148,6 +154,13 @@ export const codingAPI = {
     (await api.get<LearnerChallenge>(`/utporul/coding/challenges/${slug}`)).data,
   submit: async (slug: string, language: CodingLanguage, sourceCode: string, idempotencyKey: string) =>
     (await api.post<CodingSubmission>(`/utporul/coding/challenges/${slug}/submissions`, {
+      language,
+      source_code: sourceCode,
+      idempotency_key: idempotencyKey,
+    })).data,
+  /** Run the code on the sample cases and return the output. Not an attempt. */
+  run: async (slug: string, language: CodingLanguage, sourceCode: string, idempotencyKey: string) =>
+    (await api.post<CodingSubmission>(`/utporul/coding/challenges/${slug}/run`, {
       language,
       source_code: sourceCode,
       idempotency_key: idempotencyKey,

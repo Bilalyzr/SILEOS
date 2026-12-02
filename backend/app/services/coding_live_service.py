@@ -87,6 +87,15 @@ def _expected_output(db, challenge_id: int) -> str:
     return case.expected_output if case else ""
 
 
+def _has_sample_case(db, challenge_id: int) -> bool:
+    return (
+        db.query(CodingTestCase.id)
+        .filter_by(challenge_id=challenge_id, visibility="sample")
+        .first()
+        is not None
+    )
+
+
 def _out(db, row: LiveCodingChallenge, user, *, staff: bool) -> dict:
     challenge = db.get(CodingChallenge, row.challenge_id)
     revealed = row.solution_revealed_at is not None
@@ -98,6 +107,8 @@ def _out(db, row: LiveCodingChallenge, user, *, staff: bool) -> dict:
         "challenge_title": challenge.title if challenge else "",
         "quick": bool(challenge and challenge.slug.startswith(coding.LIVE_SLUG_PREFIX)),
         "expects_output": _expected_output(db, row.challenge_id).strip() != "",
+        # Run only executes sample cases; a challenge with none cannot be run before submitting.
+        "runnable": _has_sample_case(db, row.challenge_id),
         "status": row.status,
         "graded": row.graded,
         "instructions": row.instructions,
@@ -283,6 +294,27 @@ def submit(db, live_id: int, command, user) -> dict:
         except IntegrityError:
             db.rollback()
     return {"live_id": row.id, "counts_for_grade": row.graded, "submission": detail}
+
+
+def run(db, live_id: int, command, user) -> dict:
+    """A learner's practice run on the open live challenge ("Run" before "Submit").
+
+    Same access rules as submit, but it is not a submission: the code is judged
+    on the sample cases only, never reaches the instructor's results board, and
+    does not use an attempt.
+    """
+    row, live_class = _live(db, live_id)
+    _require_participant(db, live_class, user)
+    if live_class_service.is_assigned_instructor_or_admin(live_class, user):
+        raise HTTPException(403, "Instructors do not run live challenges as learners.")
+    _require_joined(db, live_class, user)
+    if row.status != "open":
+        raise HTTPException(409, "This live challenge is closed.")
+    if live_class.status in CLOSED_CLASS_STATUSES:
+        raise HTTPException(409, "This class has ended.")
+    challenge = db.get(CodingChallenge, row.challenge_id)
+    detail = coding.run(db, challenge.slug, command, user)
+    return {"live_id": row.id, "counts_for_grade": False, "submission": detail}
 
 
 def board(db, live_id: int, user) -> dict:

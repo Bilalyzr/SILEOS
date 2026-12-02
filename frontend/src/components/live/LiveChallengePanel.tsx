@@ -140,7 +140,14 @@ function StaffView({
       <div className="rounded-2xl border border-slate-200 bg-white p-4">
         <h3 className="font-semibold text-slate-900">Give learners a coding task</h3>
         {open ? (
-          <p className="mt-2 text-sm text-slate-600">“{open.challenge_title}” is open. Close it before sending another.</p>
+          <>
+            <p className="mt-2 text-sm text-slate-600">“{open.challenge_title}” is open. Close it before sending another.</p>
+            {open.runnable === false && (
+              <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800" data-testid="live-not-runnable-warning">
+                Learners cannot use Run on this challenge because it has no sample case. They can only Submit. Add a sample case in Coding Studio, or send a typed task instead.
+              </p>
+            )}
+          </>
         ) : (
           <>
             <form onSubmit={(event) => void sendQuick(event)} className="mt-3 space-y-3" aria-label="Type a coding task">
@@ -251,6 +258,17 @@ function LearnerView({ items, open, loading }: { items: LiveCodingChallenge[]; o
     [open],
   )
 
+  // "Run" before submitting: judged on the sample case only and, unlike a
+  // submission, never shown on the instructor's results board.
+  const run = React.useCallback(
+    async (language: CodingLanguage, source: string, key: string) => {
+      if (!open) throw new Error('This challenge is no longer open.')
+      const result = await liveCodingAPI.run(open.id, language, source, key)
+      return result.submission
+    },
+    [open],
+  )
+
   if (loading) return null
   if (!open && revealed.length === 0) return null
 
@@ -264,9 +282,12 @@ function LearnerView({ items, open, loading }: { items: LiveCodingChallenge[]; o
             {open.instructions && <p className="mt-1 text-sm text-slate-600">{open.instructions}</p>}
           </div>
           {open.expects_output === false && (
-            <p className="rounded-lg bg-violet-50 p-2 text-xs text-violet-800" data-testid="live-output-only-note">Your instructor sees the code you run and what it prints. This task has no pass or fail.</p>
+            <p className="rounded-lg bg-violet-50 p-2 text-xs text-violet-800" data-testid="live-output-only-note">This task has no pass or fail. Your instructor sees what you send with Submit attempt, so use Run to check your output first.</p>
           )}
-          <CodingWorkspace slug={open.challenge_slug} embedded submitOverride={submit} />
+          {open.runnable === false && (
+            <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800" data-testid="live-not-runnable-note">Run is not available for this challenge because it has no sample case. Submit attempt sends your code to your instructor.</p>
+          )}
+          <CodingWorkspace slug={open.challenge_slug} embedded submitOverride={submit} runOverride={run} />
           {submitted && <p className="text-xs text-slate-500">Last submission: {submitted.status.replace(/_/g, ' ')}</p>}
           <Board liveId={open.id} learner />
         </div>

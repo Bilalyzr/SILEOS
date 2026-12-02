@@ -33,6 +33,10 @@ def _submission(db, submission_id: int, user) -> tuple[CodingSubmission, CodingC
     submission = db.get(CodingSubmission, submission_id)
     if submission is None or not coding._can_view_submission(db, submission, user):
         raise HTTPException(404, "Submission not found.")
+    # A practice run is the learner's own scratch execution, not an attempt:
+    # there is nothing for an instructor to review.
+    if submission.is_practice:
+        raise HTTPException(422, "Only a submitted attempt can be reviewed. Submit it first.")
     challenge = db.get(CodingChallenge, submission.challenge_id)
     course = db.get(Course, challenge.course_id)
     return submission, challenge, course
@@ -144,6 +148,7 @@ def review_queue(db, course_id: int, user) -> dict:
         .filter(
             CodingChallenge.course_id == course.id,
             CodingReviewRequest.reviewed.is_(False),
+            CodingSubmission.is_practice.is_(False),
         )
         .order_by(CodingReviewRequest.requested_at, CodingReviewRequest.id)
         .all()

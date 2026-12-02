@@ -305,3 +305,167 @@ def test_typed_task_with_expected_output_is_marked_and_hidden_from_catalogs(
     quick_id = db.query(CodingChallenge).filter(CodingChallenge.slug.like("live-session-%")).first().id
     client.post(f"{LIVE}/coding-challenges/{live['id']}/close")
     assert _push(client, as_user, instructor, live_class, quick_id).status_code == 422
+
+
+# --- Run before Submit -------------------------------------------------------
+# Learners used to have a single button: "Submit attempt" sent the code straight
+# to the instructor's board. A practice run ("Run") shows them their own output
+# first and is not a submission.
+
+from app.models.coding_assessment import CodingTestCase  # noqa: E402
+from app.models.coding_live import LiveCodingSubmission  # noqa: E402
+from tests.test_coding_run import _claim, _complete  # noqa: E402
+
+SUBMISSIONS = "/api/v1/utporul/coding/submissions"
+
+
+def _run_live(client, as_user, student, live_id, key, source="print(5)\n"):
+    as_user(student)
+    return client.post(
+        f"{LIVE}/coding-challenges/{live_id}/run",
+        json={"language": "python", "source_code": source, "idempotency_key": key},
+    )
+
+
+def _run_detail(client, as_user, student, run_id):
+    as_user(student)
+    response = client.get(f"{SUBMISSIONS}/{run_id}")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _sample_case_id(db, challenge_id):
+    return (
+        db.query(CodingTestCase)
+        .filter_by(challenge_id=challenge_id, visibility="sample")
+        .order_by(CodingTestCase.ordinal)
+        .first()
+        .id
+    )
+
+
+def test_live_run_shows_the_output_without_submitting_to_the_board(client, db, make_user, as_user):
+    instructor, course, challenge = _published_challenge(client, db, make_user, as_user)
+    live_class = _live_class(db, course, instructor)
+    live_id = _push(client, as_user, instructor, live_class, challenge.id, graded=True).json()["id"]
+    student = make_user(role="student")
+    _enrol(db, course, student)
+    _join(db, live_class, student)
+
+    response = _run_live(client, as_user, student, live_id, "live-run-0001", source="print(2 + 3)\n")
+    assert response.status_code == 202, response.text
+    body = response.json()
+    assert body["counts_for_grade"] is False and body["submission"]["is_practice"] is True
+    run_id = body["submission"]["id"]
+
+    # The judge is handed the sample case only, never the hidden one.
+    job = _claim(client)
+    assert job["submission_id"] == run_id
+    assert [case["id"] for case in job["test_cases"]] == [_sample_case_id(db, challenge.id)]
+    _complete(client, job, ["5\n"])
+
+    detail = _run_detail(client, as_user, student, run_id)
+    assert detail["status"] == "passed"
+    assert detail["results"][0]["actual_output"].strip() == "5"  # judge results are trimmed
+    view = client.get(f"{LIVE}/coding-challenges/{live_id}").json()
+    assert view["challenge"]["attempts_used"] == 0
+
+    # Nothing reached the instructor's board and nothing is linked to the session.
+    as_user(instructor)
+    board = client.get(f"{LIVE}/coding-challenges/{live_id}/board").json()
+    assert board["summary"]["learners_submitted"] == 0
+    assert board["rows"] == []
+    assert db.query(LiveCodingSubmission).count() == 0
+
+    # Submitting is what puts the learner on the board.
+    assert _submit_live(client, as_user, student, live_id, "live-key-0009").status_code == 202
+    _judge_correct(client)
+    as_user(instructor)
+    board = client.get(f"{LIVE}/coding-challenges/{live_id}/board").json()
+    assert board["summary"]["learners_submitted"] == 1
+    assert [row["user_id"] for row in board["rows"]] == [student.id]
+
+
+def test_live_run_respects_the_same_guards_as_a_submission(client, db, make_user, as_user):
+    instructor, course, challenge = _published_challenge(client, db, make_user, as_user)
+    live_class = _live_class(db, course, instructor)
+    live_id = _push(client, as_user, instructor, live_class, challenge.id).json()["id"]
+    student = make_user(role="student")
+    _enrol(db, course, student)
+    _join(db, live_class, student)
+
+    not_joined = make_user(role="student")
+    _enrol(db, course, not_joined)
+    assert _run_live(client, as_user, not_joined, live_id, "live-run-0002").status_code == 403
+
+    as_user(instructor)
+    assert client.post(
+        f"{LIVE}/coding-challenges/{live_id}/run",
+        json={"language": "python", "source_code": "print(5)\n", "idempotency_key": "staff-run-0001"},
+    ).status_code == 403
+
+    client.post(f"{LIVE}/coding-challenges/{live_id}/close")
+    assert _run_live(client, as_user, student, live_id, "live-run-0003").status_code == 409
+    assert db.query(CodingJudgeJob).count() == 0
+
+    # An ended class is closed to runs too.
+    second = _push(client, as_user, instructor, live_class, challenge.id).json()["id"]
+    live_class.status = LiveClassStatus.ENDED
+    db.commit()
+    assert _run_live(client, as_user, student, second, "live-run-0004").status_code == 409
+    assert db.query(CodingJudgeJob).count() == 0
+
+
+def test_learner_can_run_a_typed_task_before_sending_it_to_the_instructor(
+    client, db, make_user, as_user
+):
+    instructor, course = _course(db, make_user)
+    live_class = _live_class(db, course, instructor)
+    live = _quick(client, as_user, instructor, live_class).json()
+    student = make_user(role="student")
+    _enrol(db, course, student)
+    _join(db, live_class, student)
+
+    response = _run_live(client, as_user, student, live["id"], "quick-run-0001", source="print(2 + 3)\n")
+    assert response.status_code == 202, response.text
+    _judge_correct(client)
+
+    detail = _run_detail(client, as_user, student, response.json()["submission"]["id"])
+    assert detail["results"][0]["actual_output"].strip() == "5"
+
+    # The instructor sees nothing until the learner chooses to send it.
+    as_user(instructor)
+    board = client.get(f"{LIVE}/coding-challenges/{live['id']}/board").json()
+    assert board["summary"]["learners_submitted"] == 0 and board["rows"] == []
+
+    _submit_live(client, as_user, student, live["id"], "quick-key-0007", source="print(2 + 3)\n")
+    _judge_correct(client)
+    as_user(instructor)
+    board = client.get(f"{LIVE}/coding-challenges/{live['id']}/board").json()
+    assert board["rows"][0]["latest_output"].strip() == "5"
+    assert board["rows"][0]["latest_code"].strip() == "print(2 + 3)"
+
+
+def test_challenge_without_a_sample_case_is_marked_not_runnable(client, db, make_user, as_user):
+    """Run only executes sample cases. The instructor and learners must be told when there are none."""
+    from app.models.coding_assessment import CodingTestCase
+
+    instructor, course, challenge = _published_challenge(client, db, make_user, as_user)
+    live_class = _live_class(db, course, instructor)
+
+    live = _push(client, as_user, instructor, live_class, challenge.id)
+    assert live.status_code == 201, live.text
+    assert live.json()["runnable"] is True
+
+    # Same challenge with every case hidden: nothing a learner could run.
+    db.query(CodingTestCase).filter_by(challenge_id=challenge.id).update({"visibility": "hidden"})
+    db.commit()
+    as_user(instructor)
+    listed = client.get(f"{LIVE}/classes/{live_class.id}/coding-challenges").json()
+    assert listed[0]["runnable"] is False
+
+    student = make_user(role="student")
+    _enrol(db, course, student)
+    _join(db, live_class, student)
+    refused = _run_live(client, as_user, student, live.json()["id"], "no-sample-key-01")
+    assert refused.status_code == 422, refused.text

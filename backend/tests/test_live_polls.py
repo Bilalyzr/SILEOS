@@ -250,6 +250,86 @@ class TestPollListRoleAware:
         body = r.json()
         assert body[0]["tallies"] is not None
 
+    def test_student_keeps_seeing_closed_poll_and_final_results(self, client, db, as_user, instructor_user, live_course, student_user):
+        """Closing a poll must not make it vanish for students: they keep their
+        own vote and see the final tallies when the instructor shows results."""
+        lc = _make_class(db, live_course, instructor_user, "si-poll0013")
+        _enroll(db, student_user, live_course)
+        poll = self._make_active_with_vote(client, db, as_user, instructor_user, live_course, student_user, lc)
+
+        as_user(instructor_user)
+        r = client.post(f"/api/v1/live/classes/{lc.id}/polls/{poll['id']}/close")
+        assert r.status_code == 200, r.text
+
+        as_user(student_user)
+        r = client.get(f"/api/v1/live/classes/{lc.id}/polls")
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert [p["id"] for p in body] == [poll["id"]]
+        assert body[0]["status"] == "closed"
+        assert body[0]["my_vote"] == 0
+        assert body[0]["tallies"] == [1, 0]
+
+    def test_student_never_sees_draft_polls(self, client, db, as_user, instructor_user, live_course, student_user):
+        lc = _make_class(db, live_course, instructor_user, "si-poll0014")
+        _enroll(db, student_user, live_course)
+        as_user(instructor_user)
+        r = client.post(f"/api/v1/live/classes/{lc.id}/polls", json={
+            "question": "Q", "options": ["A", "B"], "show_results": True,
+        })
+        assert r.status_code == 201 and r.json()["status"] == "draft"
+
+        as_user(student_user)
+        r = client.get(f"/api/v1/live/classes/{lc.id}/polls")
+        assert r.status_code == 200, r.text
+        assert r.json() == []
+
+    def test_closed_poll_keeps_tallies_hidden_when_show_results_false(self, client, db, as_user, instructor_user, live_course, student_user):
+        lc = _make_class(db, live_course, instructor_user, "si-poll0015")
+        _enroll(db, student_user, live_course)
+        as_user(instructor_user)
+        r = client.post(f"/api/v1/live/classes/{lc.id}/polls", json={
+            "question": "Q", "options": ["A", "B"], "show_results": False,
+        })
+        poll = r.json()
+        client.post(f"/api/v1/live/classes/{lc.id}/polls/{poll['id']}/activate")
+        _give_attendance(db, lc, student_user)
+
+        as_user(student_user)
+        client.post(f"/api/v1/live/classes/{lc.id}/polls/{poll['id']}/vote", json={"option_index": 0})
+
+        as_user(instructor_user)
+        r = client.post(f"/api/v1/live/classes/{lc.id}/polls/{poll['id']}/close")
+        assert r.status_code == 200, r.text
+
+        as_user(student_user)
+        body = client.get(f"/api/v1/live/classes/{lc.id}/polls").json()
+        assert len(body) == 1
+        assert body[0]["status"] == "closed"
+        assert body[0]["my_vote"] == 0
+        assert body[0]["tallies"] is None
+
+    def test_student_list_puts_active_poll_before_older_closed_ones(self, client, db, as_user, instructor_user, live_course, student_user):
+        lc = _make_class(db, live_course, instructor_user, "si-poll0016")
+        _enroll(db, student_user, live_course)
+        as_user(instructor_user)
+        first = client.post(f"/api/v1/live/classes/{lc.id}/polls", json={
+            "question": "First", "options": ["A", "B"], "show_results": True,
+        }).json()
+        client.post(f"/api/v1/live/classes/{lc.id}/polls/{first['id']}/activate")
+        client.post(f"/api/v1/live/classes/{lc.id}/polls/{first['id']}/close")
+        second = client.post(f"/api/v1/live/classes/{lc.id}/polls", json={
+            "question": "Second", "options": ["A", "B"], "show_results": True,
+        }).json()
+        client.post(f"/api/v1/live/classes/{lc.id}/polls/{second['id']}/activate")
+
+        as_user(student_user)
+        r = client.get(f"/api/v1/live/classes/{lc.id}/polls")
+        assert r.status_code == 200, r.text
+        assert [(p["question"], p["status"]) for p in r.json()] == [
+            ("Second", "active"), ("First", "closed"),
+        ]
+
     def _make_active_with_vote(self, client, db, as_user, instructor_user, live_course, student_user, lc):
         as_user(instructor_user)
         r = client.post(f"/api/v1/live/classes/{lc.id}/polls", json={

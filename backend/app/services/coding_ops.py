@@ -54,6 +54,7 @@ def judge_health(db) -> dict:
         db.query(CodingSubmission.status, func.count(CodingSubmission.id))
         .filter(
             CodingSubmission.status.in_(FINAL_STATUSES),
+            CodingSubmission.is_practice.is_(False),
             CodingSubmission.completed_at >= since,
         )
         .group_by(CodingSubmission.status)
@@ -69,6 +70,7 @@ def judge_health(db) -> dict:
             db.query(CodingSubmission.submitted_at, CodingSubmission.completed_at)
             .filter(
                 CodingSubmission.status.in_(FINAL_STATUSES),
+                CodingSubmission.is_practice.is_(False),
                 CodingSubmission.completed_at >= since,
             )
             .order_by(CodingSubmission.completed_at.desc())
