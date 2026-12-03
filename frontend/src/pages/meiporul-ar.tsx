@@ -527,8 +527,12 @@ export function MeiporulARPage() {
             })}
           </div>
 
-          <div className="relative w-full lg:w-80">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-500" />
+          <div className="group relative w-full lg:w-80">
+            {/* field-input's own padding beats plain pl-10 (sympho-editorial
+                specificity), which parked the placeholder under the icon —
+                the !important utility restores the icon clearance, and the
+                focus-within transitions give the control a smooth response. */}
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-500 transition-all duration-300 group-focus-within:scale-110 group-focus-within:text-copper-600" />
             <input
               type="text"
               placeholder="Search models..."
@@ -537,7 +541,7 @@ export function MeiporulARPage() {
                 setSearch(e.target.value);
                 setSelectedIndex(null);
               }}
-              className="field-input pl-10"
+              className="field-input !pl-10 transition-shadow duration-300"
             />
           </div>
         </div>

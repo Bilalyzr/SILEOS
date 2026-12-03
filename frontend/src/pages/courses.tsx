@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useSearchParams, Link } from "react-router-dom";
+import { motion } from "framer-motion";
 import {
   Search,
   Grid,
@@ -233,7 +234,10 @@ export const CoursesPage = () => {
       search: searchParams.get("search") || "",
       category: searchParams.get("category") || "",
       level: searchParams.get("level") || "",
-      price_type: searchParams.get("price_type") || "",
+      // "all" (no price constraint) is a real radio option, so absent param
+      // must normalise to "all" — plain "" left the whole Price group with
+      // nothing checked and made "All Courses" self-deselect on click.
+      price_type: searchParams.get("price_type") || "all",
       course_type: searchParams.get("course_type") || "",
       sort: searchParams.get("sort") || "latest",
     };
@@ -259,6 +263,9 @@ export const CoursesPage = () => {
   const clearFilters = () => {
     setSearchParams({});
     setLocalSearchQuery("");
+    // If the clear came from the mobile drawer, close it so the action has
+    // visible completion instead of appearing to do nothing.
+    setIsFilterOpen(false);
   };
 
   const activeFiltersCount = (
@@ -843,13 +850,16 @@ const FilterContent: React.FC<FilterContentProps> = ({
         </div>
       </div>
 
-      <button
+      <motion.button
         type="button"
         onClick={onClearFilters}
+        whileTap={{ scale: 0.95 }}
+        whileHover={{ scale: 1.02 }}
+        transition={{ type: "spring", stiffness: 400, damping: 22 }}
         className="w-full rounded-pill border border-ink-900/25 py-2.5 font-mono text-xs uppercase tracking-wider text-ink-800 transition-colors hover:border-ink-900 hover:bg-ink-900 hover:text-limestone-50"
       >
         Clear All Filters
-      </button>
+      </motion.button>
     </div>
   );
 };
