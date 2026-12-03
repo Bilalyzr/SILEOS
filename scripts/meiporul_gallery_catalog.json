@@ -1,0 +1,230 @@
+[
+ {
+  "name": "Rough Work (Interactive VR Demo)",
+  "file": "Rough-Work-For-Website.glb",
+  "category": "Theorems & Vectors",
+  "description": "A sandbox scene for getting used to the controls — orbit, zoom and pan before exploring the mathematical models."
+ },
+ {
+  "name": "Pythagorean Theorem",
+  "file": "Pythagorean-Theorem-Animated-For-Website-Done.glb",
+  "category": "Theorems & Vectors",
+  "description": "The squares built on the two shorter sides of a right triangle have exactly the same total area as the square on the hypotenuse: a² + b² = c²."
+ },
+ {
+  "name": "Rhombic Dodecahedron",
+  "file": "Rhombic-Dodecahedron-Animated-For-Website-Done.glb",
+  "category": "Solids",
+  "description": "A solid with twelve identical rhombus faces. Copies of it fill space with no gaps, which is why it appears in crystal structures and honeycomb packing."
+ },
+ {
+  "name": "Pascal Pyramid",
+  "file": "pascals_pyramid.glb",
+  "category": "Solids",
+  "description": "The three-dimensional counterpart of Pascal's triangle. Each layer holds the coefficients you get when expanding a trinomial (a + b + c)ⁿ."
+ },
+ {
+  "name": "Ordinary Helicoid",
+  "file": "ordinary_helicoid.glb",
+  "category": "Surfaces",
+  "description": "The surface swept by a straight line turning steadily as it travels along an axis — a spiral ramp. It is a minimal surface, like the film a soap bubble forms."
+ },
+ {
+  "name": "Hyperboloid",
+  "file": "hyperboloid.glb",
+  "category": "Surfaces",
+  "description": "A curved quadric surface that can nevertheless be built entirely from straight lines. Cooling towers use this shape for exactly that reason."
+ },
+ {
+  "name": "Hyperbolic Paraboloid",
+  "file": "hypar_approximately.glb",
+  "category": "Surfaces",
+  "description": "The saddle shape z = x² − y², curving up in one direction and down in the other. Like the hyperboloid, it is ruled: made of straight lines."
+ },
+ {
+  "name": "Extruded Sine Waves",
+  "file": "extruded_sine_waves_inside_a_cuboid.glb",
+  "category": "Surfaces",
+  "description": "Sine curves swept through a solid block, showing how a simple periodic function becomes a rippling three-dimensional form."
+ },
+ {
+  "name": "Catenoide",
+  "file": "catenoide.glb",
+  "category": "Surfaces",
+  "description": "The surface formed by spinning a hanging-chain curve (a catenary) about an axis — the shape soap film takes between two rings."
+ },
+ {
+  "name": "3D Lattice",
+  "file": "3d_lattice.glb",
+  "category": "Solids",
+  "description": "A repeating three-dimensional grid of points and struts, the framework used to describe how atoms are arranged in a crystal."
+ },
+ {
+  "name": "Stereomatria",
+  "file": "stereomatria.glb",
+  "category": "Solids",
+  "description": "A solid-geometry study piece for examining how volumes, cross-sections and symmetry behave in three dimensions."
+ },
+ {
+  "name": "Sierpinski Triangle",
+  "file": "Sierpinski-Animation-For-Website-Done.glb",
+  "category": "Fractals & Curves",
+  "description": "A fractal made by repeatedly removing the middle triangle from every remaining triangle. Every zoom level looks like the whole."
+ },
+ {
+  "name": "Saddle Wires",
+  "file": "saddle_wires.glb",
+  "category": "Surfaces",
+  "description": "A saddle surface drawn as bare wires, making it easy to see the straight lines hidden inside a doubly curved shape."
+ },
+ {
+  "name": "Catenoid",
+  "file": "catenoid.glb",
+  "category": "Surfaces",
+  "description": "A classical minimal surface — the smallest-area film that can span two parallel circular rings."
+ },
+ {
+  "name": "Menger Sponge",
+  "file": "menger_sponge.glb",
+  "category": "Fractals & Curves",
+  "description": "A fractal built by boring square holes through a cube and repeating forever. Its surface area grows without limit while its volume shrinks to zero."
+ },
+ {
+  "name": "Boys Surface",
+  "file": "boys_surface.glb",
+  "category": "Surfaces",
+  "description": "A way of placing the real projective plane in three dimensions smoothly, with no creases or sharp points — only self-intersections."
+ },
+ {
+  "name": "Borromean Rings",
+  "file": "borromean_rings.glb",
+  "category": "Fractals & Curves",
+  "description": "Three rings locked together as a set, yet no two of them are linked. Remove any one ring and the other two fall apart."
+ },
+ {
+  "name": "3D Hilbert Curve",
+  "file": "3d_hilbert_curve_3rd_iteration.glb",
+  "category": "Fractals & Curves",
+  "description": "A continuous line that folds through a cube, eventually passing near every point in it. Shown here at its third iteration."
+ },
+ {
+  "name": "Snub Cube",
+  "file": "snub_cube.glb",
+  "category": "Solids",
+  "description": "An Archimedean solid with 38 faces — squares and triangles. It is chiral: its mirror image cannot be rotated to match it."
+ },
+ {
+  "name": "Scherks Minimal Surface",
+  "file": "scherks_minimal_surface_scherk.glb",
+  "category": "Surfaces",
+  "description": "A minimal surface that repeats in two directions, weaving between a grid of vertical columns."
+ },
+ {
+  "name": "Penrose Triangle",
+  "file": "penrose_triangle-large.glb",
+  "category": "Solids",
+  "description": "An impossible object: it reads as a solid triangle from one viewpoint only. Rotate it and the illusion breaks apart."
+ },
+ {
+  "name": "Octahedron",
+  "file": "octahedron.glb",
+  "category": "Solids",
+  "description": "One of the five Platonic solids — eight equilateral triangles, like two square pyramids joined base to base."
+ },
+ {
+  "name": "Klein Bottle",
+  "file": "klein_bottle_2.glb",
+  "category": "Surfaces",
+  "description": "A surface with no inside or outside and no edge at all. It cannot exist in three dimensions without passing through itself."
+ },
+ {
+  "name": "Julia Quaternion",
+  "file": "julia_quaternion.glb",
+  "category": "Fractals & Curves",
+  "description": "A Julia set fractal computed in four-dimensional quaternion numbers, then sliced to produce this three-dimensional form."
+ },
+ {
+  "name": "Gyroid",
+  "file": "gyroid.glb",
+  "category": "Surfaces",
+  "description": "A minimal surface repeating in all three directions that divides space into two interlocking halves. It occurs naturally in butterfly wing scales."
+ },
+ {
+  "name": "Enneper Surface",
+  "file": "enneper_surface.glb",
+  "category": "Surfaces",
+  "description": "A minimal surface that curls back through itself — one of the earliest examples studied, and still a standard illustration of self-intersection."
+ },
+ {
+  "name": "Dodecahedron",
+  "file": "dodecahedron.glb",
+  "category": "Solids",
+  "description": "A Platonic solid with twelve regular pentagonal faces, twenty vertices and thirty edges."
+ },
+ {
+  "name": "Mobius Strip",
+  "file": "mobius-strip-model.glb",
+  "category": "Surfaces",
+  "description": "A loop with a half twist, giving it a single surface and a single edge. Trace it with a finger and you return having covered 'both' sides."
+ },
+ {
+  "name": "Alexander Horned Sphere",
+  "file": "Alexander-Horned-Sphere.glb",
+  "category": "Fractals & Curves",
+  "description": "A sphere deformed into endlessly interlocking horns. It shows that a shape can be a sphere in principle while tangling the space around it."
+ },
+ {
+  "name": "Cross Cap",
+  "file": "Cross-Production-Animated-For-Website-Done.glb",
+  "category": "Surfaces",
+  "description": "Another rendering of the projective plane in three dimensions, this time with a line where the surface crosses itself."
+ },
+ {
+  "name": "Oloid",
+  "file": "Oloid.glb",
+  "category": "Solids",
+  "description": "Formed from two perpendicular circles through each other's centres. As it rolls, every point of its surface touches the ground."
+ },
+ {
+  "name": "Sphericon",
+  "file": "Sphericon.glb",
+  "category": "Solids",
+  "description": "A solid made by slicing a double cone and rotating one half. It rolls forward in a steady meandering wobble."
+ },
+ {
+  "name": "Costas Minimal Surface",
+  "file": "Costas-Minimal-Surface-Animation-For-Website-Done.glb",
+  "category": "Surfaces",
+  "description": "A minimal surface that extends forever without ever crossing itself — its 1982 discovery overturned what mathematicians believed was possible."
+ },
+ {
+  "name": "Dinis Surface",
+  "file": "Dinis-Surface-Animated-For-Website-Done.glb",
+  "category": "Surfaces",
+  "description": "A twisted spiral of constant negative curvature, sometimes called the twisted pseudosphere. Every point on it is saddle-shaped."
+ },
+ {
+  "name": "Divergence",
+  "file": "Divergence-Animated-Animated-For-Website-Done.glb",
+  "category": "Theorems & Vectors",
+  "description": "A vector-calculus visual showing whether a field flows outward from a point or into it — the mathematics behind sources and sinks."
+ },
+ {
+  "name": "Dot Product",
+  "file": "Dot-Product-Animated-For-Website-Done.glb",
+  "category": "Theorems & Vectors",
+  "description": "How far one vector reaches along another. The result peaks when they align and vanishes when they meet at a right angle."
+ },
+ {
+  "name": "Barth Sextic",
+  "file": "barth-sextic-Animation-For-Website-Done.glb",
+  "category": "Surfaces",
+  "description": "A degree-six algebraic surface carrying 65 singular points — the largest number possible at that degree."
+ },
+ {
+  "name": "Riemann Surfaces",
+  "file": "Riemann-Surfaces-AAnimation-For-Website-Done.glb",
+  "category": "Surfaces",
+  "description": "Layered sheets that give functions like the square root a single consistent value, by letting the input travel between levels."
+ }
+]

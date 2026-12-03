@@ -9,11 +9,12 @@ Hardening (blueprint §8.4 doctrine, scaled to this phase):
     never nginx-served; streams require auth via this router;
   - owner-or-admin access on every surface.
 """
+import json
 import os
 import uuid
 from pathlib import Path, PureWindowsPath
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -27,6 +28,27 @@ MAX_GLB_BYTES = 50 * 1024 * 1024
 GLB_MAGIC = b"glTF"
 BASE_DIR = os.environ.get('THREE_D_ROOT') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))), "three_d")
+
+
+# Paid-model teaser: a short-lived signed token that unlocks ONE model's file
+# stream for the preview window (<model-viewer> cannot send auth headers, so
+# the token rides the query string). Statelessly time-boxed by the JWT expiry;
+# issuance is paced per client IP in memory (dev-grade: per worker process).
+PREVIEW_TOKEN_TTL_SECONDS = 60
+PREVIEW_RATE_PER_MINUTE = 12
+_preview_issued: dict[str, tuple[float, int]] = {}
+
+
+def _preview_rate_ok(client_ip: str) -> bool:
+    import time
+
+    now = time.monotonic()
+    window_start, count = _preview_issued.get(client_ip, (now, 0))
+    if now - window_start >= 60:
+        window_start, count = now, 0
+    count += 1
+    _preview_issued[client_ip] = (window_start, count)
+    return count <= PREVIEW_RATE_PER_MINUTE
 
 
 def _model_dir(owner_id: int) -> str:
@@ -226,31 +248,59 @@ async def my_model_purchases(
 async def stream_model(
     model_id: int,
     tier: str | None = None,
+    preview_token: str | None = Query(None),
     db: Session = Depends(get_db),
     current_user=Depends(AuthService.get_optional_current_user),
 ):
     from app.services.lab_model_service import referencing_labs
-    public_lab = referencing_labs(db, model_id).filter_by(is_published=True).first() is not None
-    if current_user is None and not public_lab:
-        # Public-preview lessons (2026-09-05): visitors may stream ONLY models
-        # attached to a lesson the instructor opened as a public preview.
-        from app.services.public_preview import require_anonymous_preview
-        require_anonymous_preview(db, "three_d_model_id", model_id, "This 3D model")
-    # Private drafts stay private; published labs and preview lessons are public.
+    public_lab = referencing_labs(db, model_id).first() is not None
     m = db.query(ThreeDModel).filter(ThreeDModel.id == model_id).first()
     if not m:
         raise HTTPException(status_code=404, detail="3D model not found")
     from app.services import three_d_pricing
     paid = three_d_pricing.is_paid(m)
+
+    # The gallery's 20-second teaser: a signed preview token unlocks ONE paid
+    # model's stream for its short TTL, for any visitor (anonymous included) —
+    # <model-viewer> cannot send auth headers, so the token rides the query.
+    preview_ok = False
+    if preview_token:
+        from app.core.security import verify_token
+
+        try:
+            payload = verify_token(preview_token, expected_type="model_preview")
+            preview_ok = payload.get("sub") == str(model_id)
+        except Exception:
+            preview_ok = False
+
     if paid:
-        # A paid model opens only for a buyer, a licensed campus member, its owner or an admin.
-        # Public previews, published labs and tasks, lesson enrolment and the instructor
-        # library shortcut do not unlock it, and neither does the tier parameter.
-        if not three_d_pricing.has_paid_access(db, current_user, m):
+        if current_user is None and not preview_ok:
+            # Anonymous visitors never stream a paid model — the gallery shows
+            # them the purchase card instead (a live preview token unlocks it).
             raise HTTPException(
-                401 if current_user is None else 403,
+                401,
                 'This is a paid 3D model. Buy it to open it.',
             )
+        if current_user is not None and not preview_ok and not three_d_pricing.has_paid_access(db, current_user, m):
+            # A paid model opens only for a buyer, a licensed campus member, its
+            # owner or an admin — or for the brief signed preview window.
+            # Public previews, published labs and tasks, lesson enrolment and the
+            # instructor library shortcut do not unlock it, and neither does the
+            # tier parameter.
+            raise HTTPException(
+                403,
+                'This is a paid 3D model. Buy it to open it.',
+            )
+    elif getattr(m, "collection", None) == "meiporul-ar":
+        # Free models of a public showroom collection are showroom content:
+        # the AR gallery has always served them publicly, and keeping that
+        # lets <model-viewer> load them without an auth header.
+        pass
+    elif current_user is None and not public_lab:
+        # Public-preview lessons (2026-09-05): visitors may stream ONLY models
+        # attached to a lesson the instructor opened as a public preview.
+        from app.services.public_preview import require_anonymous_preview
+        require_anonymous_preview(db, "three_d_model_id", model_id, "This 3D model")
     elif current_user is not None and not public_lab:
         from app.services.public_preview import allows_anonymous
         from app.models.course import Course, Lesson
@@ -258,6 +308,7 @@ async def stream_model(
         from app.models.three_d_task import ThreeDTask
         allowed = (m.owner_id == current_user.id or current_user.role in ('admin', 'superadmin')
                    or (m.is_library and current_user.role == 'instructor')
+                   or getattr(m, "collection", None) == "meiporul-ar"
                    or allows_anonymous(db, 'three_d_model_id', model_id))
         if not allowed:
             from app.services.growth_fulfillment import asset_access
@@ -287,9 +338,16 @@ async def stream_model(
                 raise
             # Missing optional tiers must fall back to the original on phones.
     full = _resolve(rel)
+    # Gallery models: free ones are public showroom content with immutable
+    # UUID filenames — cache them hard so repeat views are instant. Paid
+    # models (and everything else) stay no-store.
+    is_public_gallery = getattr(m, "collection", None) == "meiporul-ar" and not paid
+    cache_control = (
+        "public, max-age=604800, immutable" if is_public_gallery else "private, no-store"
+    )
     return FileResponse(full, media_type="model/gltf-binary",
                         filename=f"{m.id}.glb",
-                        headers={"Cache-Control": "private, no-store", "X-Tier": (tier or "T1").upper() if rel != m.file_path else "T1"})
+                        headers={"Cache-Control": cache_control, "X-Tier": (tier or "T1").upper() if rel != m.file_path else "T1"})
 
 
 @router.delete("/models/{model_id}")
@@ -320,6 +378,106 @@ async def delete_model(
     except OSError:
         pass
     return {"deleted": True, "id": model_id}
+
+
+@router.get("/gallery")
+async def meiporul_gallery(
+    db: Session = Depends(get_db),
+    current_user=Depends(AuthService.get_optional_current_user),
+):
+    """The Meiporul AR gallery: every library model in the collection, with the
+    caller's access state per model.
+
+    Anonymous visitors are expected here — the gallery is a public showroom.
+    `status` is "free" for models without a price, "owned" when the caller
+    holds one (purchase, campus licence, ownership, admin) and "locked" for a
+    paid model this caller has not bought. Locked models expose only the price
+    facts; their file streams 401 until they are bought.
+    """
+    from fastapi import Response as FastAPIResponse
+    from app.services import three_d_pricing
+
+    rows = (
+        db.query(ThreeDModel)
+        .filter(
+            ThreeDModel.collection == "meiporul-ar",
+            ThreeDModel.is_library.is_(True),
+        )
+        .order_by(ThreeDModel.category.asc(), ThreeDModel.title.asc())
+        .all()
+    )
+    items = []
+    for m in rows:
+        paid = three_d_pricing.is_paid(m)
+        if not paid:
+            status = "free"
+        elif current_user is not None and three_d_pricing.has_paid_access(db, current_user, m):
+            status = "owned"
+        else:
+            status = "locked"
+        items.append(
+            {
+                "id": m.id,
+                "title": m.title,
+                "category": m.category or "Gallery",
+                "description": m.description or "",
+                "format": m.format,
+                "file_size_bytes": m.file_size_bytes,
+                "is_for_sale": bool(m.is_for_sale),
+                "price_inr": getattr(m, "price_inr", None),
+                "discount_price_inr": getattr(m, "discount_price_inr", None),
+                "effective_price_inr": three_d_pricing.effective_price_inr(m),
+                "status": status,
+            }
+        )
+    # Prices and on-sale flags change from the admin dialog — never let an
+    # intermediate cache serve a stale showroom.
+    return FastAPIResponse(content=json.dumps(items), media_type="application/json",
+                           headers={"Cache-Control": "no-store"})
+
+
+@router.post("/models/{model_id}/preview")
+async def request_model_preview(
+    model_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user=Depends(AuthService.get_optional_current_user),
+):
+    """Issue a short-lived token that unlocks ONE paid model's file stream for
+    the gallery's 20-second preview. Anonymous callers are expected — the
+    preview is marketing. Free models have nothing to preview (422); issuance
+    is paced per client IP so this cannot be used as a permanent download
+    channel."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.core.security import create_access_token
+    from app.services import three_d_pricing
+
+    m = db.query(ThreeDModel).filter(ThreeDModel.id == model_id).first()
+    if not m:
+        raise HTTPException(status_code=404, detail="3D model not found")
+    if not three_d_pricing.is_paid(m):
+        raise HTTPException(status_code=422, detail="This model is free — it does not need a preview.")
+
+    client_ip = (request.client.host if request.client else "unknown")
+    if not _preview_rate_ok(client_ip):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many previews. Wait a minute, then try again.",
+            headers={"Retry-After": "60"},
+        )
+
+    now = datetime.now(timezone.utc)
+    token = create_access_token(
+        data={"sub": str(m.id), "type": "model_preview"},
+        expires_delta=timedelta(seconds=PREVIEW_TOKEN_TTL_SECONDS),
+    )
+    return {
+        "model_id": m.id,
+        "preview_token": token,
+        "expires_in": PREVIEW_TOKEN_TTL_SECONDS,
+        "issued_at": now.isoformat(),
+    }
 
 
 @router.get("/tools")

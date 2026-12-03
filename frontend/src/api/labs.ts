@@ -115,7 +115,7 @@ export const contentLibraryAdmin = {
     // The axios interceptor strips Content-Type for FormData bodies — never set it here.
     return (await api.post<{ models: LibraryModel[] }>(`${ADMIN}/three-d/import`, form)).data
   },
-  patchModel: async (id: number, patch: { is_library?: boolean; title?: string }) =>
+  patchModel: async (id: number, patch: { is_library?: boolean; title?: string; collection?: string | null; category?: string | null; description?: string | null }) =>
     (await api.patch<LibraryModel>(`${ADMIN}/three-d/${id}`, patch)).data,
   /** Creates (or finds) the sellable campus licence offer, priced at the model's campus price. */
   createLicenceOffer: async (id: number) =>
@@ -172,4 +172,7 @@ export interface LibraryModel {
   is_paid?: boolean
   is_for_sale?: boolean
   sales?: ModelSales
+  collection?: string | null
+  category?: string | null
+  description?: string | null
 }

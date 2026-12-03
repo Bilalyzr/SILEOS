@@ -371,6 +371,9 @@ def _admin_model_dict(m: ThreeDModel, sales: Optional[dict] = None) -> dict:
     return {
         **_model_dict(m),
         "campus_price_inr": m.campus_price_inr,
+        "collection": m.collection,
+        "category": m.category,
+        "description": m.description,
         "sales": sales or {"buyers": 0, "hand_grants": 0, "orders": 0, "revenue_inr": 0.0, "refunded": 0, "refunded_inr": 0.0, "licences": 0},
     }
 
@@ -468,6 +471,13 @@ async def admin_create_licence_offer(
 class LibraryModelPatch(BaseModel):
     is_library: Optional[bool] = None
     title: Optional[str] = Field(None, min_length=1, max_length=200)
+    # Public showroom collections (e.g. "meiporul-ar" for the AR gallery).
+    # Setting a collection makes the model appear in that gallery; clearing it
+    # removes it. Pairs with the pricing endpoint: a model with no price is
+    # free in the gallery, a priced one is paywalled.
+    collection: Optional[str] = Field(None, max_length=40)
+    category: Optional[str] = Field(None, max_length=60)
+    description: Optional[str] = Field(None, max_length=4000)
 
 
 @router.patch("/three-d/{model_id}")
@@ -486,6 +496,10 @@ async def admin_patch_model(
         m.is_library = payload.is_library
     if payload.title is not None:
         m.title = payload.title.strip()[:200]
+    for field in ("collection", "category", "description"):
+        value = getattr(payload, field)
+        if value is not None:
+            setattr(m, field, value.strip() if value else None)
     db.commit()
     db.refresh(m)
     return _admin_model_dict(m, _sales_by_model(db, [m.id]).get(m.id))

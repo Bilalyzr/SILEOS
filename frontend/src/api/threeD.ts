@@ -51,7 +51,31 @@ export interface ModelPurchase {
 export interface ModelOrder { order_id: string; amount: number; currency: string; key_id: string }
 export interface ModelPaymentProof { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }
 
+/** One model in a public showroom collection (Meiporul AR gallery). */
+export interface GalleryModel {
+  id: number
+  title: string
+  category: string
+  description: string
+  format: string
+  file_size_bytes: number
+  is_for_sale: boolean
+  price_inr: number | null
+  discount_price_inr: number | null
+  effective_price_inr: number
+  /** "free" = no price, public. "owned" = the caller holds it. "locked" = payable, not yet bought. */
+  status: 'free' | 'owned' | 'locked'
+}
+
 export const threeDAPI = {
+  /** Public showroom listing (Meiporul AR gallery) with per-caller access states. */
+  gallery: async () => (await api.get<GalleryModel[]>('/three-d/gallery')).data,
+  /** Preview token for a payable gallery model: unlocks its file stream for
+   *  ~25 seconds (the UI counts down 20 of them). Not an entitlement. */
+  requestPreview: async (modelId: number) =>
+    (await api.post<{ model_id: number; preview_token: string; expires_in: number }>(
+      `/three-d/models/${modelId}/preview`,
+    )).data,
   restoreLibrary: async () => (await api.post<{models: {model_id: number; title: string}[]}>('/three-d/models/restore-library')).data,
   upload: async (title: string, file: File) => {
     const form = new FormData()

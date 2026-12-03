@@ -1,0 +1,40 @@
+# Server-local compose layer for THIS VPS only (loaded via COMPOSE_FILE in .env,
+# after docker-compose.yml and docker-compose.override.yml).
+#
+# Why this exists: upstream's compose publishes extra loopback entrypoints
+# (127.0.0.1:3100 and 127.0.0.1:8000/[::1]:8000) for standalone dev boxes.
+# On this host those ports belong to the PRODUCTION LMS containers
+# (sasha_lms-nginx-1 / sasha_lms-backend-1), so binding them here would
+# collide ("port is already allocated") and take this dev stack down.
+# `!override` replaces the services' full port lists with just the dev ports.
+services:
+  backend:
+    ports: !override
+      - "127.0.0.1:8100:8000"
+    # Performance fix (2026-10-29): upstream runs a single `uvicorn --reload`
+    # process, so every API call on a page load queued behind the others on one
+    # core (12 parallel public GETs: ~0.1s each alone, ~0.6s each together).
+    # Run multiple workers without the reloader, as upstream's production
+    # compose does (deploy/docker-compose.app.yml). Safe: background loops run
+    # in recording-worker (BACKGROUND_TASK_MODE=worker), sessions/rate limits
+    # live in Redis. Code edits now need `docker compose restart backend`.
+    command: !override
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --workers
+      - "${UVICORN_WORKERS:-4}"
+
+  nginx:
+    ports: !override
+      - "127.0.0.1:4100:3100"
+
+  # Upstream mounts the host's frontend/dist over the image's freshly built
+  # dist. On this VPS that folder held a stale Sep-26 build that silently
+  # masked every image rebuild (the "UI never changes" incident, 2026-10-19).
+  # The image is the source of truth here: serve its dist, ignore the folder.
+  frontend:
+    volumes: !override []

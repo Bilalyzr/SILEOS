@@ -618,7 +618,27 @@ function ThreeDTab() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [pricing, setPricing] = useState<LibraryModel | null>(null);
+  // Inline rename: the row id being renamed and its draft title.
+  const [renaming, setRenaming] = useState<{ id: number; title: string } | null>(null);
+  const [renamingBusy, setRenamingBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const saveRename = async () => {
+    if (!renaming) return;
+    const title = renaming.title.trim();
+    if (!title) return;
+    setRenamingBusy(true);
+    try {
+      const updated = await contentLibraryAdmin.patchModel(renaming.id, { title });
+      setModels((rows) => rows.map((row) => (row.id === updated.id ? { ...row, title: updated.title } : row)));
+      toast.success("Model renamed");
+      setRenaming(null);
+    } catch (err) {
+      toast.error(errorDetail(err, "Rename failed"));
+    } finally {
+      setRenamingBusy(false);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -723,8 +743,40 @@ function ThreeDTab() {
               {models.map((m) => (
                 <tr key={m.id} className="border-t border-gray-100">
                   <td className="px-4 py-2 font-medium text-gray-900">
-                    <AstraSymbol value="🧊" /> {m.title}{" "}
-                    <span className="text-xs text-gray-400">#{m.id}</span>
+                    {renaming?.id === m.id ? (
+                      <form
+                        onSubmit={(e) => { e.preventDefault(); void saveRename(); }}
+                        className="flex items-center gap-1"
+                      >
+                        <input
+                          autoFocus
+                          value={renaming.title}
+                          onChange={(e) => setRenaming({ id: m.id, title: e.target.value })}
+                          disabled={renamingBusy}
+                          aria-label={`Rename model #${m.id}`}
+                          className="w-40 rounded border border-gray-300 px-2 py-1 text-sm"
+                        />
+                        <button type="submit" disabled={renamingBusy || !renaming.title.trim()} className="px-1 text-xs font-medium text-emerald-600 disabled:opacity-50">
+                          Save
+                        </button>
+                        <button type="button" onClick={() => setRenaming(null)} disabled={renamingBusy} className="px-1 text-xs text-gray-500">
+                          Cancel
+                        </button>
+                      </form>
+                    ) : (
+                      <>
+                        <AstraSymbol value="🧊" /> {m.title}{" "}
+                        <span className="text-xs text-gray-400">#{m.id}</span>
+                        <button
+                          type="button"
+                          title="Rename"
+                          onClick={() => setRenaming({ id: m.id, title: m.title })}
+                          className="ml-1 text-xs text-blue-600 hover:underline"
+                        >
+                          Rename
+                        </button>
+                      </>
+                    )}
                   </td>
                   <td className="px-4 py-2">
                     {(m.file_size_bytes / 1048576).toFixed(1)} MB

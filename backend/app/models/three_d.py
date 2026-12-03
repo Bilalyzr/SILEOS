@@ -6,7 +6,7 @@ the authenticated /file endpoint — same doctrine as ebooks. Attachable to
 lessons of MP (meiporul) and UP (utporul) courses only; enforced in the
 courses.py content resolver.
 """
-from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.sql import func
 
 from app.core.database import Base
@@ -34,6 +34,13 @@ class ThreeDModel(Base):
     discount_price_inr = Column(Integer, nullable=True)
     campus_price_inr = Column(Integer, nullable=True)
     is_for_sale = Column(Boolean, nullable=False, default=False, server_default="0")
+    # Public showroom collections (Meiporul AR gallery, 2026-12-02). Models
+    # with a `collection` are listed by GET /three-d/gallery: a free model is
+    # public showroom content, a paid one is gated by the normal pricing
+    # access check. `category`/`description` are the gallery display copy.
+    collection = Column(String(40), nullable=True, index=True)
+    category = Column(String(60), nullable=True)
+    description = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 

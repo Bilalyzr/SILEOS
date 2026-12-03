@@ -33,6 +33,7 @@ export function ModelPricingDialog({
   saved: () => Promise<void> | void;
 }) {
   const [values, setValues] = useState<PricingFormValues>(formFromModel(model));
+  const [inGallery, setInGallery] = useState(model.collection === "meiporul-ar");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const buyers = model.sales?.buyers ?? 0;
@@ -77,7 +78,23 @@ export function ModelPricingDialog({
     setPending(true);
     try {
       await contentLibraryAdmin.setModelPricing(model.id, body);
-      toast.success(body.price_inr ? "Price saved" : "Model is now free");
+      const wantGallery = inGallery && model.is_library;
+      const hadGallery = model.collection === "meiporul-ar";
+      if (wantGallery !== hadGallery) {
+        // Gallery membership rides the model patch, not the pricing endpoint.
+        await contentLibraryAdmin.patchModel(model.id, {
+          collection: wantGallery ? "meiporul-ar" : null,
+        });
+      }
+      toast.success(
+        body.price_inr
+          ? wantGallery
+            ? "Price saved — the model is live in the Meiporul AR Gallery"
+            : "Price saved"
+          : wantGallery
+            ? "Model is now free and live in the Meiporul AR Gallery"
+            : "Model is now free",
+      );
       await saved();
       close();
     } catch (err) {
@@ -157,6 +174,24 @@ export function ModelPricingDialog({
             On sale
             <span className="block text-xs text-gray-500">
               Turn off to stop new purchases. The model stays locked for people who have not bought it, and buyers keep access.
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2 text-sm text-gray-800">
+          <input
+            type="checkbox"
+            checked={inGallery}
+            onChange={(e) => setInGallery(e.target.checked)}
+            className="mt-1"
+          />
+          <span>
+            Show in the Meiporul AR Gallery
+            <span className="block text-xs text-gray-500">
+              {inGallery
+                ? values.price.trim() !== ""
+                  ? "The gallery shows it as payable: visitors must buy it to open the model."
+                  : "The gallery shows it as a free model anyone can open."
+                : "Tick to list this model in the public Meiporul AR gallery at the prices above."}
             </span>
           </span>
         </label>

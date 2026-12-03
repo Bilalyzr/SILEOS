@@ -79,4 +79,22 @@ describe("Admin 3D library pricing", () => {
     await openThreeD();
     expect(within(screen.getAllByRole("row")[2]).getByRole("button", { name: /Edit price/ })).toBeInTheDocument();
   });
+
+  it("renames a model in place and keeps the row in sync", async () => {
+    await openThreeD();
+    admin.patchModel.mockResolvedValue({ ...free, title: "Rounded cube" });
+
+    const row = screen.getAllByRole("row")[1];
+    fireEvent.click(within(row).getByRole("button", { name: "Rename" }));
+
+    const input = await screen.findByLabelText("Rename model #1");
+    fireEvent.change(input, { target: { value: "Rounded cube" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(admin.patchModel).toHaveBeenCalledWith(1, { title: "Rounded cube" }),
+    );
+    expect(screen.getByText("Rounded cube")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+  });
 });

@@ -110,6 +110,10 @@ def ensure_schema():
         "ALTER TABLE order_items ADD COLUMN IF NOT EXISTS three_d_model_id INTEGER REFERENCES three_d_models(id)",
         "CREATE INDEX IF NOT EXISTS ix_orders_three_d_model_id ON orders (three_d_model_id)",
         "CREATE INDEX IF NOT EXISTS ix_order_items_three_d_model_id ON order_items (three_d_model_id)",
+        # three_d_models — public showroom collections (Meiporul AR gallery)
+        "ALTER TABLE three_d_models ADD COLUMN IF NOT EXISTS collection VARCHAR(40)",
+        "ALTER TABLE three_d_models ADD COLUMN IF NOT EXISTS category VARCHAR(60)",
+        "ALTER TABLE three_d_models ADD COLUMN IF NOT EXISTS description TEXT",
     ]
 
     for stmt in statements:
