@@ -56,7 +56,7 @@ export function LockedModelPreview({
       setError(plannerError(err));
       setPhase("expired");
     }
-  }, [modelId]);
+  }, [modelId, previewSeconds]);
 
   useEffect(() => {
     void startPreview();
@@ -65,10 +65,13 @@ export function LockedModelPreview({
     };
   }, [startPreview]);
 
-  // The mesh finished loading (viewer fires "load"): hand over to the
-  // countdown. A load error hands over to the purchase panel immediately.
+  // Mesh load/error handling. The listeners must stay attached through the
+  // preview phase too — an error after the mesh loaded (WebGL loss, stream
+  // interruption) previously fell on deaf ears and left a broken teaser on
+  // screen forever. Load only advances from loading → preview; any error
+  // hands over to the purchase panel.
   useEffect(() => {
-    if (phase !== "loading") return;
+    if (phase !== "loading" && phase !== "preview") return;
     const viewer = viewerRef.current;
     if (!viewer) return;
     const onLoaded = () => {
@@ -110,8 +113,8 @@ export function LockedModelPreview({
   if (phase === "requesting") {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-        <div className="size-8 animate-spin rounded-pill border-2 border-copper-400 border-t-transparent" />
-        <p className="font-mono text-xs uppercase tracking-wider text-limestone-300">
+        <div className="size-8 animate-spin rounded-pill border-2 border-[#FF7A00] border-t-transparent" />
+        <p className="font-mono text-xs uppercase tracking-wider text-[#8a5a2b]">
           Starting your free preview…
         </p>
       </div>
@@ -130,15 +133,15 @@ export function LockedModelPreview({
           ar
           ar-modes="webxr scene-viewer quick-look"
           environment-image="neutral" shadow-intensity="1" shadow-softness="0.8" exposure="1.15"
-          style={{ width: "100%", height: 440, background: "radial-gradient(circle at 50% 35%, #8a93a0, #454c58)" }}
+          style={{ width: "100%", height: 440, background: "radial-gradient(circle at 50% 35%, #ffffff, #e3ddd2)" }}
         />
         {!modelLoaded && (
           <div
             data-testid="preview-loading"
-            className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#454c58]"
+            className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/85 backdrop-blur-[2px]"
           >
-            <Loader2 className="size-8 animate-spin text-copper-400" />
-            <p className="font-mono text-xs uppercase tracking-wider text-limestone-200">
+            <Loader2 className="size-8 animate-spin text-[#FF7A00]" />
+            <p className="font-mono text-xs uppercase tracking-wider text-[#7a5a3a]">
               {loading ? "Loading the model — your 20 seconds start after this…" : "Loading the model…"}
             </p>
           </div>
@@ -146,13 +149,13 @@ export function LockedModelPreview({
         <div
           role="timer"
           data-testid="preview-countdown"
-          className="absolute top-3 left-3 flex items-center gap-2 rounded-pill bg-ink-950/80 px-3 py-1.5 font-mono text-xs text-limestone-100 backdrop-blur-sm"
+          className="absolute top-3 left-3 flex items-center gap-2 rounded-pill bg-[#2b1608]/85 px-3 py-1.5 font-mono text-xs text-orange-50 backdrop-blur-sm"
         >
-          <Lock className="size-3.5 text-copper-300" />
+          <Lock className="size-3.5 text-[#FF7A00]" />
           {loading ? "Loading model…" : `Free preview: ${secondsLeft}s`}
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-limestone-300">
+          <p className="text-xs text-[#7a5a3a]">
             {loading
               ? "Your 20 seconds start once the model has loaded."
               : "Like it? Buy it to keep full 3D/AR access."}
@@ -160,7 +163,7 @@ export function LockedModelPreview({
           <button
             type="button"
             onClick={stopPreview}
-            className="rounded-pill bg-copper-500 px-5 py-2.5 font-mono text-xs uppercase text-limestone-50"
+            className="rounded-pill bg-[#FF7A00] px-5 py-2.5 font-mono text-xs uppercase text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#e66a00] hover:shadow-[0_8px_20px_rgba(255,122,0,0.4)] active:scale-95"
           >
             Buy now — ₹{price}
           </button>
@@ -173,33 +176,33 @@ export function LockedModelPreview({
   return (
     <div data-testid="purchase-panel" className="py-2">
       {error && (
-        <p role="alert" className="mb-3 rounded-lg bg-amber-500/10 p-2 text-xs text-amber-300">
+        <p role="alert" className="mb-3 rounded-lg bg-amber-500/15 p-2 text-xs text-amber-700">
           {error}
         </p>
       )}
-      <div className="mb-4 flex items-center justify-center gap-2 text-sm text-limestone-300">
-        <Lock className="size-4" />
+      <div className="mb-4 flex items-center justify-center gap-2 text-sm text-[#7a5a3a]">
+        <Lock className="size-4 text-[#FF7A00]" />
         The preview ended. Buy the model to keep full 3D/AR access.
       </div>
       {isAuthenticated ? (
         <ModelPurchaseCard modelId={modelId} onUnlocked={onUnlocked} />
       ) : (
         <div className="flex flex-col items-center justify-center gap-4 py-6 text-center">
-          <p className="max-w-md text-sm text-limestone-300">
+          <p className="max-w-md text-sm text-[#7a5a3a]">
             Sign in with the account that bought it — or create one — to unlock
             this model in 3D and AR.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <a
               href="/login"
-              className="rounded-pill bg-copper-500 px-5 py-2.5 font-mono text-xs uppercase text-limestone-50"
+              className="rounded-pill bg-[#FF7A00] px-5 py-2.5 font-mono text-xs uppercase text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#e66a00] hover:shadow-[0_8px_20px_rgba(255,122,0,0.4)] active:scale-95"
             >
               Sign in to buy
             </a>
             <button
               type="button"
               onClick={() => void startPreview()}
-              className="rounded-pill border border-limestone-100/25 px-5 py-2.5 font-mono text-xs uppercase text-limestone-200"
+              className="rounded-pill border border-orange-300 px-5 py-2.5 font-mono text-xs uppercase text-[#b35a00] transition-all duration-200 hover:-translate-y-0.5 hover:bg-orange-50 active:scale-95"
             >
               Preview again
             </button>
