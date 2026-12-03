@@ -19,7 +19,12 @@ export function activeWorkspaceLink(items: SidebarItem[], pathname: string) {
         });
     }
   }
-  return matches.sort((a, b) => b.link.to.length - a.link.to.length)[0];
+  // Rank by the effective match prefix (matchPrefix when set, else `to`) —
+  // the longest matching prefix is the most specific section and wins, so
+  // e.g. /admin/courses/categories highlights Categories, not All courses.
+  return matches.sort(
+    (a, b) => (b.link.matchPrefix ?? b.link.to).length - (a.link.matchPrefix ?? a.link.to).length,
+  )[0];
 }
 
 /** Local navigation keeps related tasks one click away. */

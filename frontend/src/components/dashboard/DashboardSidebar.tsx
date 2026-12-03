@@ -112,6 +112,27 @@ function isActive(item: SidebarLink, pathname: string): boolean {
   return pathname === item.to || pathname.startsWith(item.to + '/')
 }
 
+/**
+ * Within a group, several children can prefix-match the same URL (e.g.
+ * "All courses" on /admin/courses/* also matches /admin/courses/tags).
+ * Only the MOST SPECIFIC match may highlight — the one whose effective
+ * prefix is longest — so nested sections stay independent of their parent
+ * list item. Returns undefined when no child matches.
+ */
+function mostSpecificChild(children: SidebarLink[], pathname: string): SidebarLink | undefined {
+  let best: SidebarLink | undefined
+  let bestLen = -1
+  for (const child of children) {
+    if (!isActive(child, pathname)) continue
+    const len = (child.matchPrefix ?? child.to).length
+    if (len > bestLen) {
+      best = child
+      bestLen = len
+    }
+  }
+  return best
+}
+
 // ---------------------------------------------------------------------------
 // Sidebar
 // ---------------------------------------------------------------------------
@@ -432,8 +453,10 @@ const SidebarLinkNode: React.FC<{
   collapsed: boolean
   /** When inside a group submenu, indents and trims styling. */
   inGroup?: boolean
-}> = ({ link, pathname, collapsed, inGroup = false }) => {
-  const active = isActive(link, pathname)
+  /** Group nodes pass the winner of mostSpecificChild; standalone links self-compute. */
+  activeOverride?: boolean
+}> = ({ link, pathname, collapsed, inGroup = false, activeOverride }) => {
+  const active = activeOverride ?? isActive(link, pathname)
   const Icon = link.icon
   return (
     <Link
@@ -481,7 +504,8 @@ const SidebarGroupNode: React.FC<{
   onToggle: () => void
 }> = ({ group, pathname, collapsed, isOpen, onToggle }) => {
   const Icon = group.icon
-  const anyChildActive = group.children.some((c) => isActive(c, pathname))
+  const activeChild = mostSpecificChild(group.children, pathname)
+  const anyChildActive = activeChild !== undefined
   return (
     <div>
       <button
@@ -523,7 +547,7 @@ const SidebarGroupNode: React.FC<{
             className="overflow-hidden mt-0.5 space-y-0.5"
           >
             {group.children.map((c) => (
-              <SidebarLinkNode key={c.to} link={c} pathname={pathname} collapsed={false} inGroup />
+              <SidebarLinkNode key={c.to} link={c} pathname={pathname} collapsed={false} inGroup activeOverride={activeChild === c} />
             ))}
           </motion.div>
         )}
