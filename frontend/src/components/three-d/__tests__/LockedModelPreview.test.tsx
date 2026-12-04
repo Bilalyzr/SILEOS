@@ -67,6 +67,11 @@ describe('LockedModelPreview — the 20-second teaser', () => {
     renderPanel()
     await screen.findByTestId('preview-loading')
     meshLoaded()
+    // The load/error listeners attach in an effect that runs after the
+    // loading-phase render — firing the error before the countdown shows
+    // "Free preview" races the attach and strands the component in loading.
+    const timer = await screen.findByRole('timer')
+    await waitFor(() => expect(timer).toHaveTextContent('Free preview'))
     const viewer = document.querySelector('model-viewer') as Element
     fireEvent(viewer, new Event('error'))
 

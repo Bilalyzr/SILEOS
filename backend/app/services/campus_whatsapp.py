@@ -107,6 +107,30 @@ def contact_status(contact):
     }
 
 
+def save_phone(db, user_id, phone):
+    """Save or update a user's WhatsApp number without requiring provider opt-in."""
+
+    row = db.query(WhatsAppContact).filter_by(user_id=user_id).with_for_update().first()
+    if not row:
+        row = WhatsAppContact(
+            user_id=user_id,
+            phone=phone,
+            status="not_started",
+        )
+        db.add(row)
+    elif row.phone != phone:
+        row.phone = phone
+        if row.status in ("pending", "confirmed"):
+            row.status = "not_started"
+            row.challenge = None
+            row.expires_at = None
+            row.consent_at = None
+            _cancel_undispatched_for_users(db, [user_id])
+    db.commit()
+    db.refresh(row)
+    return contact_status(row)
+
+
 def begin_opt_in(db, user_id, phone):
     """Start signed inbound verification for one SashaInfinity account."""
 

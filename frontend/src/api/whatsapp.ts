@@ -91,6 +91,12 @@ export interface WhatsAppCampaignCreate {
 export const whatsappApi = {
   status: async () =>
     (await api.get<WhatsAppAccountStatus>("/whatsapp/status")).data,
+  savePhone: async (phone: string) =>
+    (
+      await api.put<WhatsAppAccountStatus>("/whatsapp/phone", {
+        phone,
+      })
+    ).data,
   optIn: async (phone: string) =>
     (
       await api.post<WhatsAppOptInResponse>("/whatsapp/opt-in", {

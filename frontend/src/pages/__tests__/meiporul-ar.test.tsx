@@ -147,7 +147,10 @@ describe("Meiporul model gallery", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Next model" }));
     fireEvent.keyDown(document, { key: "ArrowRight" });
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Close$/ }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // The panel plays a short exit animation before unmounting.
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
   });
 });
 

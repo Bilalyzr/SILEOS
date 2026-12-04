@@ -146,7 +146,7 @@ export default function LabsPage() {
                   title="Make a prediction. See what happens."
                   description="Explore interactive curriculum-connected learning labs on SashaInfinity."
                   variant="outline"
-                  className="rounded-pill border-limestone-100/25 text-limestone-50 hover:bg-limestone-50 hover:text-ink-900"
+                  className="rounded-pill border-limestone-100/25 bg-transparent text-limestone-50 hover:bg-limestone-50 hover:text-ink-900"
                 />
               </div>
             </div>
