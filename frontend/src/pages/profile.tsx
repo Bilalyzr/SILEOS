@@ -243,19 +243,48 @@ export function ProfilePage() {
   const handleSave = async () => {
     if (!editForm) return;
 
-    if (!editForm.first_name || !editForm.last_name) {
+    const firstName = (editForm.first_name || "").trim();
+    const lastName = (editForm.last_name || "").trim();
+    const phone = (editForm.phone || "").trim();
+
+    if (!firstName || !lastName) {
       toast.error("First name and last name are required");
       return;
     }
 
-    if (requiresCompletion && !editForm.phone) {
+    if (requiresCompletion && !phone) {
       toast.error("Phone number is required to complete your profile");
       return;
     }
 
+    if (phone && (phone.length < 10 || phone.length > 20)) {
+      toast.error("Phone number must be between 10 and 20 characters");
+      return;
+    }
+
+    const payload = {
+      first_name: firstName,
+      last_name: lastName,
+      phone,
+      description: editForm.description || "",
+      designation: (editForm.designation || "").trim(),
+      address: editForm.address || "",
+      city: (editForm.city || "").trim(),
+      state: (editForm.state || "").trim(),
+      country: (editForm.country || "").trim(),
+      postal_code: (editForm.postal_code || "").trim(),
+      profile_photo: editForm.profile_photo || "",
+      cover_photo: editForm.cover_photo || "",
+      facebook: (editForm.facebook || "").trim(),
+      twitter: (editForm.twitter || "").trim(),
+      linkedin: (editForm.linkedin || "").trim(),
+      website: (editForm.website || "").trim(),
+    };
+
     try {
-      const response = await api.put("/users/profile", editForm);
+      const response = await api.put("/users/profile", payload);
       setProfile(response.data);
+      setEditForm(response.data);
       setIsEditing(false);
 
       await useAuthStore.getState().checkAuth();
@@ -285,7 +314,16 @@ export function ProfilePage() {
       }
     } catch (error: any) {
       console.error("Error updating profile:", error);
-      toast.error(error.response?.data?.detail || "Failed to update profile");
+      const detail = error.response?.data?.detail;
+      const message = Array.isArray(detail)
+        ? detail
+            .map((item: { msg?: string }) => item?.msg)
+            .filter(Boolean)
+            .join(", ")
+        : typeof detail === "string"
+          ? detail
+          : undefined;
+      toast.error(message || "Failed to update profile");
     }
   };
 

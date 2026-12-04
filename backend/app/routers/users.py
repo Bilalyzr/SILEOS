@@ -85,17 +85,27 @@ async def update_user_profile(
             setattr(profile, field, value)
 
     # Update user display name if first/last name provided
-    if profile_data.first_name and profile_data.last_name:
-        current_user.display_name = f"{profile_data.first_name} {profile_data.last_name}"
+    first = (profile.first_name or "").strip()
+    last = (profile.last_name or "").strip()
+    if first and last:
+        current_user.display_name = f"{first} {last}"
 
     # Mark profile as completed if mandatory fields are filled
     # Mandatory fields: first_name, last_name, phone
-    if (profile.first_name and profile.last_name and profile.phone):
+    if first and last and (profile.phone or "").strip():
         current_user.profile_completed = True
         print(f"✅ Profile completed for user: {current_user.user_email}")
 
-    db.commit()
-    db.refresh(profile)
+    try:
+        db.commit()
+        db.refresh(profile)
+    except Exception as exc:
+        db.rollback()
+        logging.getLogger(__name__).exception("Failed to update user profile for user_id=%s", current_user.id)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unable to save profile changes. Please check your input values.",
+        ) from exc
 
     return UserService.format_user_profile_response(current_user, profile)
 

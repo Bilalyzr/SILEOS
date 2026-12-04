@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Bell,
@@ -54,6 +54,8 @@ const STATE_COPY = {
   },
 } as const;
 
+const PHONE_PATTERN = /^\+[1-9][0-9]{7,14}$/;
+
 export function WhatsAppPreferenceCard() {
   const query = useQuery({
     queryKey: ["whatsapp-account-status"],
@@ -62,14 +64,41 @@ export function WhatsAppPreferenceCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [pendingUrl, setPendingUrl] = useState<string | null>(null);
+  const [phone, setPhone] = useState("");
 
-  async function submitOptIn(form: HTMLFormElement) {
-    const fields = new FormData(form);
-    const phone = String(fields.get("phone") || "").trim();
+  useEffect(() => {
+    setPhone(query.data?.phone || "");
+  }, [query.data?.phone]);
+
+  async function savePhone() {
+    const trimmed = phone.trim();
+    if (!PHONE_PATTERN.test(trimmed)) {
+      setError(
+        "Use international format without spaces, for example +919876543210.",
+      );
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      const result = await whatsappApi.optIn(phone);
+      await whatsappApi.savePhone(trimmed);
+      setPendingUrl(null);
+      await query.refetch();
+      toast.success("WhatsApp number saved.");
+    } catch (cause) {
+      setError(readableError(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitOptIn(form: HTMLFormElement) {
+    const fields = new FormData(form);
+    const submittedPhone = String(fields.get("phone") || phone).trim();
+    setBusy(true);
+    setError("");
+    try {
+      const result = await whatsappApi.optIn(submittedPhone);
       setPendingUrl(result.click_to_chat_url);
       await query.refetch();
       toast.success(
@@ -232,59 +261,72 @@ export function WhatsAppPreferenceCard() {
         </div>
       </div>
 
-      {!canWithdraw && (
-        <form
-          className={`campus-form mt-5 max-w-2xl${available ? "" : " campus-form-unavailable"}`}
-          aria-label={
-            available
-              ? undefined
-              : "WhatsApp opt-in is unavailable until the provider connection is finished"
-          }
-          onSubmit={(event) => {
-            event.preventDefault();
+      <form
+        className="campus-form mt-5 max-w-2xl"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (canWithdraw || !available) {
+            void savePhone();
+          } else {
             void submitOptIn(event.currentTarget);
-          }}
-        >
-          <label>
-            My WhatsApp number
-            <input
-              name="phone"
-              aria-label="My WhatsApp number"
-              type="tel"
-              inputMode="tel"
-              required
-              disabled={!available}
-              pattern="^\+[1-9][0-9]{7,14}$"
-              title="Use international format without spaces, for example +919876543210"
-              defaultValue={status.phone || ""}
-              placeholder="+919876543210"
-            />
-          </label>
-          <label
-            className="campus-check"
-            title={
-              available
-                ? undefined
-                : "Not selectable yet — the WhatsApp business connection is not finished. Watch this page; it unlocks automatically when it is."
-            }
+          }
+        }}
+      >
+        <label>
+          My WhatsApp number
+          <input
+            name="phone"
+            aria-label="My WhatsApp number"
+            type="tel"
+            inputMode="tel"
+            required
+            pattern="^\+[1-9][0-9]{7,14}$"
+            title="Use international format without spaces, for example +919876543210"
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+            placeholder="+919876543210"
+          />
+        </label>
+        {!canWithdraw && (
+          <>
+            <label
+              className="campus-check"
+              title={
+                available
+                  ? undefined
+                  : "Not selectable yet — the WhatsApp business connection is not finished. Watch this page; it unlocks automatically when it is."
+              }
+            >
+              <input type="checkbox" required={available} disabled={!available} />
+              I agree to receive useful SashaInfinity updates on WhatsApp.
+              {!available && (
+                <span className="campus-check-reason">
+                  Unavailable until setup finishes — see the notice above.
+                </span>
+              )}
+            </label>
+            <p className="campus-notice">
+              After continuing, send the prepared JOIN message from this number
+              to confirm that it belongs to you.
+            </p>
+          </>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            variant={canWithdraw || !available ? "default" : "outline"}
+            loading={busy}
+            onClick={() => void savePhone()}
           >
-            <input type="checkbox" required disabled={!available} />
-            I agree to receive useful SashaInfinity updates on WhatsApp.
-            {!available && (
-              <span className="campus-check-reason">
-                Unavailable until setup finishes — see the notice above.
-              </span>
-            )}
-          </label>
-          <p className="campus-notice">
-            After continuing, send the prepared JOIN message from this number
-            to confirm that it belongs to you.
-          </p>
-          <Button type="submit" loading={busy} disabled={!available}>
-            Continue with WhatsApp
+            {status.phone ? "Update number" : "Save number"}
           </Button>
-        </form>
-      )}
+          {!canWithdraw && (
+            <Button type="submit" loading={busy} disabled={!available}>
+              Continue with WhatsApp
+            </Button>
+          )}
+        </div>
+      </form>
     </section>
   );
 }

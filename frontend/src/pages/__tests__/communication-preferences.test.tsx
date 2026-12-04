@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   status: vi.fn(),
+  savePhone: vi.fn(),
   optIn: vi.fn(),
   optOut: vi.fn(),
   adminOverview: vi.fn(),
@@ -258,9 +259,24 @@ describe("account-wide communication preferences", () => {
       screen.getByRole("button", { name: /continue with WhatsApp/i }),
     ).toBeDisabled();
     expect(screen.queryByText(/WHATSAPP_ACCESS_TOKEN/)).not.toBeInTheDocument();
+
+    const phoneInput = screen.getByLabelText("My WhatsApp number");
+    expect(phoneInput).toBeEnabled();
+    mocks.savePhone.mockResolvedValue({
+      ...baseStatus,
+      configured: false,
+      business_phone_configured: false,
+      webhook_ready: false,
+      phone: "+919876543210",
+    });
+    fireEvent.change(phoneInput, { target: { value: "+919876543210" } });
+    fireEvent.click(screen.getByRole("button", { name: /save number/i }));
+    await waitFor(() =>
+      expect(mocks.savePhone).toHaveBeenCalledWith("+919876543210"),
+    );
   });
 
-  it("lets a confirmed member withdraw their permission", async () => {
+  it("lets a confirmed member update their number or withdraw permission", async () => {
     mocks.status.mockResolvedValue({
       ...baseStatus,
       opted_in: true,
@@ -268,8 +284,22 @@ describe("account-wide communication preferences", () => {
       phone: "+919876543210",
       consent_at: "2026-09-10T10:00:00Z",
     });
+    mocks.savePhone.mockResolvedValue({
+      ...baseStatus,
+      opted_in: false,
+      contact_status: "not_started",
+      phone: "+919876500000",
+    });
     mocks.optOut.mockResolvedValue({ status: "revoked" });
     mount();
+
+    const phoneInput = await screen.findByLabelText("My WhatsApp number");
+    expect(phoneInput).toHaveValue("+919876543210");
+    fireEvent.change(phoneInput, { target: { value: "+919876500000" } });
+    fireEvent.click(screen.getByRole("button", { name: /update number/i }));
+    await waitFor(() =>
+      expect(mocks.savePhone).toHaveBeenCalledWith("+919876500000"),
+    );
 
     fireEvent.click(
       await screen.findByRole("button", { name: /turn off WhatsApp updates/i }),

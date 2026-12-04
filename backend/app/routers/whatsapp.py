@@ -130,6 +130,17 @@ def whatsapp_status(db: Session = Depends(get_db), user=Current):
     return result
 
 
+@router.put("/phone")
+def whatsapp_save_phone(
+    data: WhatsAppOptIn,
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    result = whatsapp_svc.configuration_status()
+    result.update(whatsapp_svc.save_phone(db, user.id, data.phone))
+    return result
+
+
 @router.post("/opt-in")
 def whatsapp_opt_in(
     data: WhatsAppOptIn,

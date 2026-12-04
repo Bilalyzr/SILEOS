@@ -3,30 +3,33 @@ User Schemas - Pydantic models for user endpoints
 """
 
 import re
-from pydantic import BaseModel, EmailStr, validator
+from pydantic import BaseModel, EmailStr, Field, validator
 from typing import Dict, List, Optional, Any
 from datetime import datetime
 
 class UserProfileUpdate(BaseModel):
-    first_name: Optional[str] = None
-    last_name: Optional[str] = None
-    phone: Optional[str] = None
+    first_name: Optional[str] = Field(None, max_length=255)
+    last_name: Optional[str] = Field(None, max_length=255)
+    phone: Optional[str] = Field(None, max_length=20)
     description: Optional[str] = None
-    designation: Optional[str] = None
+    designation: Optional[str] = Field(None, max_length=255)
     address: Optional[str] = None
-    city: Optional[str] = None
-    state: Optional[str] = None
-    country: Optional[str] = None
-    postal_code: Optional[str] = None
-    profile_photo: Optional[str] = None
-    cover_photo: Optional[str] = None
-    facebook: Optional[str] = None
-    twitter: Optional[str] = None
-    linkedin: Optional[str] = None
-    website: Optional[str] = None
+    city: Optional[str] = Field(None, max_length=100)
+    state: Optional[str] = Field(None, max_length=100)
+    country: Optional[str] = Field(None, max_length=100)
+    postal_code: Optional[str] = Field(None, max_length=20)
+    profile_photo: Optional[str] = Field(None, max_length=255)
+    cover_photo: Optional[str] = Field(None, max_length=255)
+    facebook: Optional[str] = Field(None, max_length=255)
+    twitter: Optional[str] = Field(None, max_length=255)
+    linkedin: Optional[str] = Field(None, max_length=255)
+    website: Optional[str] = Field(None, max_length=255)
 
     @validator('phone')
     def validate_phone(cls, v):
+        if v is None:
+            return v
+        v = v.strip()
         if v and len(v) < 10:
             raise ValueError('Phone number must be at least 10 digits')
         return v
