@@ -31,16 +31,44 @@ LIMITS = {
     "enterprise": {"members": 10000, "batches": 1000, "courses": 2000},
 }
 
-# Campus platform administrators operate on EVERY institution (support, plan
-# approval, billing recovery). This is a Campus-only role, signed in through
-# /campus/login. LMS admin/superadmin deliberately have NO Campus access so the
-# two products keep separate administrators and separate redirects.
-PLATFORM_ADMIN_ROLES = ("campus_admin",)
+# The Campus superadmin operates on EVERY institution (creates them, support,
+# plan approval, billing recovery, overseeing every campus-level account).
+# This is a Campus-only role, signed in through /campus/login. LMS
+# admin/superadmin deliberately have NO Campus access so the two products keep
+# separate administrators and separate redirects.
+PLATFORM_ADMIN_ROLES = ("camp_superadmin",)
+
+# Only the Campus superadmin may create institutions (2026-12-03 role
+# structure). `create()` enforces this; tests open it up via the conftest
+# `_open_campus_creation` fixture because most suites need a workspace.
+INSTITUTION_CREATORS = PLATFORM_ADMIN_ROLES
 
 # Campus-only account roles. They are separate from the LMS `instructor` and
 # `student` roles so Campus sign-ins never collide with LMS dashboards.
-CAMP_ACCOUNT_ROLES = {"admin": "camp_admin", "teacher": "camp_teacher", "student": "camp_student"}
-CAMP_ONLY_ROLES = ("campus_admin", "camp_admin", "camp_teacher", "camp_student")
+CAMP_ACCOUNT_ROLES = {
+    "admin": "camp_admin",
+    "teacher": "camp_teacher",
+    "student": "camp_student",
+    "parent": "camp_parent",
+}
+CAMP_ONLY_ROLES = (
+    "camp_superadmin",
+    "camp_admin",
+    "camp_teacher",
+    "camp_student",
+    "camp_parent",
+)
+
+# Who may mint which kind of Camp ID, keyed by the actor's institution role.
+# The first Camp-Admin minted in an institution without a human owner becomes
+# that institution's Owner (see create_camp_account).
+CAMP_ID_HIERARCHY = {
+    "owner": ("admin", "teacher", "parent", "student"),
+    "admin": ("teacher", "parent", "student"),
+    "teacher": ("student",),
+    "parent": ("student",),
+}
+CAMP_ID_CREATORS = ("owner", "admin", "teacher", "parent")
 
 
 class _PlatformAdminMember:
@@ -175,8 +203,11 @@ def serialize(inst, role):
 
 def create(db, user, data):
     verified(user)
-    if getattr(user, "role", None) in ("camp_admin", "camp_teacher", "camp_student"):
-        raise HTTPException(403, "Camp accounts cannot create institutions.")
+    # Exclusive to the Campus superadmin (2026-12-03 role structure): it is the
+    # only account that may create institutions. Tests open this up via the
+    # conftest `_open_campus_creation` fixture (tests/conftest.py).
+    if getattr(user, "role", None) not in INSTITUTION_CREATORS:
+        raise HTTPException(403, "Only the Campus superadmin can create institutions.")
     # Lock the account to serialize workspace creation for one owner.
     db.query(User).filter_by(id=user.id).with_for_update().one()
     if (
@@ -195,15 +226,19 @@ def create(db, user, data):
     from app.services.platform_tenant_service import provision_institution
 
     provision_institution(db, inst, user)
-    db.add(
-        InstitutionMember(
-            institution_id=inst.id,
-            user_id=user.id,
-            role="owner",
-            status="active",
-            department="",
+    if getattr(user, "role", None) not in PLATFORM_ADMIN_ROLES:
+        # The human creator becomes the owner member. The Campus superadmin
+        # never takes a member row — its stand-in grants access everywhere, and
+        # the first Camp-Admin it mints becomes the institution's human Owner.
+        db.add(
+            InstitutionMember(
+                institution_id=inst.id,
+                user_id=user.id,
+                role="owner",
+                status="active",
+                department="",
+            )
         )
-    )
     audit(db, inst.id, user, "institution.created", inst.name)
     save(db)
     return serialize(inst, "owner")
@@ -276,15 +311,21 @@ def invite(db, institution_id, user, data, commit=True):
 
 
 def create_camp_account(db, institution_id, actor, data):
-    """Create a Campus-only sign-in (Camp-Teacher / Camp-Student) and add it to this institution.
+    """Create a Campus-only sign-in (Camp-Admin / Camp-Teacher / Camp-Parent /
+    Camp-Student) and add it to this institution.
 
-    Returns a one-time password for the manager to hand over; it is never stored
-    in readable form or written to the audit log.
+    Hierarchy (2026-12-03 role structure): the Owner and the Campus superadmin
+    may mint every kind; an Admin mints teachers, parents and students; a
+    Teacher or a Parent mints students only. Returns a one-time password for
+    hand-over; it is never stored in readable form or written to the audit log.
     """
     verified(actor)
-    inst, member = scope(db, institution_id, actor, MANAGERS, lock=True)
-    if data.role == "admin" and member.role != "owner":
-        raise HTTPException(403, "Only the institution owner can create a Camp-Admin.")
+    inst, member = scope(db, institution_id, actor, CAMP_ID_CREATORS, lock=True)
+    allowed = CAMP_ID_HIERARCHY.get(member.role, ())
+    if data.role not in allowed:
+        raise HTTPException(
+            403, "Your institution role cannot create this kind of Camp ID."
+        )
     email = str(data.email).lower()
     if db.query(User).filter(func.lower(User.user_email) == email).first():
         raise HTTPException(
@@ -309,20 +350,42 @@ def create_camp_account(db, institution_id, actor, data):
     )
     db.add(account)
     db.flush()
+    member_role = data.role
+    if data.role == "admin":
+        has_owner = (
+            db.query(InstitutionMember)
+            .filter_by(institution_id=inst.id, role="owner", status="active")
+            .first()
+        )
+        if not has_owner:
+            # The first Camp-Admin minted in an institution without a human
+            # owner (i.e. created by the Campus superadmin) becomes the Owner.
+            member_role = "owner"
     db.add(
         InstitutionMember(
             institution_id=inst.id,
             user_id=account.id,
-            role=data.role,
+            role=member_role,
             department=data.department,
             status="active",
         )
     )
-    from app.services.platform_tenant_service import sync_institution_member
+    if member.role == "parent" and data.role == "student":
+        # A Camp-Parent minting a student is its guardian: link them at once,
+        # so the parent manages this child without a separate approval round.
+        from app.models.campus_operations import ParentStudent
 
-    sync_institution_member(
-        db, institution=inst, user_id=account.id, role=data.role, status="active"
-    )
+        db.add(
+            ParentStudent(parent_user_id=actor.id, student_user_id=account.id)
+        )
+    if data.role != "parent":
+        # Parents are not mirrored into the platform tenant: the tenant kernel's
+        # role vocabulary has no parent role and parents hold no licences.
+        from app.services.platform_tenant_service import sync_institution_member
+
+        sync_institution_member(
+            db, institution=inst, user_id=account.id, role=member_role, status="active"
+        )
     audit(db, inst.id, actor, "member.account_created", f"{email} · {account_role}")
     save(db)
     return {
@@ -330,9 +393,182 @@ def create_camp_account(db, institution_id, actor, data):
         "email": email,
         "display_name": data.full_name,
         "account_role": account_role,
-        "institution_role": data.role,
+        "institution_role": member_role,
         "temporary_password": password,
     }
+
+
+def _institution_students(db, institution_id):
+    """Active student members of one institution, with their account rows."""
+    return (
+        db.query(InstitutionMember, User)
+        .join(User, InstitutionMember.user_id == User.id)
+        .filter(
+            InstitutionMember.institution_id == institution_id,
+            InstitutionMember.role == "student",
+            InstitutionMember.status == "active",
+        )
+        .order_by(InstitutionMember.id)
+        .all()
+    )
+
+
+def list_students(db, institution_id, actor):
+    """Students a Camp-Teacher or Camp-Parent may see.
+
+    Teachers and managers see every student of the institution; a parent sees
+    only the children linked to them through parent_students.
+    """
+    verified(actor)
+    inst, member = scope(db, institution_id, actor, CAMP_ID_CREATORS)
+    rows = _institution_students(db, inst.id)
+    if member.role == "parent":
+        from app.models.campus_operations import ParentStudent
+
+        linked = {
+            row.student_user_id
+            for row in db.query(ParentStudent)
+            .filter(ParentStudent.parent_user_id == actor.id)
+            .all()
+        }
+        rows = [(m, u) for (m, u) in rows if u.id in linked]
+    return [
+        {
+            "member_id": m.id,
+            "user_id": u.id,
+            "full_name": u.display_name,
+            "email": u.user_email,
+            "department": m.department or "",
+            "camp_role": u.role,
+        }
+        for (m, u) in rows
+    ]
+
+
+def reset_student_password(db, institution_id, actor, member_id):
+    """Issue a fresh one-time password for a student's Camp ID.
+
+    Teachers may reset any student of their institution; a parent only their
+    own linked children. Never stored readable, never written to the audit
+    detail — the same rule as Camp ID creation.
+    """
+    verified(actor)
+    inst, member = scope(db, institution_id, actor, CAMP_ID_CREATORS, lock=True)
+    target = (
+        db.query(InstitutionMember)
+        .filter_by(id=member_id, institution_id=inst.id, role="student")
+        .first()
+    )
+    if not target:
+        raise HTTPException(404, "Student not found.")
+    student = db.query(User).filter_by(id=target.user_id).first()
+    if not student or student.role != "camp_student":
+        raise HTTPException(404, "Student not found.")
+    if member.role == "parent":
+        from app.models.campus_operations import ParentStudent
+
+        linked = (
+            db.query(ParentStudent)
+            .filter_by(parent_user_id=actor.id, student_user_id=student.id)
+            .first()
+        )
+        if not linked:
+            raise HTTPException(
+                403, "You can only manage the students linked to you."
+            )
+    password = secrets.token_urlsafe(10)
+    student.user_pass = get_password_hash(password)
+    audit(db, inst.id, actor, "member.password_reset", student.user_email)
+    save(db)
+    return {
+        "user_id": student.id,
+        "email": student.user_email,
+        "display_name": student.display_name,
+        "temporary_password": password,
+    }
+
+
+def link_parent_child(db, institution_id, actor, parent_member_id, student_member_id):
+    """Link an existing Camp-Student to a Camp-Parent (managers only)."""
+    verified(actor)
+    inst, _member = scope(db, institution_id, actor, MANAGERS, lock=True)
+    from app.models.campus_operations import ParentStudent
+
+    parent_member = (
+        db.query(InstitutionMember)
+        .filter_by(id=parent_member_id, institution_id=inst.id, role="parent")
+        .first()
+    )
+    student_member = (
+        db.query(InstitutionMember)
+        .filter_by(id=student_member_id, institution_id=inst.id, role="student")
+        .first()
+    )
+    if not parent_member or not student_member:
+        raise HTTPException(404, "Parent or student not found.")
+    if (
+        db.query(ParentStudent)
+        .filter_by(
+            parent_user_id=parent_member.user_id,
+            student_user_id=student_member.user_id,
+        )
+        .first()
+    ):
+        return {"linked": True, "already": True}
+    db.add(
+        ParentStudent(
+            parent_user_id=parent_member.user_id,
+            student_user_id=student_member.user_id,
+        )
+    )
+    audit(
+        db,
+        inst.id,
+        actor,
+        "member.parent_linked",
+        f"parent {parent_member.user_id} → student {student_member.user_id}",
+    )
+    save(db)
+    return {"linked": True, "already": False}
+
+
+def unlink_parent_child(db, institution_id, actor, parent_member_id, student_member_id):
+    """Remove a Camp-Parent ↔ Camp-Student link (managers only)."""
+    verified(actor)
+    inst, _member = scope(db, institution_id, actor, MANAGERS, lock=True)
+    from app.models.campus_operations import ParentStudent
+
+    parent_member = (
+        db.query(InstitutionMember)
+        .filter_by(id=parent_member_id, institution_id=inst.id, role="parent")
+        .first()
+    )
+    student_member = (
+        db.query(InstitutionMember)
+        .filter_by(id=student_member_id, institution_id=inst.id, role="student")
+        .first()
+    )
+    if not parent_member or not student_member:
+        raise HTTPException(404, "Parent or student not found.")
+    row = (
+        db.query(ParentStudent)
+        .filter_by(
+            parent_user_id=parent_member.user_id,
+            student_user_id=student_member.user_id,
+        )
+        .first()
+    )
+    if row:
+        db.delete(row)
+        audit(
+            db,
+            inst.id,
+            actor,
+            "member.parent_unlinked",
+            f"parent {parent_member.user_id} ✕ student {student_member.user_id}",
+        )
+        save(db)
+    return {"linked": False}
 
 
 def pending_invites(db, user):

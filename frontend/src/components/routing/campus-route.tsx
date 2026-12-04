@@ -8,8 +8,9 @@ import { InfinityTrace } from "@/components/loading/InfinityTrace"
  * Guard for every Campus workspace route (/institutions/*).
  *
  * Campus has its own sign-in (/campus/login) and its own administrators
- * (`campus_admin`). LMS admin/superadmin are sent back to their own dashboard,
- * so the two products never share an administrator or bounce into each other.
+ * (`camp_superadmin`, plus the camp_admin/teacher/parent/student accounts).
+ * LMS admin/superadmin are sent back to their own dashboard, so the two
+ * products never share an administrator or bounce into each other.
  */
 export const CampusRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, isLoading, hasResolvedAuth, user } = useAuth()

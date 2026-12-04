@@ -114,6 +114,9 @@ def ensure_schema():
         "ALTER TABLE three_d_models ADD COLUMN IF NOT EXISTS collection VARCHAR(40)",
         "ALTER TABLE three_d_models ADD COLUMN IF NOT EXISTS category VARCHAR(60)",
         "ALTER TABLE three_d_models ADD COLUMN IF NOT EXISTS description TEXT",
+        # campus role structure (2026-12-03): the platform role campus_admin is
+        # renamed camp_superadmin; idempotent data patch for existing installs
+        "UPDATE users SET role = 'camp_superadmin' WHERE role = 'campus_admin'",
     ]
 
     for stmt in statements:

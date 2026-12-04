@@ -169,6 +169,44 @@ def _isolate_redis():
         RedisClient._instance = previous
 
 
+class _OpenToNonCampRoles(tuple):
+    """Test wildcard: any role may create institutions EXCEPT camp roles.
+
+    Production allows only `camp_superadmin` (institution_service
+    .INSTITUTION_CREATORS). Most suites build their world through
+    `POST /api/v1/institutions` as an ordinary owner, so the guard is opened
+    here for plain LMS roles while camp_* accounts stay blocked — that is
+    what the existing "camp accounts cannot create institutions" assertions
+    expect. Tests that must see the exact production split use the
+    `strict_institution_creation` fixture.
+    """
+
+    def __contains__(self, item):
+        from app.services.institution_service import CAMP_ONLY_ROLES
+
+        return item not in CAMP_ONLY_ROLES
+
+
+@pytest.fixture(autouse=True)
+def _open_campus_creation(monkeypatch):
+    from app.services import institution_service as svc
+
+    monkeypatch.setattr(
+        svc, "INSTITUTION_CREATORS", _OpenToNonCampRoles(tuple(svc.PLATFORM_ADMIN_ROLES))
+    )
+
+
+@pytest.fixture
+def strict_institution_creation(monkeypatch):
+    """Restore the production guard: only camp_superadmin creates institutions.
+
+    Request this fixture in tests that assert the real 403/201 split.
+    """
+    from app.services import institution_service as svc
+
+    monkeypatch.setattr(svc, "INSTITUTION_CREATORS", tuple(svc.PLATFORM_ADMIN_ROLES))
+
+
 # ----- factory fixtures -----
 
 @pytest.fixture

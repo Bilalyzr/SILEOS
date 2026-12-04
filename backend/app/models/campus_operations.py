@@ -135,6 +135,25 @@ class ParentLinkRequest(Base):
     )
 
 
+class ParentStudent(Base):
+    """Approved parent ↔ student link.
+
+    Shared by the LMS parent portal (student-approved requests) and the Campus
+    OS camp_parent accounts (managers link, or a parent minting its own child).
+    A row's existence means the link is approved. Defined here (moved from
+    routers/parents.py) so the institution service can manage links too.
+    """
+
+    __tablename__ = "parent_students"
+    id = Column(Integer, primary_key=True, index=True)
+    parent_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    student_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    linked_at = Column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (
+        UniqueConstraint("parent_user_id", "student_user_id", name="uq_parent_student"),
+    )
+
+
 class CampusSubscription(Base):
     __tablename__ = "campus_subscriptions"
     id = Column(Integer, primary_key=True)

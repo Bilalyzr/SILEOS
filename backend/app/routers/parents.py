@@ -11,26 +11,15 @@ MSG91_API_KEY, digest preview always available in the parent dashboard.
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import func
 
-from app.core.database import Base, get_db
+from app.core.database import get_db
+from app.models.campus_operations import ParentStudent
 from app.models.user import User
 from app.services.auth_service import AuthService
 
 router = APIRouter()
-
-
-class ParentStudent(Base):
-    __tablename__ = "parent_students"
-    id = Column(Integer, primary_key=True, index=True)
-    parent_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
-    student_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
-    linked_at = Column(DateTime(timezone=True), server_default=func.now())
-    __table_args__ = (
-        UniqueConstraint("parent_user_id", "student_user_id", name="uq_parent_student"),
-    )
 
 
 def _linked_students(db: Session, parent: User):

@@ -67,6 +67,7 @@ const LAYOUTS: Record<string, RoleLayout> = {
         label: "Campus",
         icon: Users,
         items: [
+          { key: "students", label: "My students" },
           { key: "people", label: "Students & staff" },
           { key: "staff", label: "My leave & duty" },
           { key: "transport" },
@@ -75,6 +76,16 @@ const LAYOUTS: Record<string, RoleLayout> = {
       },
     ],
     after: [{ key: "resources" }],
+  },
+  parent: {
+    top: OVERVIEW,
+    groups: [
+      {
+        label: "Family",
+        icon: Users,
+        items: [{ key: "students", label: "My children" }],
+      },
+    ],
   },
   manager: {
     top: OVERVIEW,

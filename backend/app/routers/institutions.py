@@ -18,6 +18,7 @@ from app.schemas.institution import (
     AssignmentCreate,
     PlanRequestCreate,
     PlanRequestReview,
+    ParentChildLink,
 )
 from app.models.institution import (
     InstitutionInvite,
@@ -144,6 +145,56 @@ def create_camp_account(
     user=CurrentUser,
 ):
     return svc.create_camp_account(db, institution_id, user, data)
+
+
+@router.get("/{institution_id}/students")
+def list_students(
+    institution_id: int, db: Session = Depends(get_db), user=CurrentUser
+):
+    """Students a Camp-Teacher or Camp-Parent may manage (parent: own children)."""
+    return svc.list_students(db, institution_id, user)
+
+
+@router.post("/{institution_id}/students/{member_id}/reset-password", status_code=201)
+def reset_student_password(
+    institution_id: int,
+    member_id: int,
+    db: Session = Depends(get_db),
+    user=CurrentUser,
+):
+    """Fresh one-time password for a student Camp ID (teacher: any student,
+    parent: own linked children only)."""
+    return svc.reset_student_password(db, institution_id, user, member_id)
+
+
+@router.post("/{institution_id}/parents/{parent_member_id}/children", status_code=201)
+def link_parent_child(
+    institution_id: int,
+    parent_member_id: int,
+    data: ParentChildLink,
+    db: Session = Depends(get_db),
+    user=CurrentUser,
+):
+    """Link an existing Camp-Student to a Camp-Parent (managers only)."""
+    return svc.link_parent_child(
+        db, institution_id, user, parent_member_id, data.student_member_id
+    )
+
+
+@router.delete(
+    "/{institution_id}/parents/{parent_member_id}/children/{student_member_id}"
+)
+def unlink_parent_child(
+    institution_id: int,
+    parent_member_id: int,
+    student_member_id: int,
+    db: Session = Depends(get_db),
+    user=CurrentUser,
+):
+    """Remove a Camp-Parent ↔ Camp-Student link (managers only)."""
+    return svc.unlink_parent_child(
+        db, institution_id, user, parent_member_id, student_member_id
+    )
 
 
 @router.delete("/{institution_id}/invitations/{invite_id}")

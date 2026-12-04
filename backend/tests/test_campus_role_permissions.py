@@ -9,10 +9,12 @@ import pytest
 from app.models.institution import InstitutionMember
 
 ROOT = "/api/v1/institutions"
-ALL = ("owner", "admin", "teacher", "student")
+ALL = ("owner", "admin", "teacher", "parent", "student")
 STAFF = ("owner", "admin", "teacher")
 MANAGERS = ("owner", "admin")
 OWNER = ("owner",)
+# Teachers and parents manage student Camp IDs (2026-12-03 role structure).
+CREATORS = ("owner", "admin", "teacher", "parent")
 
 BATCH = {"name": "Batch X", "department": "", "academic_year": "2026-2027"}
 INVITE = {"email": "someone@college.edu", "role": "student"}
@@ -25,7 +27,11 @@ RULES = [
     # People and membership
     ("POST", "/invitations", INVITE, MANAGERS),
     ("PATCH", "/members/999999", {"role": "student", "status": "active"}, MANAGERS),
-    ("POST", "/accounts", {"full_name": "Camp Kid", "email": "kid@college.edu", "role": "student"}, MANAGERS),
+    ("POST", "/accounts", {"full_name": "Camp Kid", "email": "kid@college.edu", "role": "student"}, CREATORS),
+    ("GET", "/students", None, CREATORS),
+    ("POST", "/students/999999/reset-password", None, CREATORS),
+    ("POST", "/parents/999999/children", {"student_member_id": 1}, MANAGERS),
+    ("DELETE", "/parents/999999/children/999999", None, MANAGERS),
     # Batches and courses
     ("POST", "/batches", BATCH, MANAGERS),
     ("POST", "/batches/999999/members", {"member_ids": [1]}, MANAGERS),
@@ -63,8 +69,13 @@ def world(client, as_user, make_user, db):
     assert created.status_code == 201, created.text
     iid = created.json()["id"]
     users = {"owner": owner}
-    for role in ("admin", "teacher", "student"):
-        user = make_user(role="student", email=f"{role}@perm.edu")
+    for role, platform_role in (
+        ("admin", "student"),
+        ("teacher", "student"),
+        ("parent", "camp_parent"),
+        ("student", "student"),
+    ):
+        user = make_user(role=platform_role, email=f"{role}@perm.edu")
         db.add(InstitutionMember(institution_id=iid, user_id=user.id, role=role, status="active", department=""))
         users[role] = user
     db.commit()
@@ -120,26 +131,50 @@ def test_admin_cannot_demote_or_promote_other_admins(world, db, client, as_user)
     ).status_code != 403
 
 
-def test_platform_plan_queue_is_campus_admin_only(world, client, as_user, make_user):
+def test_platform_plan_queue_is_camp_superadmin_only(world, client, as_user, make_user):
     _, users = world
-    for role in ("owner", "admin", "teacher", "student"):
+    for role in ALL:
         as_user(users[role])
         assert client.get(f"{ROOT}/platform/plan-requests").status_code == 403
-    as_user(make_user(role="campus_admin", email="platform@perm.edu"))
+    as_user(make_user(role="camp_superadmin", email="platform@perm.edu"))
     assert client.get(f"{ROOT}/platform/plan-requests").status_code == 200
 
 
-def test_campus_admin_has_owner_powers_everywhere(world, client, as_user, make_user):
+def test_camp_superadmin_has_owner_powers_everywhere(world, client, as_user, make_user):
     iid, _ = world
-    as_user(make_user(role="campus_admin", email="platform2@perm.edu"))
+    as_user(make_user(role="camp_superadmin", email="platform2@perm.edu"))
     body = {"full_name": "Platform Made", "email": "pm@college.edu", "role": "admin"}
     assert client.post(f"{ROOT}/{iid}/accounts", json=body).status_code == 201
 
 
 def test_camp_roles_cannot_create_institutions(client, as_user, make_user):
-    for role in ("camp_admin", "camp_teacher", "camp_student"):
+    for role in ("camp_superadmin", "camp_admin", "camp_teacher", "camp_student", "camp_parent"):
         as_user(make_user(role=role, email=f"{role}@perm.edu"))
         response = client.post(
             ROOT, json={"name": "Nope College", "kind": "college", "academic_year": "2026-2027"}
         )
         assert response.status_code == 403, role
+
+
+def test_only_camp_superadmin_creates_institutions(
+    client, as_user, make_user, db, strict_institution_creation
+):
+    """Production guard: institution creation is exclusive to camp_superadmin."""
+    as_user(make_user(role="instructor", email="plain-owner@perm.edu"))
+    refused = client.post(
+        ROOT, json={"name": "Nope College", "kind": "college", "academic_year": "2026-2027"}
+    )
+    assert refused.status_code == 403
+    as_user(make_user(role="camp_superadmin", email="creator@perm.edu"))
+    created = client.post(
+        ROOT, json={"name": "Super College", "kind": "college", "academic_year": "2026-2027"}
+    )
+    assert created.status_code == 201, created.text
+    iid = created.json()["id"]
+    # The platform account never takes a member row — its stand-in is enough.
+    assert (
+        db.query(InstitutionMember)
+        .filter_by(institution_id=iid, role="owner")
+        .count()
+        == 0
+    )

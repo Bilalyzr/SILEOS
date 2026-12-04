@@ -36,7 +36,7 @@ describe("CampusRoute", () => {
     as("superadmin"); renderAt()
     expect(screen.getByText("lms superadmin dashboard")).toBeInTheDocument()
   })
-  it.each(["student", "instructor", "campus_admin"])("lets %s in", (role) => {
+  it.each(["student", "instructor", "camp_superadmin", "camp_parent"])("lets %s in", (role) => {
     as(role); renderAt()
     expect(screen.getByText("campus workspace")).toBeInTheDocument()
   })

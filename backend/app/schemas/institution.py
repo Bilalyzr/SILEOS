@@ -33,11 +33,13 @@ class InviteCreate(Command):
 
 
 class CampAccountCreate(Command):
-    """Create a Campus-only sign-in (Camp-Admin, Camp-Teacher or Camp-Student) for this institution."""
+    """Create a Campus-only sign-in (Camp-Admin, Camp-Teacher, Camp-Parent or
+    Camp-Student) for this institution. Who may mint which kind is the
+    CAMP_ID_HIERARCHY in the institution service."""
 
     full_name: str = Field(min_length=2, max_length=100)
     email: EmailStr
-    role: Literal["admin", "teacher", "student"]
+    role: Literal["admin", "teacher", "parent", "student"]
     department: str = Field(default="", max_length=100)
 
 
@@ -74,3 +76,29 @@ class PlanRequestCreate(Command):
 class PlanRequestReview(Command):
     status: Literal["reviewed", "declined"]
     note: str = Field(min_length=3, max_length=200)
+
+
+class ParentChildLink(Command):
+    """Link an existing Camp-Student to a Camp-Parent (managers only)."""
+
+    student_member_id: int = Field(gt=0)
+
+
+class CampStudentOut(BaseModel):
+    """A student Camp ID a teacher or parent may see/manage."""
+
+    member_id: int
+    user_id: int
+    full_name: str
+    email: EmailStr
+    department: str
+    camp_role: str
+
+
+class PasswordResetOut(BaseModel):
+    """Fresh one-time password for a student Camp ID (never stored readable)."""
+
+    user_id: int
+    email: EmailStr
+    display_name: str
+    temporary_password: str

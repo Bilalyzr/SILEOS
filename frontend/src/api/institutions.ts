@@ -107,10 +107,20 @@ export interface CampAccountResult {
   user_id: number;
   email: string;
   display_name: string;
-  account_role: "camp_admin" | "camp_teacher" | "camp_student";
-  institution_role: "admin" | "teacher" | "student";
+  account_role: "camp_admin" | "camp_teacher" | "camp_parent" | "camp_student";
+  institution_role: "admin" | "teacher" | "parent" | "student";
   /** Shown once to the manager; never retrievable again. */
   temporary_password: string;
+}
+
+/** A student Camp ID a Camp-Teacher or Camp-Parent may manage. */
+export interface CampStudent {
+  member_id: number;
+  user_id: number;
+  full_name: string;
+  email: string;
+  department: string;
+  camp_role: string;
 }
 
 export const institutionApi = {
@@ -145,8 +155,26 @@ export const institutionApi = {
   ) => api.post(`${root}/${id}/invitations`, data),
   createAccount: async (
     id: number,
-    data: { full_name: string; email: string; role: "admin" | "teacher" | "student"; department: string },
+    data: { full_name: string; email: string; role: "admin" | "teacher" | "parent" | "student"; department: string },
   ) => (await api.post<CampAccountResult>(`${root}/${id}/accounts`, data)).data,
+  // Students a Camp-Teacher or Camp-Parent may manage (parent: own children).
+  students: async (id: number) =>
+    (await api.get<CampStudent[]>(`${root}/${id}/students`)).data,
+  resetStudentPassword: async (id: number, memberId: number) =>
+    (
+      await api.post<CampAccountResult>(
+        `${root}/${id}/students/${memberId}/reset-password`,
+      )
+    ).data,
+  linkParentChild: async (id: number, parentMemberId: number, studentMemberId: number) =>
+    (
+      await api.post<{ linked: boolean; already: boolean }>(
+        `${root}/${id}/parents/${parentMemberId}/children`,
+        { student_member_id: studentMemberId },
+      )
+    ).data,
+  unlinkParentChild: async (id: number, parentMemberId: number, studentMemberId: number) =>
+    api.delete(`${root}/${id}/parents/${parentMemberId}/children/${studentMemberId}`),
   revoke: async (id: number, inviteId: number) =>
     api.delete(`${root}/${id}/invitations/${inviteId}`),
   updateMember: async (

@@ -26,11 +26,15 @@ const api = vi.hoisted(() => ({
   updateMember: vi.fn(),
   revoke: vi.fn(),
   export: vi.fn(),
+  students: vi.fn().mockResolvedValue([]),
+  resetStudentPassword: vi.fn(),
+  platformRequests: vi.fn().mockResolvedValue([]),
+  reviewRequest: vi.fn(),
 }));
 vi.mock("@/api/institutions", () => ({ institutionApi: api }));
 vi.mock("@/store/auth", () => ({
   useAuthStore: (selector: (s: unknown) => unknown) =>
-    selector({ user: { id: 1, role: "instructor" } }),
+    selector({ user: { id: 1, role: "camp_superadmin" } }),
 }));
 vi.mock("@/components/dashboard/DashboardWorkspace", () => ({
   DashboardWorkspace: ({ children }: { children: React.ReactNode }) => (

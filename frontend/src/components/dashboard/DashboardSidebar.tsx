@@ -49,7 +49,7 @@ export interface SidebarGroup {
 
 export type SidebarItem = SidebarLink | SidebarGroup
 
-export type Role = 'parent' | 'student' | 'instructor' | 'admin' | 'superadmin' | 'spoc' | 'company' | 'company_manager' | 'campus_admin' | 'camp_admin' | 'camp_teacher' | 'camp_student'
+export type Role = 'parent' | 'student' | 'instructor' | 'admin' | 'superadmin' | 'spoc' | 'company' | 'company_manager' | 'camp_superadmin' | 'camp_admin' | 'camp_teacher' | 'camp_parent' | 'camp_student'
 
 const ROLE_LABELS: Record<Role, string> = {
   parent: 'Parent',
@@ -60,9 +60,10 @@ const ROLE_LABELS: Record<Role, string> = {
   spoc: 'SPOC',
   company: 'Company',
   company_manager: 'Manager',
-  campus_admin: 'Campus',
+  camp_superadmin: 'Campus',
   camp_admin: 'Camp-Admin',
   camp_teacher: 'Camp-Teacher',
+  camp_parent: 'Camp-Parent',
   camp_student: 'Camp-Student',
 }
 
@@ -78,9 +79,10 @@ const ROLE_TONES: Record<Role, string> = {
   spoc: ROLE_CHIP,
   company: ROLE_CHIP,
   company_manager: ROLE_CHIP,
-  campus_admin: ROLE_CHIP,
+  camp_superadmin: ROLE_CHIP,
   camp_admin: ROLE_CHIP,
   camp_teacher: ROLE_CHIP,
+  camp_parent: ROLE_CHIP,
   camp_student: ROLE_CHIP,
 }
 
@@ -168,9 +170,10 @@ const DEFAULT_HOME: Record<Role, string> = {
   spoc: '/spoc/dashboard',
   company: '/company/dashboard',
   company_manager: '/company/dashboard',
-  campus_admin: '/institutions',
+  camp_superadmin: '/institutions',
   camp_admin: '/institutions',
   camp_teacher: '/institutions',
+  camp_parent: '/institutions',
   camp_student: '/institutions',
 }
 

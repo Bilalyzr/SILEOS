@@ -395,7 +395,7 @@ def test_migration_upgrade_downgrade_roundtrip():
         assert len(inspect(connection).get_table_names()) == 9
 
 
-def test_platform_review_requires_campus_admin_and_preserves_plan(
+def test_platform_review_requires_camp_superadmin_and_preserves_plan(
     campus, client, db, as_user, make_user
 ):
     owner, institution_id = campus
@@ -405,7 +405,7 @@ def test_platform_review_requires_campus_admin_and_preserves_plan(
     for lms_role in ("admin", "superadmin"):
         as_user(make_user(role=lms_role))
         assert client.get(f"{ROOT}/platform/plan-requests").status_code == 403
-    as_user(make_user(role="campus_admin"))
+    as_user(make_user(role="camp_superadmin"))
     queue = client.get(f"{ROOT}/platform/plan-requests").json()
     assert queue[0]["institution_id"] == institution_id
     request_id = queue[0]["id"]
@@ -465,8 +465,10 @@ def test_camp_accounts_are_managers_only_and_cannot_create_institutions(campus, 
     from app.models.user import User
 
     teacher = db.query(User).filter_by(user_email="asha2@college.edu").one()
-    as_user(teacher)  # a Camp-Teacher is not a manager
-    assert client.post(url, json={"full_name": "Another One", "email": "x@college.edu", "role": "student"}).status_code == 403
+    as_user(teacher)  # a Camp-Teacher may mint students only
+    assert client.post(url, json={"full_name": "New Kid", "email": "kid2@college.edu", "role": "student"}).status_code == 201
+    assert client.post(url, json={"full_name": "Another One", "email": "x@college.edu", "role": "teacher"}).status_code == 403
+    assert client.post(url, json={"full_name": "Another One", "email": "x2@college.edu", "role": "parent"}).status_code == 403
     assert client.post(ROOT, json={"name": "Side campus", "kind": "school", "academic_year": "2026-2027", "timezone": "UTC", "description": ""}).status_code == 403
     as_user(make_user(role="student"))  # outsiders cannot create IDs for someone else's campus
     assert client.post(url, json={"full_name": "Another One", "email": "y@college.edu", "role": "student"}).status_code == 404
@@ -491,12 +493,12 @@ def test_only_the_owner_can_create_a_camp_admin_and_it_is_not_a_platform_admin(c
     assert client.post(ROOT, json={"name": "Side campus", "kind": "school", "academic_year": "2026-2027", "timezone": "UTC", "description": ""}).status_code == 403
 
 
-def test_campus_admin_has_owner_powers_in_every_institution_without_changing_its_owner(campus, client, db, as_user, make_user):
+def test_camp_superadmin_has_owner_powers_in_every_institution_without_changing_its_owner(campus, client, db, as_user, make_user):
     from app.models.institution import InstitutionMember
     from app.models.user import User
 
     owner, institution_id = campus
-    platform = make_user(role="campus_admin")
+    platform = make_user(role="camp_superadmin")
     as_user(platform)
     listed = client.get(ROOT).json()
     assert [row["role"] for row in listed] == ["owner"]
@@ -509,3 +511,150 @@ def test_campus_admin_has_owner_powers_in_every_institution_without_changing_its
     rows = db.query(InstitutionMember).filter_by(institution_id=institution_id).all()
     assert [r.role for r in rows if r.role == "owner"] == ["owner"]
     assert platform.id not in [r.user_id for r in rows]
+
+
+def test_first_camp_admin_minted_by_the_superadmin_becomes_the_owner(
+    client, as_user, make_user, db, strict_institution_creation
+):
+    """The superadmin creates a campus with no human owner; the first Camp-Admin
+    it mints takes the owner member role (2026-12-03 role structure)."""
+    from app.models.institution import InstitutionMember
+    from app.models.user import User
+
+    as_user(make_user(role="camp_superadmin", email="founder@campus.edu"))
+    iid = client.post(
+        ROOT, json={"name": "Founder College", "kind": "college", "academic_year": "2026-2027"}
+    ).json()["id"]
+    # No member rows at all: the platform account stands in instead.
+    assert db.query(InstitutionMember).filter_by(institution_id=iid).count() == 0
+
+    made = client.post(
+        f"{ROOT}/{iid}/accounts",
+        json={"full_name": "First Owner", "email": "first-owner@college.edu", "role": "admin"},
+    )
+    assert made.status_code == 201, made.text
+    assert made.json()["institution_role"] == "owner"  # minted as Owner, not plain admin
+    admin_row = db.query(InstitutionMember).filter_by(institution_id=iid).one()
+    assert admin_row.role == "owner"
+    admin = db.query(User).filter_by(user_email="first-owner@college.edu").one()
+    assert admin.role == "camp_admin"
+
+    # The new Owner runs the campus: mints another Camp-Admin (owner-only) and
+    # teachers; the superadmin did not keep a member row.
+    as_user(admin)
+    assert client.post(
+        f"{ROOT}/{iid}/accounts",
+        json={"full_name": "Second Admin", "email": "second-owner@college.edu", "role": "admin"},
+    ).status_code == 201
+    assert client.post(
+        f"{ROOT}/{iid}/accounts",
+        json={"full_name": "More Staff", "email": "staff3@college.edu", "role": "teacher"},
+    ).status_code == 201
+    assert client.get(f"{ROOT}/platform/plan-requests").status_code == 403
+
+
+def test_camp_parent_and_teacher_account_creation_hierarchy(campus, client, db, as_user):
+    """Camp-Admin mints teacher/parent/student; teacher and parent mint
+    students only (2026-12-03 role structure)."""
+    from app.models.user import User
+
+    owner, institution_id = campus
+    as_user(owner)
+    url = f"{ROOT}/{institution_id}/accounts"
+    # The Owner mints a Camp-Parent.
+    made = client.post(url, json={"full_name": "Kiran Parent", "email": "kiran@college.edu", "role": "parent"})
+    assert made.status_code == 201, made.text
+    assert made.json()["account_role"] == "camp_parent" and made.json()["institution_role"] == "parent"
+    parent = db.query(User).filter_by(user_email="kiran@college.edu").one()
+    assert parent.role == "camp_parent"
+
+    as_user(parent)
+    # A parent mints its own student — linked automatically (own-children rule).
+    child = client.post(url, json={"full_name": "Nila Kid", "email": "nila@college.edu", "role": "student"})
+    assert child.status_code == 201, child.text
+    nila = db.query(User).filter_by(user_email="nila@college.edu").one()
+    from app.models.campus_operations import ParentStudent
+
+    assert (
+        db.query(ParentStudent)
+        .filter_by(parent_user_id=parent.id, student_user_id=nila.id)
+        .count()
+        == 1
+    )
+    # A parent cannot mint teachers, other parents or admins.
+    assert client.post(url, json={"full_name": "Nope", "email": "n1@college.edu", "role": "teacher"}).status_code == 403
+    assert client.post(url, json={"full_name": "Nope", "email": "n2@college.edu", "role": "parent"}).status_code == 403
+    assert client.post(url, json={"full_name": "Nope", "email": "n3@college.edu", "role": "admin"}).status_code == 403
+
+    # A plain student mints nothing.
+    as_user(nila)
+    assert client.post(url, json={"full_name": "Nope", "email": "n4@college.edu", "role": "student"}).status_code == 403
+
+
+def test_teacher_and_parent_student_lists_and_password_resets(campus, client, db, as_user, make_user):
+    """GET /students and reset-password: teacher sees the institution's
+    students, a parent only its linked children (2026-12-03)."""
+    from app.models.institution import InstitutionMember
+    from app.models.user import User
+
+    owner, institution_id = campus
+    as_user(owner)
+    url = f"{ROOT}/{institution_id}/accounts"
+    client.post(url, json={"full_name": "Devi Teacher", "email": "devi@college.edu", "role": "teacher"})
+    client.post(url, json={"full_name": "Kiran Parent", "email": "kiran2@college.edu", "role": "parent"})
+    client.post(url, json={"full_name": "Nila Kid", "email": "nila2@college.edu", "role": "student"})
+    client.post(url, json={"full_name": "Other Kid", "email": "other@college.edu", "role": "student"})
+    teacher = db.query(User).filter_by(user_email="devi@college.edu").one()
+    parent = db.query(User).filter_by(user_email="kiran2@college.edu").one()
+    nila = db.query(User).filter_by(user_email="nila2@college.edu").one()
+    rows = (
+        db.query(InstitutionMember, User)
+        .join(User, InstitutionMember.user_id == User.id)
+        .filter(InstitutionMember.institution_id == institution_id)
+        .all()
+    )
+    member_id = {u.user_email: m.id for m, u in rows}
+    parent_member_id = member_id["kiran2@college.edu"]
+    nila_member_id = member_id["nila2@college.edu"]
+    other_member_id = member_id["other@college.edu"]
+
+    # Linking a child to a parent is manager-only (teachers may not).
+    as_user(teacher)
+    assert (
+        client.post(
+            f"{ROOT}/{institution_id}/parents/{parent_member_id}/children",
+            json={"student_member_id": nila_member_id},
+        ).status_code
+        == 403
+    )
+    as_user(owner)
+    linked = client.post(
+        f"{ROOT}/{institution_id}/parents/{parent_member_id}/children",
+        json={"student_member_id": nila_member_id},
+    )
+    assert linked.status_code == 201, linked.text
+
+    # Lists: teacher sees every student, the parent only its child.
+    as_user(teacher)
+    teacher_view = client.get(f"{ROOT}/{institution_id}/students").json()
+    assert {row["email"] for row in teacher_view} == {"nila2@college.edu", "other@college.edu"}
+    as_user(parent)
+    parent_view = client.get(f"{ROOT}/{institution_id}/students").json()
+    assert [row["email"] for row in parent_view] == ["nila2@college.edu"]
+
+    # Resets: teacher resets any student; the parent only its linked child.
+    as_user(teacher)
+    assert client.post(f"{ROOT}/{institution_id}/students/{nila_member_id}/reset-password").status_code == 201
+    assert client.post(f"{ROOT}/{institution_id}/students/{other_member_id}/reset-password").status_code == 201
+    as_user(parent)
+    ok = client.post(f"{ROOT}/{institution_id}/students/{nila_member_id}/reset-password")
+    assert ok.status_code == 201 and len(ok.json()["temporary_password"]) >= 10
+    assert (
+        client.post(f"{ROOT}/{institution_id}/students/{other_member_id}/reset-password").status_code
+        == 403
+    )
+    # A student cannot reset anything, and non-members get 404s.
+    as_user(nila)
+    assert client.post(f"{ROOT}/{institution_id}/students/{other_member_id}/reset-password").status_code == 403
+    as_user(make_user(email="stranger@college.edu"))
+    assert client.get(f"{ROOT}/{institution_id}/students").status_code == 404

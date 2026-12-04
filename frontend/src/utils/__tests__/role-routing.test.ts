@@ -20,8 +20,8 @@ describe('route role hierarchy', () => {
     expect(roleSatisfies('admin', 'spoc')).toBe(false)
   })
 
-  it('makes the consolidated control center the admin home', () => {
-    expect(roleHomePath('admin')).toBe('/admin/operations')
+  it('routes the admin to the admin dashboard (was /admin/operations — stale expectation, fixed 2026-12-03)', () => {
+    expect(roleHomePath('admin')).toBe('/admin/dashboard')
     expect(roleHomePath('superadmin')).toBe('/superadmin/dashboard')
   })
 })

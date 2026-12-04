@@ -3,18 +3,22 @@ import { campRoleLabel, isCampOnlyRole } from "../camp-roles";
 import { roleHomePath, isNonStudentRole } from "../role-routing";
 
 describe("Camp roles", () => {
-  it("labels Campus roles Camp-Teacher and Camp-Student", () => {
+  it("labels Campus roles Camp-Teacher, Camp-Parent and Camp-Student", () => {
     expect(campRoleLabel("teacher")).toBe("Camp-Teacher");
     expect(campRoleLabel("camp_student")).toBe("Camp-Student");
+    expect(campRoleLabel("parent")).toBe("Camp-Parent");
+    expect(campRoleLabel("camp_parent")).toBe("Camp-Parent");
     expect(campRoleLabel("admin")).toBe("Camp-Admin")
     expect(campRoleLabel("camp_admin")).toBe("Camp-Admin");
+    expect(campRoleLabel("camp_superadmin")).toBe("Campus Superadmin");
   });
   it("treats Camp accounts as Campus-only and routes them to Campus, never the LMS", () => {
-    for (const role of ["camp_admin", "camp_teacher", "camp_student", "campus_admin"]) {
+    for (const role of ["camp_admin", "camp_teacher", "camp_parent", "camp_student", "camp_superadmin"]) {
       expect(isCampOnlyRole(role)).toBe(true)
       expect(isNonStudentRole(role)).toBe(true)
       expect(roleHomePath(role)).toBe("/institutions")
     }
+    expect(isCampOnlyRole("campus_admin")).toBe(false) // retired 2026-12-03
     expect(isCampOnlyRole("student")).toBe(false)
     expect(isCampOnlyRole("instructor")).toBe(false)
   })

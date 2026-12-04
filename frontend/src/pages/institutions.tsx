@@ -68,6 +68,7 @@ import {
 } from "@/components/institutions/InstitutionDialog";
 import { campRoleLabel, isCampOnlyRole } from "@/utils/camp-roles";
 import { CampAccountDialog } from "@/components/institutions/CampAccountDialog";
+import { CampStudentsPanel } from "@/components/institutions/CampStudentsPanel";
 import { InstitutionPlanQueue } from "@/components/institutions/InstitutionPlanQueue";
 import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import type { Role } from "@/components/dashboard/DashboardSidebar";
@@ -77,9 +78,11 @@ import { campusNav } from "@/utils/campus-nav";
 import { roleHomePath } from "@/utils/role-routing";
 import toast from "react-hot-toast";
 
-type CampusRole = "owner" | "admin" | "teacher" | "student";
+type CampusRole = "owner" | "admin" | "teacher" | "parent" | "student";
 const MANAGER_ROLES: CampusRole[] = ["owner", "admin"];
 const STAFF_ROLES: CampusRole[] = ["owner", "admin", "teacher"];
+// Teachers and parents manage student Camp IDs (2026-12-03 role structure).
+const CAMP_ID_CREATORS: CampusRole[] = ["owner", "admin", "teacher", "parent"];
 
 const sections: {
   key: string;
@@ -94,6 +97,7 @@ const sections: {
   { key: "admissions", label: "Admissions", icon: UserPlus, roles: MANAGER_ROLES },
   { key: "finance", label: "Finance", icon: WalletCards, roles: ["owner", "admin", "student"] },
   { key: "people", label: "People", icon: Users, roles: STAFF_ROLES },
+  { key: "students", label: "My students", icon: Users, roles: ["teacher", "parent"] },
   { key: "batches", label: "Batches", icon: Layers },
   { key: "courses", label: "Courses", icon: BookOpen },
   { key: "reports", label: "Progress", icon: BarChart3 },
@@ -108,6 +112,11 @@ const sections: {
   { key: "trust", label: "Trust & integrations", icon: ShieldCheck, roles: MANAGER_ROLES },
 ];
 export function sectionsForRole(role?: string) {
+  // A Camp-Parent gets the student-management page only — no administrative
+  // sections, no campus life pages (2026-12-03 role structure).
+  if (role === "parent") {
+    return sections.filter((s) => s.key === "overview" || s.key === "students");
+  }
   return sections.filter(
     (s) => !s.roles || (!!role && s.roles.includes(role as CampusRole)),
   );
@@ -213,6 +222,8 @@ export default function InstitutionsPage() {
   const inst = data?.institution;
   const manager = inst?.role === "owner" || inst?.role === "admin";
   const staff = manager || inst?.role === "teacher";
+  // Teachers and parents mint student Camp IDs too (2026-12-03 role structure).
+  const campIdCreator = !!inst?.role && (CAMP_ID_CREATORS as string[]).includes(inst.role);
   const visibleSections = sectionsForRole(inst?.role);
   const base = `/institutions/${id}`;
   const isOpen = (key: string) =>
@@ -291,24 +302,30 @@ export default function InstitutionsPage() {
                 them.
               </p>
             </div>
-            <Button
-              onClick={() => setDialog({ kind: "create" })}
-              leftIcon={<Plus size={16} />}
-            >
-              Create institution
-            </Button>
-          </div>
-          <Hero
-            action={
+            {/* Institution creation is exclusive to the Campus superadmin
+                (2026-12-03 role structure). */}
+            {user?.role === "camp_superadmin" && (
               <Button
                 onClick={() => setDialog({ kind: "create" })}
-                rightIcon={<ArrowRight size={16} />}
+                leftIcon={<Plus size={16} />}
               >
-                Set up your campus
+                Create institution
               </Button>
-            }
-          />
-          {user?.role === "campus_admin" && (
+            )}
+          </div>
+          {user?.role === "camp_superadmin" && (
+            <Hero
+              action={
+                <Button
+                  onClick={() => setDialog({ kind: "create" })}
+                  rightIcon={<ArrowRight size={16} />}
+                >
+                  Set up your campus
+                </Button>
+              }
+            />
+          )}
+          {user?.role === "camp_superadmin" && (
             <>
               <InstitutionPlanQueue />
               <BillingRecovery />
@@ -511,7 +528,7 @@ export default function InstitutionsPage() {
                 Invite people
               </Button>
             )}
-            {manager && (
+            {campIdCreator && (
               <Button
                 variant="outline"
                 leftIcon={<Plus size={15} />}
@@ -700,6 +717,9 @@ export default function InstitutionsPage() {
         )}
         {isOpen("resources") && (
           <CampusResources key={inst.id} data={data} />
+        )}
+        {isOpen("students") && campIdCreator && (
+          <CampStudentsPanel key={inst.id} id={inst.id} />
         )}
         {isOpen("people") && manager && (
           <BulkInvites id={inst.id} saved={refresh} />
@@ -1146,6 +1166,7 @@ export default function InstitutionsPage() {
           <CampAccountDialog
             institutionId={inst.id}
             isOwner={inst.role === "owner"}
+            actorRole={(inst.role as CampusRole) ?? undefined}
             close={() => setCampDialog(false)}
             changed={() => refresh()}
           />

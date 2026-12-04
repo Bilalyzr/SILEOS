@@ -13,7 +13,7 @@ const groups = (role: string) =>
 
 describe("campus sidebar per role", () => {
   it("every allowed page appears exactly once, none extra", () => {
-    for (const role of ["owner", "admin", "teacher", "student"]) {
+    for (const role of ["owner", "admin", "teacher", "parent", "student"]) {
       const to = flat(role).map((l) => l.to.split("/").pop());
       expect(to.sort()).toEqual(sectionsForRole(role).map((s) => s.key).sort());
     }
@@ -21,6 +21,7 @@ describe("campus sidebar per role", () => {
   it("each role has its own groups", () => {
     expect(groups("student")).toEqual(["My learning", "My services"]);
     expect(groups("teacher")).toEqual(["Teaching", "Campus"]);
+    expect(groups("parent")).toEqual(["Family"]);
     expect(groups("owner")).toEqual(["People", "Academics", "Services", "Administration"]);
     expect(groups("admin")).toEqual(groups("owner"));
   });
@@ -28,5 +29,9 @@ describe("campus sidebar per role", () => {
     const labels = flat("student").map((l) => l.label);
     expect(labels).toEqual(expect.arrayContaining(["My fees", "My exams"]));
     expect(labels).not.toContain("Settings");
+  });
+  it("a Camp-Parent sees only its children page", () => {
+    const labels = flat("parent").map((l) => l.label);
+    expect(labels).toEqual(["Overview", "My children"]);
   });
 });

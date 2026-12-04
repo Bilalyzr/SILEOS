@@ -1,10 +1,17 @@
 /**
- * Campus-only roles. Camp-Admin, Camp-Teacher and Camp-Student are separate account roles
- * (`camp_admin`, `camp_teacher`, `camp_student`) so Campus sign-ins never collide with the
- * LMS Teacher (instructor) and Student roles. `campus_admin` runs the platform
- * side of Campus.
+ * Campus-only roles. Camp-Admin, Camp-Teacher, Camp-Parent and Camp-Student are
+ * separate account roles (`camp_admin`, `camp_teacher`, `camp_parent`,
+ * `camp_student`) so Campus sign-ins never collide with the LMS Teacher
+ * (instructor) and Student roles. `camp_superadmin` runs the platform side of
+ * Campus and is the only account that may create institutions.
  */
-export const CAMP_ONLY_ROLES = ["campus_admin", "camp_admin", "camp_teacher", "camp_student"] as const
+export const CAMP_ONLY_ROLES = [
+  "camp_superadmin",
+  "camp_admin",
+  "camp_teacher",
+  "camp_student",
+  "camp_parent",
+] as const
 
 export const isCampOnlyRole = (role?: string | null): boolean =>
   CAMP_ONLY_ROLES.includes(((role ?? "").toString().trim().toLowerCase()) as (typeof CAMP_ONLY_ROLES)[number])
@@ -18,13 +25,16 @@ export const campRoleLabel = (role?: string | null): string => {
     case "student":
     case "camp_student":
       return "Camp-Student"
+    case "parent":
+    case "camp_parent":
+      return "Camp-Parent"
     case "admin":
     case "camp_admin":
       return "Camp-Admin"
     case "owner":
       return "Owner"
-    case "campus_admin":
-      return "Campus admin"
+    case "camp_superadmin":
+      return "Campus Superadmin"
     default:
       return role ? role.charAt(0).toUpperCase() + role.slice(1) : ""
   }

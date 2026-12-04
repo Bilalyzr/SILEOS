@@ -41,11 +41,13 @@ const ROLE_HOME: Record<string, string> = {
   company: '/company/dashboard',
   company_manager: '/company/dashboard',
   spoc: '/spoc/dashboard',
-  // Campus platform administrator: lives in Campus only, signs in at /campus/login.
-  campus_admin: '/institutions',
-  // Camp-Teacher and Camp-Student: Campus-only accounts, never the LMS dashboards.
+  // Campus platform superadmin: lives in Campus only, signs in at /campus/login,
+  // and is the only account that may create institutions.
+  camp_superadmin: '/institutions',
+  // Camp-Teacher, Camp-Parent and Camp-Student: Campus-only accounts, never the LMS dashboards.
   camp_admin: '/institutions',
   camp_teacher: '/institutions',
+  camp_parent: '/institutions',
   camp_student: '/institutions',
 }
 
