@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.services import campus_action_center as service
+from app.services import campus_metrics as metrics
 from app.services.auth_service import AuthService
 
 
@@ -33,6 +34,16 @@ class ActionUpdate(BaseModel):
 @router.get("/{institution_id}/today")
 def today(institution_id: int, db: Session = Depends(get_db), user=Current):
     return service.today(db, institution_id, user)
+
+
+@router.get("/{institution_id}/dashboard")
+def dashboard(
+    institution_id: int,
+    role: Literal["finance", "warden", "transport"] | None = None,
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    return metrics.dashboard(db, institution_id, user, role)
 
 
 @router.post("/{institution_id}/today/actions", status_code=status.HTTP_201_CREATED)

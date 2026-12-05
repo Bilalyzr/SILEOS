@@ -6,6 +6,8 @@ Status key: **Done** = built and covered by a test. **Partial** = built, with a 
 
 **Update, same day: Group A (section 7) is fixed.** B1 to B5, the warden pass scope and the Camp ID and invite role options are built and tested (backend 241 passed; frontend 32 passed on the touched files; Campus type check clean). Fixing them also found two more defects: the Today page had no banner entry for the three roles (it would have failed to render), and the frontend role types did not include them. Groups B to F are still open. The rest of this file is the analysis as first written.
 
+**Update: Group E (role dashboards) is done, pulled forward from phase 6 for the three new roles only.** New `GET /institutions/{id}/dashboard` (`services/campus_metrics.py`) returns tiles, bars and tables in one shape for finance, warden and transport; each role gets its own, and owner and admin may preview one with `?role=` (there is no preview screen yet). Finance: collection rate, outstanding, overdue, received today, cash to verify, discounts and waivers, reminders sent and failed (30 days); bars for aging and payment method; largest overdue balances. Warden: occupancy, passes waiting, median pass turnaround (90 days), visitors today, residents; beds by block (your blocks marked); passes waiting. Transport: active routes, seats used, boarding recorded today, students not boarded; seats by route; route table with today's boarding state. Figures come from the same services as each role's pages (fee summary and aging, hostel blocks and passes, transport routes and logs), so they match. The page shows them under the role's landing cards. Tests: 4 backend (figures match the fee summary, warden decision empties the queue, boarding updates the tiles, role and preview access) and 3 frontend. **Not built from phase 6:** the owner, admin, teacher, student and parent dashboards, trend lines, funnel and gauge charts, date range, and the full KPI list in plan 6.2. Those stay in phase 6, which can reuse this module and widget shape.
+
 **Update: Group F (docs) is done.** `CAMPUS_OS_ROLES_AND_PAGES.md` §2 now lists Camp-Finance, Camp-Warden and Camp-Transport (who mints them, what they can do, the new permission groups and where they live) and §4 has three new columns, with notes on the closed My students bug, hidden Plan & usage, the service-role page lists and the LMS-to-Campus redirect. The other sections of that file are still the original audit; a note at the top says so. Plan rows 2.1 (superseded by P1) and 2.6 (superseded by R4) are struck through in `CAMPUS_OS_IMPLEMENTATION_PLAN.md`. Group E (role dashboards) is the only analysis group left, plus the owner move R1 and phases 6 to 9.
 
 **Update: Group D (reports) is done.** Finance: fee statement PDF per student (`/fees/assignments/{id}/statement.pdf`, open to the student, a linked guardian and fee staff; everyone else gets 404), collection CSV for a date range (default: this month, up to 400 days) and aging CSV (`/fees/collection.csv`, `/fees/aging.csv`, fee staff only). Warden: pass log and visitor log CSVs (`/hostel/passes.csv`, `/hostel/visitors.csv`); a warden's pass log holds only its own blocks, as the on-screen list does. Transport: boarding log per route (`/transport/routes/{id}/boarding.csv`, default last 30 days, up to 92) and route occupancy by stop (`/transport/occupancy.csv`). Buttons are on the Finance receivables panel and student fee view, the Hostel pass and visitor tabs, and the Transport route list and route page. All new CSVs open in Excel with non-Latin names (UTF-8 with a marker) and defuse text that starts with `=`, `+`, `-` or `@` (`campus_csv.py`). Tests: 4 new in `test_campus_service_roles.py` (now 23), the fee-route guard test and the permission map include the new routes, and a frontend `ReportButton` test. Not done: the older CSVs (cash desk, roster, occupancy, leave report) do not yet defuse formulas; say if you want that applied.
@@ -75,18 +77,18 @@ These were missed because the new tests call the API directly. No test opens the
 
 | Phase | Item | Status |
 |---|---|---|
-| 3 | Finance dashboard (plan 6.3 widgets) | **Missing** (planned under phase 6, but listed in phase 3 scope) |
+| 3 | Finance dashboard (plan 6.3 widgets) | **Done (group E).** Tiles, aging and payment-method bars, largest overdue table |
 | 3 | Finance sub-tabs (decision F4) | **Not verified.** The nav layout has one "Fees & payments" group; the page's own sub-tabs were not checked |
 | 3 | Fee statement PDF per student | **Missing.** Only per-invoice and per-receipt PDFs exist |
 | 3 | Collection report CSV (period) | **Missing.** `fees/cash/csv` covers the cash desk only |
 | 3 | Aging report CSV | **Missing.** `fees/aging` returns JSON only |
 | 3 | Test: finance verifies an online order and runs reminders | **Missing** |
 | 3 | Test: every fee endpoint checked against `FEE_OPS` in one test | **Missing** |
-| 4 | Warden dashboard | **Missing** |
+| 4 | Warden dashboard | **Done (group E)** |
 | 4 | Pass log CSV, visitor log CSV | **Missing.** Only `occupancy.csv` exists |
 | 4 | Test: a warden of block A cannot decide a pass in block B | **Missing** (the rule is built) |
 | 4 | Test: teacher fallback only for a block with no warden; warden sees only passes of its blocks (N3) | **Missing / not built.** `list_passes` returns every pass to any hostel staff member, so the warden's list is not limited to its blocks |
-| 5 | Transport dashboard | **Missing** |
+| 5 | Transport dashboard | **Done (group E)** |
 | 5 | Boarding log, route occupancy reports | **Missing.** Roster CSV exists |
 | 5 | Test: transport ends an assignment, records boarding, views roster CSV | **Missing** (assign and fee link are tested) |
 | 3-5 | Test: outsider and another campus's role get 404 | **Missing** |
@@ -146,7 +148,7 @@ Order matters: the first group makes the roles usable; the rest closes the plan.
 17. Boarding log and route occupancy (transport).
 
 **Group E: dashboards (plan lists them in phases 3 to 5 but builds them in phase 6)**
-18. Decide: build the three role dashboards inside phase 6 as planned (B3 gives each a correct landing page now), or pull them forward.
+18. ~~Decide: build the three role dashboards inside phase 6 as planned, or pull them forward.~~ **Pulled forward and built (group E).**
 
 **Group F: docs**
 19. Update roles doc §2 and §4, mark plan rows 2.1 and 2.6 superseded, update the knowledge base.

@@ -692,3 +692,109 @@ def test_transport_exports_the_boarding_log_and_route_occupancy(service_campus, 
         as_user(c[name])
         assert client.get(f"{base}/routes/{route['id']}/boarding.csv").status_code == 403, name
         assert client.get(f"{base}/occupancy.csv").status_code == 403, name
+
+
+# ------------------------------------------------- role dashboards (gap analysis group E)
+
+
+def _tiles(body):
+    return {t["key"]: t for t in body["tiles"]}
+
+
+def test_finance_dashboard_matches_the_fee_desk(service_campus, client, as_user):
+    c = service_campus
+    as_user(c["owner"])
+    plan_id = _fee_plan(client, c)
+    assignment_id = _assignment(client, c, plan_id)
+    assert client.post(
+        f"{ROOT}/{c['iid']}/fees/assignments/{assignment_id}/payments",
+        json={"amount": "500.00", "method": "card", "reference": "CARD-1"},
+        headers={"Idempotency-Key": "dashboard-1"},
+    ).status_code == 201
+
+    as_user(c["finance"])
+    response = client.get(f"{ROOT}/{c['iid']}/dashboard")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["role"] == "finance" and body["preview"] is False
+    tiles = _tiles(body)
+    assert tiles["collection_rate"]["value"] == "17%"
+    assert "2,500" in tiles["outstanding"]["value"]
+    assert tiles["receipts_today"]["detail"] == "1 payment"
+    assert "500" in tiles["receipts_today"]["value"]
+    # The same numbers the fee summary route gives.
+    summary = client.get(f"{ROOT}/{c['iid']}/fees/summary").json()
+    assert summary["totals"]["outstanding"] == 2500
+    bars = {b["key"]: b for b in body["bars"]}
+    assert [i["value"] for i in bars["aging"]["items"]][0] == 2500  # not yet due
+    assert [i["label"] for i in bars["payment_mix"]["items"]] == ["Card"]
+    assert body["tables"][0]["rows"] == []  # nothing is overdue yet
+
+
+def test_warden_dashboard_counts_its_hostel(service_campus, client, as_user):
+    c = service_campus
+    as_user(c["owner"])
+    block = _block(client, c, None, name="Dash block").json()
+    base = f"{ROOT}/{c['iid']}/hostel"
+    assert client.post(f"{base}/rooms/{block['rooms'][0]['id']}/allocations", json={"member_id": c["m"]["student"].id}).status_code == 201
+    leaves, returns = _leave_hours()
+    as_user(c["student"])
+    assert client.post(f"{base}/passes", json={"reason": "Family visit", "leaves_at": leaves, "returns_at": returns}).status_code == 201
+
+    as_user(c["warden"])
+    body = client.get(f"{ROOT}/{c['iid']}/dashboard").json()
+    tiles = _tiles(body)
+    assert body["role"] == "warden"
+    assert tiles["pending_passes"]["value"] == "1" and tiles["residents"]["value"] == "1"
+    assert tiles["turnaround"]["value"] == "—"
+    assert tiles["occupancy"]["detail"].startswith("1 of ")
+    item = body["bars"][0]["items"][0]
+    assert item["label"] == "Dash block" and item["value"] == 1 and item["mine"] is True
+    assert body["tables"][0]["rows"][0][3] == "Family visit"
+
+    # Deciding the pass empties the queue and starts the turnaround clock.
+    pass_id = client.get(f"{base}/passes").json()[0]["id"]
+    assert client.post(f"{base}/passes/{pass_id}/approve", json={}).status_code == 200
+    again = client.get(f"{ROOT}/{c['iid']}/dashboard").json()
+    assert _tiles(again)["pending_passes"]["value"] == "0"
+    assert _tiles(again)["turnaround"]["value"].endswith(" h")
+
+
+def test_transport_dashboard_follows_boarding(service_campus, client, as_user):
+    c = service_campus
+    as_user(c["transport"])
+    route = _route(client, c).json()
+    base = f"{ROOT}/{c['iid']}/transport"
+    assert client.post(f"{base}/routes/{route['id']}/assignments", json={"member_id": c["m"]["student"].id, "stop_id": route["stops"][0]["id"]}).status_code == 201
+
+    tiles = _tiles(client.get(f"{ROOT}/{c['iid']}/dashboard").json())
+    assert tiles["routes"]["value"] == "1" and tiles["seats"]["value"] == "10%"
+    assert tiles["boarding_recorded"]["value"] == "0 of 1"
+
+    assert client.put(
+        f"{base}/routes/{route['id']}/boarding",
+        json={"day": date.today().isoformat(), "entries": [{"member_id": c["m"]["student"].id, "boarded": False, "dropped": False}]},
+    ).status_code == 200
+    body = client.get(f"{ROOT}/{c['iid']}/dashboard").json()
+    tiles = _tiles(body)
+    assert tiles["boarding_recorded"]["value"] == "1 of 1" and tiles["not_boarded"]["value"] == "1"
+    assert body["tables"][0]["rows"][0][3] == "Recorded"
+    assert body["bars"][0]["items"][0] == {"label": route["name"], "value": 1, "max": 10, "mine": False}
+
+
+def test_dashboards_are_for_their_own_role_and_owner_preview(service_campus, client, as_user, make_user):
+    c = service_campus
+    url = f"{ROOT}/{c['iid']}/dashboard"
+    as_user(c["warden"])
+    assert client.get(url + "?role=finance").status_code == 403  # a role opens only its own
+    assert client.get(url + "?role=warden").status_code == 200
+    for name in ("teacher", "student"):
+        as_user(c[name])
+        assert client.get(url + "?role=finance").status_code == 403, name
+    as_user(c["owner"])
+    assert client.get(url).status_code == 422  # a manager must say which to preview
+    for role in ("finance", "warden", "transport"):
+        preview = client.get(url + f"?role={role}")
+        assert preview.status_code == 200 and preview.json()["preview"] is True and preview.json()["role"] == role, role
+    as_user(make_user(email="stranger-dash@example.org"))
+    assert client.get(url + "?role=finance").status_code == 404

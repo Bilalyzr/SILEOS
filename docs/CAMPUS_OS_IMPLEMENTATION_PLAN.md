@@ -173,6 +173,8 @@ Metrics marked "new" need a new field or computed value. None needs a new table.
 
 ### 6.3 Dashboards by role
 
+> **Status 2026-12-05:** the Finance, Warden and Transport rows are built (`services/campus_metrics.py`, `GET /dashboard`, `ServiceDashboard.tsx`) with the widgets listed for them except trend lines and donut charts, which are bars. The other rows are not built.
+
 | Role | Widgets (in order) | Chart types | Data |
 |---|---|---|---|
 | Owner | Campus health (members, active today), fee collection rate, outstanding, admissions funnel, pending leave, attendance rate, plan usage, alerts | KPI tiles, line (collection trend), funnel, bar (aging), gauge (plan usage) | Metrics layer |

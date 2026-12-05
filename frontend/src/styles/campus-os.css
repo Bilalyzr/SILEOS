@@ -458,3 +458,11 @@
   .campus-os-metric,
   .campus-os-toolbar { background: #fffaf6; }
 }
+
+/* Role dashboards (finance, warden, transport) */
+.campus-os-dashboard { display: grid; gap: 16px; margin-top: 16px; }
+.campus-os-bars { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.campus-os-bars small { color: #847269; }
+.campus-os-bar { height: 8px; margin-top: 6px; overflow: hidden; border-radius: 99px; background: #f1ebe6; }
+.campus-os-bar span { display: block; height: 100%; border-radius: 99px; background: #e76824; }
+@media (max-width: 760px) { .campus-os-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
