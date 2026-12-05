@@ -37,3 +37,22 @@ describe("campus sidebar by institution role", () => {
     expect(keys(undefined)).not.toContain("settings");
   });
 });
+
+describe("service roles open their own page and the shared pages only", () => {
+  it("finance: fees and hostel fees, nothing else of the campus", () => {
+    expect(keys("finance")).toEqual(["overview", "today", "daily", "finance", "hostel", "resources"]);
+  });
+  it("warden: hostel only", () => {
+    expect(keys("warden")).toEqual(["overview", "today", "daily", "hostel", "resources"]);
+  });
+  it("transport: transport only", () => {
+    expect(keys("transport")).toEqual(["overview", "today", "daily", "transport", "resources"]);
+  });
+  it("none of them can open people, admissions, plan, settings or trust", () => {
+    for (const role of ["finance", "warden", "transport"]) {
+      for (const hidden of ["people", "admissions", "plan", "settings", "trust", "staff", "exams", "courses"]) {
+        expect(keys(role)).not.toContain(hidden);
+      }
+    }
+  });
+});

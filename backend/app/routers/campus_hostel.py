@@ -67,6 +67,29 @@ def allocation_checkout(institution_id: int, allocation_id: int, db: Session = D
     return service.checkout(db, institution_id, user, allocation_id)
 
 
+@router.get("/{institution_id}/hostel/passes.csv")
+def passes_csv(
+    institution_id: int,
+    status: str | None = Query(default=None, pattern="^(pending|approved|rejected|returned)$"),
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    return Response(
+        service.passes_csv(db, institution_id, user, status),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="hostel-pass-log.csv"', "Cache-Control": "private, no-store"},
+    )
+
+
+@router.get("/{institution_id}/hostel/visitors.csv")
+def visitors_csv(institution_id: int, day: date | None = None, db: Session = Depends(get_db), user=Current):
+    return Response(
+        service.visitors_csv(db, institution_id, user, day),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="hostel-visitor-log.csv"', "Cache-Control": "private, no-store"},
+    )
+
+
 @router.get("/{institution_id}/hostel/passes")
 def passes(
     institution_id: int,

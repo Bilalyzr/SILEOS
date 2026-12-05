@@ -92,7 +92,8 @@ def block_dict(db, row):
 
 
 def list_blocks(db, institution_id, user):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.STAFF)
+    # Finance reads the block list because it sets each block's fee (decision W1).
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF + ("finance",))
     rows = db.query(CampusHostelBlock).filter_by(institution_id=institution.id).order_by(CampusHostelBlock.active.desc(), CampusHostelBlock.name).all()
     return [block_dict(db, row) for row in rows]
 
@@ -123,13 +124,15 @@ def _replace_rooms(db, block, rooms):
 
 
 def create_block(db, institution_id, user, data):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS, lock=True)
+    if actor.role == "warden" and data.fee_amount is not None:
+        raise HTTPException(403, "Only owner, admin or finance can set a hostel fee amount.")
     if db.query(CampusHostelBlock).filter_by(institution_id=institution.id, name=data.name.strip()).first():
         raise HTTPException(409, "A block with this name already exists.")
     if data.warden_member_id:
         warden = db.query(InstitutionMember).filter_by(id=data.warden_member_id, institution_id=institution.id, status="active").first()
-        if not warden or warden.role not in institution_svc.STAFF:
-            raise HTTPException(422, "The warden must be an active staff member.")
+        if not warden or warden.role != "warden":
+            raise HTTPException(422, "The warden must be an active Camp-Warden member.")
     row = CampusHostelBlock(
         institution_id=institution.id,
         name=data.name.strip(),
@@ -149,22 +152,34 @@ def create_block(db, institution_id, user, data):
 
 
 def update_block(db, institution_id, user, block_id, data):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, actor = institution_svc.scope(
+        db, institution_id, user, institution_svc.WARDEN_OPS + ("finance",), lock=True
+    )
     row = _block(db, institution, block_id, lock=True)
     changes = data.model_dump(exclude_unset=True)
+    if actor.role == "warden" and "fee_amount" in changes:
+        raise HTTPException(403, "Only owner, admin or finance can set a hostel fee amount.")
+    if actor.role == "finance" and set(changes) - {"fee_amount"}:
+        raise HTTPException(403, "Finance can only set the hostel fee amount.")
     if "warden_member_id" in changes and changes["warden_member_id"]:
         warden = db.query(InstitutionMember).filter_by(id=changes["warden_member_id"], institution_id=institution.id, status="active").first()
-        if not warden or warden.role not in institution_svc.STAFF:
-            raise HTTPException(422, "The warden must be an active staff member.")
+        if not warden or warden.role != "warden":
+            raise HTTPException(422, "The warden must be an active Camp-Warden member.")
+    fee_changed = "fee_amount" in changes
+    fee_amount = changes.pop("fee_amount", None)
     for key, value in changes.items():
         setattr(row, key, value.strip() if isinstance(value, str) else value)
+    if fee_changed:
+        # A new fee creates a new hostel fee plan. Existing assignments keep the plan they were made with.
+        row.fee_amount = tuition_service.money(fee_amount) if fee_amount is not None else None
+        row.fee_plan_id = _ensure_fee_plan(db, institution, user, row.name, row.fee_amount, row.currency, "HOSTEL", "Hostel")
     institution_svc.audit(db, institution.id, user, "hostel.block_updated", row.name)
     institution_svc.save(db)
     return block_dict(db, row)
 
 
 def put_rooms(db, institution_id, user, block_id, data):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS, lock=True)
     row = _block(db, institution, block_id, lock=True)
     _replace_rooms(db, row, data.rooms)
     institution_svc.audit(db, institution.id, user, "hostel.rooms_saved", f"{row.name}: {len(data.rooms)} room(s)")
@@ -194,7 +209,7 @@ def allocation_dict(db, row):
 
 
 def allocate(db, institution_id, user, room_id, data):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS, lock=True)
     room = _room(db, institution, room_id)
     block = db.get(CampusHostelBlock, room.block_id)
     if not room.active or not block.active:
@@ -221,7 +236,7 @@ def allocate(db, institution_id, user, room_id, data):
 
 
 def checkout(db, institution_id, user, allocation_id):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS, lock=True)
     row = db.query(CampusHostelAllocation).filter_by(id=allocation_id, institution_id=institution.id).with_for_update().first()
     if not row:
         raise HTTPException(404, "Allocation not found.")
@@ -235,7 +250,7 @@ def checkout(db, institution_id, user, allocation_id):
 
 
 def occupancy(db, institution_id, user):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.STAFF)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF)
     blocks = list_blocks(db, institution_id, user)
     allocations = (
         db.query(CampusHostelAllocation)
@@ -275,13 +290,23 @@ def pass_dict(db, row):
 def list_passes(db, institution_id, user, status=None, student_user_id=None, limit=200):
     institution, member = _reader(db, institution_id, user)
     query = db.query(CampusHostelPass).filter_by(institution_id=institution.id)
-    if member is None or member.role not in institution_svc.STAFF:
+    if member is None or member.role not in institution_svc.HOSTEL_STAFF:
         learner = member if member is not None and member.role == "student" else _learner_member(db, institution, user, student_user_id)
         query = query.filter(CampusHostelPass.member_id == learner.id)
     if status:
         query = query.filter(CampusHostelPass.status == status)
-    rows = query.order_by(CampusHostelPass.leaves_at.desc(), CampusHostelPass.id.desc()).limit(limit).all()
-    return [pass_dict(db, row) for row in rows]
+    query = query.order_by(CampusHostelPass.leaves_at.desc(), CampusHostelPass.id.desc())
+    if member is not None and member.role == "warden":
+        # A warden sees only the passes of blocks it covers (decision N3).
+        covered = []
+        for row in query.all():
+            block = _block_of_pass(db, row)
+            if block is not None and block.warden_member_id == member.id:
+                covered.append(row)
+            if len(covered) >= limit:
+                break
+        return [pass_dict(db, row) for row in covered]
+    return [pass_dict(db, row) for row in query.limit(limit).all()]
 
 
 def create_pass(db, institution_id, user, data):
@@ -325,9 +350,37 @@ def _pass(db, institution, pass_id):
     return row
 
 
+def _block_of_pass(db, row):
+    """The block a pass belongs to, through the member's active bed."""
+    allocation = (
+        db.query(CampusHostelAllocation)
+        .filter_by(member_id=row.member_id, status="active")
+        .order_by(CampusHostelAllocation.id.desc())
+        .first()
+    )
+    if not allocation:
+        return None
+    room = db.get(CampusHostelRoom, allocation.room_id)
+    return db.get(CampusHostelBlock, room.block_id) if room else None
+
+
+def _require_pass_decider(db, actor, row):
+    """Owner and admin decide any pass. A warden decides passes of its own block
+    (decision W2). A teacher decides only where the block has no warden (W3)."""
+    if actor.role in institution_svc.MANAGERS:
+        return
+    block = _block_of_pass(db, row)
+    if actor.role == "warden" and block is not None and block.warden_member_id == actor.id:
+        return
+    if actor.role == "teacher" and (block is None or block.warden_member_id is None):
+        return
+    raise HTTPException(403, "This pass belongs to another block's warden.")
+
+
 def decide_pass(db, institution_id, user, pass_id, approve, data):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.STAFF, lock=True)
+    institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF, lock=True)
     row = _pass(db, institution, pass_id)
+    _require_pass_decider(db, actor, row)
     if row.status != "pending":
         raise HTTPException(409, "Only pending passes can be decided.")
     if not approve and not data.note.strip():
@@ -342,8 +395,9 @@ def decide_pass(db, institution_id, user, pass_id, approve, data):
 
 
 def mark_returned(db, institution_id, user, pass_id):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.STAFF, lock=True)
+    institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF, lock=True)
     row = _pass(db, institution, pass_id)
+    _require_pass_decider(db, actor, row)
     if row.status != "approved":
         raise HTTPException(409, "Only approved passes can be marked returned.")
     row.status = "returned"
@@ -370,7 +424,7 @@ def visitor_dict(db, row):
 
 
 def list_visitors(db, institution_id, user, day=None, limit=300):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.STAFF)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF)
     query = db.query(CampusHostelVisitor).filter_by(institution_id=institution.id)
     if day:
         from app.services.campus_staff import _range_bounds, _zone
@@ -382,7 +436,7 @@ def list_visitors(db, institution_id, user, day=None, limit=300):
 
 
 def log_visitor(db, institution_id, user, data):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.STAFF, lock=True)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF, lock=True)
     member, _account = tuition_service._student(db, institution.id, data.member_id)
     if not db.query(CampusHostelAllocation).filter_by(member_id=member.id, status="active").first():
         raise HTTPException(409, "That student is not a hostel resident.")
@@ -402,7 +456,7 @@ def log_visitor(db, institution_id, user, data):
 
 
 def visitor_checkout(db, institution_id, user, visitor_id):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.STAFF, lock=True)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF, lock=True)
     row = db.query(CampusHostelVisitor).filter_by(id=visitor_id, institution_id=institution.id).with_for_update().first()
     if not row:
         raise HTTPException(404, "Visitor entry not found.")
@@ -449,3 +503,59 @@ def occupancy_csv(db, institution_id, user):
             for resident in residents:
                 writer.writerow([block["name"], room["number"], room["floor"], room["room_type"], room["capacity"], room["occupied"], resident["student_name"], resident["checked_in_on"]])
     return buffer.getvalue()
+
+
+# ----------------------------------------------------------------- reports
+
+
+def _local_text(institution, value):
+    if not value:
+        return ""
+    from app.services.campus_transport import _zone
+
+    return value.astimezone(_zone(institution)).strftime("%Y-%m-%d %H:%M")
+
+
+def passes_csv(db, institution_id, user, status=None):
+    """Pass log. A warden gets only the passes of its own blocks (list_passes)."""
+    from app.services import campus_csv
+
+    institution, member = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF)
+    rows = list_passes(db, institution_id, user, status, None, limit=5000)
+    out = []
+    for item in rows:
+        out.append(
+            [
+                campus_csv.cell(item["student_name"]),
+                item["kind"],
+                _local_text(institution, datetime.fromisoformat(item["leaves_at"])),
+                _local_text(institution, datetime.fromisoformat(item["returns_at"])),
+                item["status"],
+                campus_csv.cell(item["reason"]),
+                _local_text(institution, datetime.fromisoformat(item["decided_at"])) if item["decided_at"] else "",
+                campus_csv.cell(item["decision_note"]),
+                _local_text(institution, datetime.fromisoformat(item["returned_at"])) if item["returned_at"] else "",
+            ]
+        )
+    header = ["Student", "Kind", "Leaves", "Returns", "Status", "Reason", "Decided at", "Decision note", "Returned at"]
+    return campus_csv.build(header, out)
+
+
+def visitors_csv(db, institution_id, user, day=None):
+    from app.services import campus_csv
+
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF)
+    out = []
+    for item in list_visitors(db, institution_id, user, day, limit=5000):
+        out.append(
+            [
+                campus_csv.cell(item["visitor_name"]),
+                campus_csv.cell(item["relation"]),
+                campus_csv.cell(item["phone"]),
+                campus_csv.cell(item["student_name"]),
+                _local_text(institution, datetime.fromisoformat(item["checked_in_at"])),
+                _local_text(institution, datetime.fromisoformat(item["checked_out_at"])) if item["checked_out_at"] else "",
+            ]
+        )
+    header = ["Visitor", "Relation", "Phone", "Visiting", "Checked in", "Checked out"]
+    return campus_csv.build(header, out)

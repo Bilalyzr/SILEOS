@@ -17,12 +17,13 @@ from app.models.campus_exams import (
     CampusExamPaper,
     CampusHallTicket,
 )
-from app.models.campus_operations import CampusTerm, ParentLinkRequest
+from app.models.campus_operations import CampusTerm
 from app.models.campus_pilot import CampusEvent
 from app.models.institution import InstitutionBatchMember, InstitutionMember
 from app.models.user import User
 from app.services import campus_pilot as pilot_svc
 from app.services import institution_service as institution_svc
+from app.services.campus_guardian import is_guardian, is_linked_in_campus
 
 
 VISIBLE_TO_LEARNERS = ("scheduled", "published")
@@ -80,15 +81,10 @@ def _students(db, member_ids):
 
 def _learner_member(db, institution, user, student_user_id=None):
     """Resolve the student member a learner or approved guardian may read."""
-    if user.role == "parent":
+    if is_guardian(user):
         if not student_user_id:
             raise HTTPException(422, "Choose an approved student account.")
-        approved = (
-            db.query(ParentLinkRequest)
-            .filter_by(parent_user_id=user.id, student_user_id=student_user_id, status="approved")
-            .first()
-        )
-        if not approved:
+        if not is_linked_in_campus(db, user, student_user_id, institution.id):
             raise HTTPException(404, "Approved student account not found.")
         target_user_id = student_user_id
     else:

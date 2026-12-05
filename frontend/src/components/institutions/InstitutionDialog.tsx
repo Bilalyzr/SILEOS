@@ -260,6 +260,15 @@ export function InstitutionDialog({
                 <option value="teacher">
                   Camp-Teacher · courses and learning reports
                 </option>
+                <option value="finance">
+                  Camp-Finance · fees and payments
+                </option>
+                <option value="warden">
+                  Camp-Warden · hostel blocks and passes
+                </option>
+                <option value="transport">
+                  Camp-Transport · routes and boarding
+                </option>
                 {data?.institution.role === "owner" && (
                   <option value="admin">
                     Camp-Admin · people and academic setup
@@ -463,6 +472,9 @@ export function InstitutionDialog({
               <select name="role" defaultValue={state.member?.role}>
                 <option value="student">Camp-Student</option>
                 <option value="teacher">Camp-Teacher</option>
+                <option value="finance">Camp-Finance</option>
+                <option value="warden">Camp-Warden</option>
+                <option value="transport">Camp-Transport</option>
                 {data?.institution.role === "owner" && (
                   <option value="admin">Camp-Admin</option>
                 )}

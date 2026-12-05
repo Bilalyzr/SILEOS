@@ -43,7 +43,7 @@ vi.mock("@/components/dashboard/DashboardWorkspace", () => ({
 }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn() } }));
 vi.mock("@/api/campus", () => ({campusApi: {branding: async () => ({title:"Your campus", subtitle:"Learning together",has_image:false}), billing: async () => ({plans:[],subscriptions:[],effective_plan:"starter"})}}));
-import InstitutionsPage from "../institutions";
+import InstitutionsPage, { isValidCampusId } from "../institutions";
 
 const fixture: InstitutionOverview = {
   institution: {
@@ -221,5 +221,16 @@ describe("Institution workspace", () => {
     mount("/institutions/1");
     await screen.findByText("We couldn’t open this institution");
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+  it.each(["abc", "0", "-3", "1.5", "1e3", " 1"])("shows Campus not found for the bad id %j", async (bad) => {
+    mount(`/institutions/${encodeURIComponent(bad)}`);
+    await screen.findByText("Campus not found");
+    expect(api.overview).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: /back to my campuses/i })).toHaveAttribute("href", "/institutions");
+  });
+
+  it("accepts only positive whole-number ids", () => {
+    expect(["1", "42", "007"].map(isValidCampusId)).toEqual([true, true, false]);
+    expect(isValidCampusId(undefined)).toBe(false);
   });
 });

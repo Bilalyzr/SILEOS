@@ -27,7 +27,7 @@ def hostel_campus(client, as_user, make_user, db):
     students = [make_user(email=f"hostel-student-{n}@example.org") for n in range(3)]
     parent = make_user(role="parent", email="hostel-parent@example.org")
     members = {}
-    for account, role in [(warden, "teacher")] + [(s, "student") for s in students]:
+    for account, role in [(warden, "warden")] + [(s, "student") for s in students]:
         member = InstitutionMember(institution_id=institution_id, user_id=account.id, role=role, status="active", department="")
         db.add(member)
         db.flush()
@@ -110,7 +110,7 @@ def test_allocate_capacity_fee_rooms_and_checkout(hostel_campus, client, as_user
     assert client.post(f"{base}/allocations/{first.json()['id']}/checkout").status_code == 409
     csv_response = client.get(f"{base}/occupancy.csv")
     assert csv_response.status_code == 200 and csv_response.text.startswith("Block,Room,Floor,Type,Capacity,Occupied,Student,Checked in")
-    as_user(campus.warden)
+    as_user(campus.students[0])
     assert client.post(f"{base}/rooms/{rooms['102']}/allocations", json={"member_id": campus.student_members[2].id}).status_code == 403
 
 

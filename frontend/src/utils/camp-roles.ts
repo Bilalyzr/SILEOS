@@ -11,6 +11,9 @@ export const CAMP_ONLY_ROLES = [
   "camp_teacher",
   "camp_student",
   "camp_parent",
+  "camp_finance",
+  "camp_warden",
+  "camp_transport",
 ] as const
 
 export const isCampOnlyRole = (role?: string | null): boolean =>
@@ -31,6 +34,15 @@ export const campRoleLabel = (role?: string | null): string => {
     case "admin":
     case "camp_admin":
       return "Camp-Admin"
+    case "finance":
+    case "camp_finance":
+      return "Camp-Finance"
+    case "warden":
+    case "camp_warden":
+      return "Camp-Warden"
+    case "transport":
+    case "camp_transport":
+      return "Camp-Transport"
     case "owner":
       return "Owner"
     case "camp_superadmin":

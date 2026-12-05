@@ -1,6 +1,6 @@
 """Campus transport: routes, stops, assignments, boarding and the learner view."""
 
-from datetime import date
+from datetime import date, timedelta
 import re
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -50,6 +50,37 @@ def roster_csv(institution_id: int, route_id: int, db: Session = Depends(get_db)
             "Content-Disposition": f'attachment; filename="transport-{_ascii(name)}.csv"',
             "Cache-Control": "private, no-store",
         },
+    )
+
+
+@router.get("/{institution_id}/transport/routes/{route_id}/boarding.csv")
+def boarding_csv(
+    institution_id: int,
+    route_id: int,
+    start: date | None = None,
+    end: date | None = None,
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    end = end or date.today()
+    start = start or end - timedelta(days=29)
+    body, name = service.boarding_csv(db, institution_id, user, route_id, start, end)
+    return Response(
+        body,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="boarding-{_ascii(name)}-{start.isoformat()}-to-{end.isoformat()}.csv"',
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.get("/{institution_id}/transport/occupancy.csv")
+def occupancy_csv(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return Response(
+        service.occupancy_csv(db, institution_id, user),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="transport-occupancy.csv"', "Cache-Control": "private, no-store"},
     )
 
 

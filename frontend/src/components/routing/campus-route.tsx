@@ -2,6 +2,7 @@ import * as React from "react"
 import { Navigate, useLocation } from "react-router-dom"
 import { useAuth } from "@/hooks/use-auth"
 import { roleHomePath, normalizeRole } from "@/utils/role-routing"
+import { isCampOnlyRole } from "@/utils/camp-roles"
 import { InfinityTrace } from "@/components/loading/InfinityTrace"
 
 /**
@@ -22,8 +23,10 @@ export const CampusRoute: React.FC<{ children: React.ReactNode }> = ({ children 
   if (!isAuthenticated) {
     return <Navigate to="/campus/login" state={{ from: location }} replace />
   }
+  // Campus is for Campus accounts only (roles doc §8.3, decision R6).
+  // Everyone else goes to their own home, LMS or otherwise.
   const role = normalizeRole(user?.role)
-  if (role === "admin" || role === "superadmin") {
+  if (!isCampOnlyRole(user?.role)) {
     return <Navigate to={roleHomePath(role)} replace />
   }
   return <>{children}</>

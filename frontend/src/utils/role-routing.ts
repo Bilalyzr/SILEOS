@@ -49,6 +49,9 @@ const ROLE_HOME: Record<string, string> = {
   camp_teacher: '/institutions',
   camp_parent: '/institutions',
   camp_student: '/institutions',
+  camp_finance: '/institutions',
+  camp_warden: '/institutions',
+  camp_transport: '/institutions',
 }
 
 /**

@@ -8,6 +8,7 @@ import { useAuthStore } from "@/store/auth";
 import { Button } from "@/components/ui/button";
 import { GlassDialog } from "@/components/ui/dialog";
 import { BrandBanner } from "@/components/design-system/BrandBanner";
+import { ReportButton } from "./ReportButton";
 import {
   CampusOsBadge,
   CampusOsEmpty,
@@ -19,6 +20,7 @@ import {
   formatTime,
   readable,
 } from "./CampusOsPrimitives";
+import { isHostelStaff, isManager, isWardenOps } from "@/utils/campus-roles";
 
 const PASS_TONE: Record<PassStatus, "warning" | "success" | "danger" | "neutral"> = {
   pending: "warning",
@@ -30,14 +32,62 @@ const emptyRoom = (): RoomInput => ({ number: "", floor: "", room_type: "double"
 
 export function CampusHostel({ data, studentUserId }: { data: InstitutionOverview; studentUserId?: number }) {
   const { institution: inst } = data;
-  const staff = ["owner", "admin", "teacher"].includes(inst.role);
+  const staff = isHostelStaff(inst.role);
+  if (inst.role === "finance") return <HostelFees data={data} />;
   if (!staff) return <ResidentHostel institutionId={inst.id} studentUserId={studentUserId} />;
   return <StaffHostel data={data} />;
 }
 
+/** Finance sets each block's fee and sees nothing else of the hostel (decision W1). */
+function HostelFees({ data }: { data: InstitutionOverview }) {
+  const { institution: inst } = data;
+  const queryClient = useQueryClient();
+  const blocks = useQuery({ queryKey: ["campus-hostel", inst.id, "blocks"], queryFn: () => hostelApi.blocks(inst.id) });
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const save = useMutation({
+    mutationFn: ({ blockId, fee }: { blockId: number; fee: string }) => hostelApi.updateBlock(inst.id, blockId, { fee_amount: fee }),
+    onSuccess: () => {
+      toast.success("Hostel fee saved");
+      void queryClient.invalidateQueries({ queryKey: ["campus-hostel", inst.id] });
+    },
+    onError: (cause) => toast.error(errorMessage(cause, "The fee couldn’t be saved.")),
+  });
+  return (
+    <div className="campus-panel">
+      <div className="campus-panel-heading">
+        <div>
+          <h2>Hostel fees</h2>
+          <p className="campus-muted">Set the yearly fee for each block. New allocations use the new fee; existing ones keep theirs.</p>
+        </div>
+      </div>
+      {blocks.isLoading && <CampusOsLoading label="Loading hostel blocks" />}
+      {blocks.isError && <CampusOsError message="Hostel blocks couldn’t be loaded." retry={() => void blocks.refetch()} />}
+      {blocks.data && !blocks.data.length && <CampusOsEmpty title="No hostel blocks yet" description="The warden or an admin creates blocks first." />}
+      {blocks.data?.map((block) => {
+        const value = drafts[block.id] ?? (block.fee_amount != null ? String(block.fee_amount) : "");
+        return (
+          <div className="campus-actions" key={block.id}>
+            <strong>{block.name}</strong>
+            <input
+              aria-label={`Fee for ${block.name}`}
+              inputMode="decimal"
+              value={value}
+              onChange={(event) => setDrafts((current) => ({ ...current, [block.id]: event.target.value }))}
+            />
+            <Button disabled={!value.trim() || save.isPending} onClick={() => save.mutate({ blockId: block.id, fee: value.trim() })}>
+              Save fee
+            </Button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function StaffHostel({ data }: { data: InstitutionOverview }) {
   const { institution: inst, members } = data;
-  const manager = ["owner", "admin"].includes(inst.role);
+  const manager = isWardenOps(inst.role);
+  const canSetFee = isManager(inst.role);
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["campus-hostel", inst.id] });
   const [tab, setTab] = useState<"rooms" | "passes" | "visitors">("rooms");
@@ -51,21 +101,23 @@ function StaffHostel({ data }: { data: InstitutionOverview }) {
           </button>
         ))}
       </div>
-      {tab === "rooms" && <Rooms institutionId={inst.id} members={members} manager={manager} invalidate={invalidate} />}
+      {tab === "rooms" && <Rooms institutionId={inst.id} members={members} manager={manager} canSetFee={canSetFee} invalidate={invalidate} />}
       {tab === "passes" && <Passes institutionId={inst.id} invalidate={invalidate} />}
       {tab === "visitors" && <Visitors institutionId={inst.id} members={members} invalidate={invalidate} />}
     </>
   );
 }
 
-function Rooms({ institutionId, members, manager, invalidate }: { institutionId: number; members: InstitutionOverview["members"]; manager: boolean; invalidate: () => Promise<void> }) {
+function Rooms({ institutionId, members, manager, canSetFee, invalidate }: {
+  canSetFee: boolean; institutionId: number; members: InstitutionOverview["members"]; manager: boolean; invalidate: () => Promise<void> }) {
   const occupancy = useQuery({ queryKey: ["campus-hostel", institutionId, "occupancy"], queryFn: () => hostelApi.occupancy(institutionId) });
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [rooms, setRooms] = useState<RoomInput[]>([emptyRoom()]);
   const [allocating, setAllocating] = useState<number>(0);
   const [memberId, setMemberId] = useState(0);
-  const staffMembers = members.filter((m) => ["owner", "admin", "teacher"].includes(m.role) && m.status === "active");
+  // A block's warden is a Camp-Warden member (decision W1).
+  const staffMembers = members.filter((m) => m.role === "warden" && m.status === "active");
   const residents = new Set(occupancy.data?.allocations.map((a) => a.member_id));
   const candidates = members.filter((m) => m.role === "student" && m.status === "active" && !residents.has(m.id));
   const create = useMutation({
@@ -241,10 +293,12 @@ function Rooms({ institutionId, members, manager, invalidate }: { institutionId:
               <option value="female">Girls</option>
             </select>
           </label>
-          <label className="campus-form">
-            Hostel fee (per year, optional)
-            <input className="campus-select" name="fee_amount" type="number" min={0} step="0.01" placeholder="0.00" />
-          </label>
+          {canSetFee && (
+            <label className="campus-form">
+              Hostel fee (per year, optional)
+              <input className="campus-select" name="fee_amount" type="number" min={0} step="0.01" placeholder="0.00" />
+            </label>
+          )}
           <fieldset className="campus-panel p-4">
             <legend className="px-2 text-sm font-bold text-stone-800">Rooms</legend>
             {rooms.map((room, index) => (
@@ -378,6 +432,7 @@ function Passes({ institutionId, invalidate }: { institutionId: number; invalida
     <section className="campus-panel">
       <div className="campus-panel-heading">
         <h2>Out-passes</h2>
+        <ReportButton label="Download pass log" filename="hostel-pass-log.csv" fetch={() => hostelApi.passesCsv(institutionId, status)} />
         <label className="campus-form">
           Status
           <select className="campus-select" aria-label="Pass status" value={status} onChange={(e) => setStatus(e.target.value as PassStatus)}>
@@ -461,7 +516,10 @@ function Visitors({ institutionId, members, invalidate }: { institutionId: numbe
   });
   return (
     <section className="campus-panel">
-      <h2>Visitor register</h2>
+      <div className="campus-panel-heading">
+        <h2>Visitor register</h2>
+        <ReportButton label="Download visitor log" filename="hostel-visitor-log.csv" fetch={() => hostelApi.visitorsCsv(institutionId)} />
+      </div>
       <form
         className="campus-form-grid mt-2"
         onSubmit={(e) => {

@@ -1243,7 +1243,7 @@ function App() {
                         <Route
                           path="/profile"
                           element={
-                            <ProtectedRoute>
+                            <ProtectedRoute allowCampus>
                               <AutoRoleLayout>
                                 <ProfilePage />
                               </AutoRoleLayout>
@@ -1261,7 +1261,7 @@ function App() {
                         <Route
                           path="/settings"
                           element={
-                            <ProtectedRoute>
+                            <ProtectedRoute allowCampus>
                               <AutoRoleLayout>
                                 <SettingsPage />
                               </AutoRoleLayout>

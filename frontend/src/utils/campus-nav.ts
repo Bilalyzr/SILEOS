@@ -127,6 +127,43 @@ const LAYOUTS: Record<string, RoleLayout> = {
       },
     ],
   },
+  // Service roles (docs/CAMPUS_OS_IMPLEMENTATION_PLAN.md phases 3 to 5).
+  finance: {
+    top: OVERVIEW,
+    groups: [
+      {
+        label: "Finance",
+        icon: Layers,
+        items: [
+          { key: "finance", label: "Fees & payments" },
+          { key: "hostel", label: "Hostel fees" },
+        ],
+      },
+    ],
+    after: [{ key: "resources" }],
+  },
+  warden: {
+    top: OVERVIEW,
+    groups: [
+      {
+        label: "Hostel",
+        icon: Wrench,
+        items: [{ key: "hostel", label: "Blocks, rooms & passes" }],
+      },
+    ],
+    after: [{ key: "resources" }],
+  },
+  transport: {
+    top: OVERVIEW,
+    groups: [
+      {
+        label: "Transport",
+        icon: Users,
+        items: [{ key: "transport", label: "Routes & boarding" }],
+      },
+    ],
+    after: [{ key: "resources" }],
+  },
 };
 
 export function layoutFor(role?: string): RoleLayout {

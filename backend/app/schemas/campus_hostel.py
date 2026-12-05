@@ -34,6 +34,7 @@ class BlockUpdate(Command):
     warden_member_id: int | None = Field(default=None, gt=0)
     gender: Literal["any", "male", "female"] | None = None
     active: bool | None = None
+    fee_amount: Annotated[Decimal, Field(ge=0, max_digits=13, decimal_places=2)] | None = None
 
 
 class RoomsPut(Command):

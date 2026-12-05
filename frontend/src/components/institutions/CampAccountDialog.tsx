@@ -10,17 +10,24 @@ import { campRoleLabel } from "@/utils/camp-roles";
  * the Owner everything, an Admin teacher/parent/student, a Teacher or a
  * Parent students only. The backend enforces the same hierarchy.
  */
+const SERVICE_OPTIONS = [
+  { value: "finance", label: "Camp-Finance" },
+  { value: "warden", label: "Camp-Warden" },
+  { value: "transport", label: "Camp-Transport" },
+];
 const CREATOR_OPTIONS: Record<string, { value: string; label: string }[]> = {
   owner: [
     { value: "student", label: "Camp-Student" },
     { value: "teacher", label: "Camp-Teacher" },
     { value: "parent", label: "Camp-Parent" },
+    ...SERVICE_OPTIONS,
     { value: "admin", label: "Camp-Admin" },
   ],
   admin: [
     { value: "student", label: "Camp-Student" },
     { value: "teacher", label: "Camp-Teacher" },
     { value: "parent", label: "Camp-Parent" },
+    ...SERVICE_OPTIONS,
   ],
   teacher: [{ value: "student", label: "Camp-Student" }],
   parent: [{ value: "student", label: "Camp-Student" }],
@@ -42,7 +49,7 @@ export function CampAccountDialog({
   /** Only the owner may create a Camp-Admin (legacy prop, folded into actorRole). */
   isOwner?: boolean;
   /** The acting member's institution role; drives the role options. */
-  actorRole?: "owner" | "admin" | "teacher" | "parent" | "student";
+  actorRole?: "owner" | "admin" | "teacher" | "parent" | "student" | "finance" | "warden" | "transport";
   close: () => void;
   changed: () => Promise<void>;
 }) {
@@ -65,7 +72,7 @@ export function CampAccountDialog({
       const result = await institutionApi.createAccount(institutionId, {
         full_name: text("full_name"),
         email: text("email"),
-        role: text("role") as "admin" | "teacher" | "parent" | "student",
+        role: text("role") as "admin" | "teacher" | "parent" | "student" | "finance" | "warden" | "transport",
         department: text("department"),
       });
       setCreated(result);

@@ -658,3 +658,92 @@ def test_teacher_and_parent_student_lists_and_password_resets(campus, client, db
     assert client.post(f"{ROOT}/{institution_id}/students/{other_member_id}/reset-password").status_code == 403
     as_user(make_user(email="stranger@college.edu"))
     assert client.get(f"{ROOT}/{institution_id}/students").status_code == 404
+
+
+def _guardian_assignment(institution_id, student_member_id):
+    """Stand-in for a tuition fee account: _can_view_assignment reads only these two fields."""
+    from types import SimpleNamespace
+
+    return SimpleNamespace(institution_id=institution_id, student_member_id=student_member_id)
+
+
+def test_lms_parent_with_approved_link_can_view_child_fee_account(campus, db, make_user):
+    """Control: the guardian path works for the LMS 'parent' role it was written for."""
+    from app.models.campus_operations import ParentLinkRequest
+    from app.services import tuition_service
+
+    _, institution_id = campus
+    student, student_member = member(db, make_user, institution_id, role="student")
+    guardian = make_user(role="parent")
+    db.add(
+        ParentLinkRequest(
+            parent_user_id=guardian.id, student_user_id=student.id, status="approved"
+        )
+    )
+    db.commit()
+    assignment = _guardian_assignment(institution_id, student_member.id)
+    assert tuition_service._can_view_assignment(db, assignment, guardian) is True
+
+
+def test_camp_parent_linked_to_child_can_view_child_fee_account(campus, db, make_user):
+    from app.models.campus_operations import ParentStudent
+    from app.services import tuition_service
+
+    _, institution_id = campus
+    student, student_member = member(db, make_user, institution_id, role="student")
+    parent = make_user(role="camp_parent")
+    db.add(InstitutionMember(institution_id=institution_id, user_id=parent.id, role="parent", status="active"))
+    db.add(ParentStudent(parent_user_id=parent.id, student_user_id=student.id))
+    db.commit()
+    assignment = _guardian_assignment(institution_id, student_member.id)
+    assert tuition_service._can_view_assignment(db, assignment, parent) is True
+
+
+def test_unlinked_camp_parent_cannot_view_fee_account(campus, db, make_user):
+    from app.services import tuition_service
+
+    _, institution_id = campus
+    _, student_member = member(db, make_user, institution_id, role="student")
+    stranger = make_user(role="camp_parent")
+    assignment = _guardian_assignment(institution_id, student_member.id)
+    assert tuition_service._can_view_assignment(db, assignment, stranger) is False
+
+
+def test_owner_and_admin_mint_finance_warden_and_transport_accounts(campus, client, db, as_user, make_user):
+    """Phase 1 role foundation: the three service roles are real Campus roles."""
+    owner, institution_id = campus
+    as_user(owner)
+    url = f"{ROOT}/{institution_id}/accounts"
+    for role in ("finance", "warden", "transport"):
+        made = client.post(url, json={"full_name": f"{role.title()} Staff", "email": f"{role}1@college.edu", "role": role})
+        assert made.status_code == 201, made.text
+        assert made.json()["account_role"] == f"camp_{role}"
+        assert made.json()["institution_role"] == role
+
+    from app.models.user import User
+
+    _, admin_row = member(db, make_user, institution_id, role="admin")
+    admin_user = db.get(User, admin_row.user_id)
+    as_user(admin_user)
+    made = client.post(url, json={"full_name": "Second Finance", "email": "finance2@college.edu", "role": "finance"})
+    assert made.status_code == 201, made.text
+
+
+def test_teachers_and_service_staff_cannot_mint_service_role_accounts(campus, client, db, as_user, make_user):
+    _, institution_id = campus
+    url = f"{ROOT}/{institution_id}/accounts"
+    teacher_user, _ = member(db, make_user, institution_id, role="teacher")
+    as_user(teacher_user)
+    for role in ("finance", "warden", "transport"):
+        assert client.post(url, json={"full_name": "Nope Nope", "email": f"no-{role}@college.edu", "role": role}).status_code == 403
+
+    finance_user, _ = member(db, make_user, institution_id, role="finance")
+    as_user(finance_user)
+    assert client.post(url, json={"full_name": "Nope Nope", "email": "no-fin@college.edu", "role": "student"}).status_code == 403
+
+
+def test_camp_account_roles_all_use_the_camp_prefix():
+    from app.services.institution_service import CAMP_ACCOUNT_ROLES
+
+    assert all(value.startswith("camp_") for value in CAMP_ACCOUNT_ROLES.values())
+    assert {"finance", "warden", "transport"} <= set(CAMP_ACCOUNT_ROLES)

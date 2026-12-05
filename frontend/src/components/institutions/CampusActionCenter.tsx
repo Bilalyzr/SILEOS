@@ -73,6 +73,21 @@ const roleBanner: Record<CampusOsRole, { eyebrow: string; title: string; descrip
     title: "The updates that matter for your learner, together.",
     description: "See attendance, upcoming work, notices and fee actions without searching across screens.",
   },
+  finance: {
+    eyebrow: "Your fee desk",
+    title: "Cash to verify, dues to chase and payments to reconcile.",
+    description: "Everything the fee office needs today, in order of urgency.",
+  },
+  warden: {
+    eyebrow: "Your hostel",
+    title: "Out-passes waiting and residents to look after.",
+    description: "Decide passes for your blocks and keep the visitor register current.",
+  },
+  transport: {
+    eyebrow: "Your transport",
+    title: "Routes to run and boarding to record today.",
+    description: "Mark who boarded and was dropped so families can see today's status.",
+  },
   spoc: {
     eyebrow: "Programme action centre",
     title: "Every cohort signal and follow-up in one place.",

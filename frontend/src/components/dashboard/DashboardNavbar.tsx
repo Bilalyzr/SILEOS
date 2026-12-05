@@ -18,7 +18,7 @@ import { NotificationBell } from '@/components/notifications/NotificationBell'
 
 const SASHA_LOGO_URL = '/brand/sasha-logo-small.png?v=lion2'
 
-export type Role = 'parent' | 'student' | 'instructor' | 'admin' | 'superadmin' | 'spoc' | 'company' | 'company_manager' | 'camp_superadmin' | 'camp_admin' | 'camp_teacher' | 'camp_parent' | 'camp_student'
+export type Role = 'parent' | 'student' | 'instructor' | 'admin' | 'superadmin' | 'spoc' | 'company' | 'company_manager' | 'camp_superadmin' | 'camp_admin' | 'camp_teacher' | 'camp_parent' | 'camp_student' | 'camp_finance' | 'camp_warden' | 'camp_transport'
 
 const ROLE_LABELS: Record<Role, string> = {
   parent: 'Parent',
@@ -34,6 +34,9 @@ const ROLE_LABELS: Record<Role, string> = {
   camp_teacher: 'Camp-Teacher',
   camp_parent: 'Camp-Parent',
   camp_student: 'Camp-Student',
+  camp_finance: 'Camp-Finance',
+  camp_warden: 'Camp-Warden',
+  camp_transport: 'Camp-Transport',
 }
 
 const ROLE_TONES: Record<Role, string> = {
@@ -50,6 +53,9 @@ const ROLE_TONES: Record<Role, string> = {
   camp_teacher:    'bg-orange-100 text-orange-700 ring-orange-200/40',
   camp_parent:     'bg-orange-100 text-orange-700 ring-orange-200/40',
   camp_student:    'bg-orange-100 text-orange-700 ring-orange-200/40',
+  camp_finance:    'bg-orange-100 text-orange-700 ring-orange-200/40',
+  camp_warden:     'bg-orange-100 text-orange-700 ring-orange-200/40',
+  camp_transport:  'bg-orange-100 text-orange-700 ring-orange-200/40',
 }
 
 export interface DashboardNavbarProps {
@@ -78,6 +84,9 @@ const DEFAULT_HOME: Record<Role, string> = {
   camp_teacher: '/institutions',
   camp_parent: '/institutions',
   camp_student: '/institutions',
+  camp_finance: '/institutions',
+  camp_warden: '/institutions',
+  camp_transport: '/institutions',
 }
 
 export const DashboardNavbar: React.FC<DashboardNavbarProps> = ({

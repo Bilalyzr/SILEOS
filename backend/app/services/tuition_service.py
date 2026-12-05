@@ -15,7 +15,6 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
-from app.models.campus_operations import ParentLinkRequest
 from app.models.institution import InstitutionMember
 from app.models.tuition import (
     TuitionAdjustment,
@@ -30,13 +29,18 @@ from app.models.tuition import (
 )
 from app.models.user import User
 from app.services import institution_service as institution_svc
+from app.services.campus_guardian import is_guardian, is_linked_in_campus
 
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
-FEE_MANAGERS = ("owner", "admin")
+# Fee operations (phase 3): owner, admin and the finance role share one group.
+FEE_MANAGERS = institution_svc.FEE_OPS
+# Discounts and waivers above this amount need the owner (decision F2).
+OWNER_APPROVAL_LIMIT = Decimal("5000.00")
 CASH_METHODS = ("cash", "cheque")
-RECEIVER_ROLES = ("owner", "admin", "teacher")
+# Cash receipts: finance only, plus owner and admin (decision R2).
+RECEIVER_ROLES = ("owner", "admin", "finance")
 
 
 def money(value) -> Decimal:
@@ -60,7 +64,17 @@ def _payload_hash(payload: dict) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def _manager_scope(db, institution_id, user, *, lock=False):
+def _manager_scope(db, institution_id, user, *, lock=False, internal=False):
+    """Fee-manager scope. ``internal=True`` is for the Campus service modules
+    (transport, hostel) that create their own fee plan while the caller has
+    already passed its own role check. Only those modules pass it."""
+    if internal:
+        from app.models.institution import Institution
+
+        institution = db.get(Institution, institution_id)
+        if not institution:
+            raise HTTPException(404, "Institution not found.")
+        return institution, None
     return institution_svc.scope(db, institution_id, user, FEE_MANAGERS, lock=lock)
 
 
@@ -123,8 +137,8 @@ def serialize_plan(db, row):
     }
 
 
-def create_plan(db, institution_id, user, data):
-    _manager_scope(db, institution_id, user, lock=True)
+def create_plan(db, institution_id, user, data, *, internal=False):
+    _manager_scope(db, institution_id, user, lock=True, internal=internal)
     duplicate = (
         db.query(TuitionFeePlan)
         .filter_by(
@@ -198,8 +212,8 @@ def list_plans(db, institution_id, user):
     return {"items": [serialize_plan(db, row) for row in rows]}
 
 
-def publish_plan(db, institution_id, plan_id, user):
-    _manager_scope(db, institution_id, user, lock=True)
+def publish_plan(db, institution_id, plan_id, user, *, internal=False):
+    _manager_scope(db, institution_id, user, lock=True, internal=internal)
     row = _plan(db, institution_id, plan_id, lock=True)
     if row.status == "published":
         return serialize_plan(db, row)
@@ -259,8 +273,8 @@ def _assignment(db, institution_id, assignment_id, *, lock=False):
     return row
 
 
-def assign_plan(db, institution_id, user, data):
-    institution, _ = _manager_scope(db, institution_id, user, lock=True)
+def assign_plan(db, institution_id, user, data, *, internal=False):
+    institution, _ = _manager_scope(db, institution_id, user, lock=True, internal=internal)
     plan = _plan(db, institution_id, data.plan_id, lock=True)
     if plan.status != "published":
         raise HTTPException(409, "Publish the tuition fee plan before assigning it.")
@@ -587,18 +601,12 @@ def _can_view_assignment(db, assignment, user):
         and member.id == assignment.student_member_id
     ):
         return True
-    if user.role == "parent":
+    if is_guardian(user):
         student_member = db.get(InstitutionMember, assignment.student_member_id)
         return bool(
             student_member
             and student_member.status == "active"
-            and db.query(ParentLinkRequest)
-            .filter_by(
-                parent_user_id=user.id,
-                student_user_id=student_member.user_id,
-                status="approved",
-            )
-            .first()
+            and is_linked_in_campus(db, user, student_member.user_id, assignment.institution_id)
         )
     return False
 
@@ -611,19 +619,10 @@ def assignment_detail(db, institution_id, assignment_id, user):
 
 
 def self_accounts(db, institution_id, user, student_user_id=None):
-    if user.role == "parent":
+    if is_guardian(user):
         if not student_user_id:
             raise HTTPException(422, "Choose an approved student account.")
-        approved = (
-            db.query(ParentLinkRequest)
-            .filter_by(
-                parent_user_id=user.id,
-                student_user_id=student_user_id,
-                status="approved",
-            )
-            .first()
-        )
-        if not approved:
+        if not is_linked_in_campus(db, user, student_user_id, institution_id):
             raise HTTPException(404, "Approved student account not found.")
         member_user_id = student_user_id
     else:
@@ -913,9 +912,14 @@ def _existing_adjustment(db, institution_id, key, fingerprint):
 
 
 def record_adjustment(db, institution_id, assignment_id, user, data, idempotency_key):
-    institution, _ = _manager_scope(db, institution_id, user, lock=True)
+    institution, actor = _manager_scope(db, institution_id, user, lock=True)
     assignment = _assignment(db, institution_id, assignment_id, lock=True)
     amount = money(data.amount)
+    if actor is not None and actor.role != "owner" and amount > OWNER_APPROVAL_LIMIT:
+        raise HTTPException(
+            403,
+            "Discounts and waivers above 5,000 need the owner's approval.",
+        )
     fingerprint = _payload_hash(
         {
             "assignment_id": assignment_id,

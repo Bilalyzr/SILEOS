@@ -186,6 +186,17 @@ def provision_institution(db, institution: Institution, owner) -> PlatformTenant
     return tenant
 
 
+# Campus service roles that the tenant kernel's role vocabulary does not have
+# (platform_tenant.TENANT_ROLES). Mapped to the nearest tenant role so the
+# mirror keeps working without a database migration. The campus role itself
+# stays on institution_members, which is what the campus permissions read.
+TENANT_ROLE_FOR_CAMPUS = {
+    "finance": "finance",
+    "warden": "operations",
+    "transport": "operations",
+}
+
+
 def sync_institution_member(
     db,
     *,
@@ -197,6 +208,7 @@ def sync_institution_member(
     """Mirror campus membership into the platform boundary in the same transaction."""
     if not institution.tenant_id:
         return None
+    role = TENANT_ROLE_FOR_CAMPUS.get(role, role)
     membership = (
         db.query(PlatformTenantMembership)
         .filter_by(tenant_id=institution.tenant_id, user_id=user_id)

@@ -168,13 +168,20 @@ def test_cash_requires_receiver_and_sets_pending(client, db, as_user, tuition_ca
     missing = _pay(client, campus, aid, "cash-no-receiver", amount="100", method="cash")
     assert missing.status_code == 422, missing.text
 
+    # Decision R2: only finance, owner and admin may take cash, so a teacher is not a receiver.
     teacher_receiver = _pay(
         client, campus, aid, "cash-teacher", amount="100", method="cash", received_by_member_id=campus.teacher_member.id
     )
-    assert teacher_receiver.status_code == 201, teacher_receiver.text
-    payment = teacher_receiver.json()["payment"]
+    assert teacher_receiver.status_code == 404, teacher_receiver.text
+
+    owner_member = _owner_member(db, campus)
+    owner_receiver = _pay(
+        client, campus, aid, "cash-owner", amount="100", method="cash", received_by_member_id=owner_member.id
+    )
+    assert owner_receiver.status_code == 201, owner_receiver.text
+    payment = owner_receiver.json()["payment"]
     assert payment["verification"]["status"] == "pending"
-    assert payment["received_by"]["id"] == campus.teacher.id
+    assert payment["received_by"]["id"] == owner_member.user_id
 
     student_receiver = _pay(
         client, campus, aid, "cash-student", amount="50", method="cash", received_by_member_id=campus.student_member.id
@@ -188,7 +195,7 @@ def test_cash_requires_receiver_and_sets_pending(client, db, as_user, tuition_ca
 
     # replay with the same key returns the same payment, receiver included
     replay = _pay(
-        client, campus, aid, "cash-teacher", amount="100", method="cash", received_by_member_id=campus.teacher_member.id
+        client, campus, aid, "cash-owner", amount="100", method="cash", received_by_member_id=owner_member.id
     )
     assert replay.status_code == 201 and replay.json()["replayed"] is True
     assert replay.json()["payment"]["id"] == payment["id"]

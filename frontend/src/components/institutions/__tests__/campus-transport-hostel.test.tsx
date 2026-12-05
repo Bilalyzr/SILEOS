@@ -141,3 +141,18 @@ describe("campus hostel", () => {
     expect(hostel.createPass.mock.calls[0][1].reason).toBe("Family visit");
   });
 });
+
+describe("campus hostel for finance", () => {
+  it("lists blocks with a fee input and saves the fee, nothing else of the hostel", async () => {
+    hostel.blocks.mockResolvedValue([{ id: 1, name: "Block A", warden_member_id: 30, warden_name: "Meena", gender: "any", fee_amount: 24000, currency: "INR", fee_plan_id: 8, active: true, capacity: 3, occupied: 1, rooms: [] }]);
+    hostel.updateBlock.mockResolvedValue({ id: 1 });
+    mount(<CampusHostel data={{ ...data, institution: { id: 3, role: "finance" } } as unknown as InstitutionOverview} />);
+    const input = await screen.findByLabelText("Fee for Block A");
+    expect((input as HTMLInputElement).value).toBe("24000");
+    expect(screen.queryByRole("tab", { name: "Out-passes" })).toBeNull();
+    expect(hostel.occupancy).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "26000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save fee" }));
+    await waitFor(() => expect(hostel.updateBlock).toHaveBeenCalledWith(3, 1, { fee_amount: "26000" }));
+  });
+});

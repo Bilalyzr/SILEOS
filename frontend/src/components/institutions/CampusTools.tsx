@@ -8,6 +8,7 @@ import { GlassDialog } from "@/components/ui/dialog";
 import { BrandBanner } from "@/components/design-system/BrandBanner";
 import { apiError } from "./InstitutionDialog";
 import toast from "react-hot-toast";
+import { isManager, isStaff } from "@/utils/campus-roles";
 
 export function BulkInvites({
   id,
@@ -197,8 +198,8 @@ export function SendInviteEmail({
 export function CampusResources({ data }: { data: InstitutionOverview }) {
   const { institution: inst } = data;
   const user = useAuthStore((s) => s.user);
-  const staff = ["owner", "admin", "teacher"].includes(inst.role);
-  const manager = ["owner", "admin"].includes(inst.role);
+  const staff = isStaff(inst.role);
+  const manager = isManager(inst.role);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [remove, setRemove] = useState<number>();

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import re
 import secrets
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from app.models.institution import (
     Institution,
@@ -22,8 +22,18 @@ from app.models.course import Course
 from app.models.enrollment import Enrollment
 from app.services.course_access import can_edit, collaborated_course_ids
 
-MANAGERS = ("owner", "admin")
-STAFF = ("owner", "admin", "teacher")
+from app.services.campus_permissions import (  # noqa: F401  (re-exported for the service modules)
+    CAMP_ID_CREATORS,
+    FEE_OPS,
+    HOSTEL_STAFF,
+    MANAGERS,
+    SERVICE_ROLES,
+    STAFF,
+    TRANSPORT_OPS,
+    TRANSPORT_STAFF,
+    WARDEN_OPS,
+)
+
 # Pilot limits are enforced under the institution row lock. Paid activation is a separate workflow.
 LIMITS = {
     "starter": {"members": 100, "batches": 10, "courses": 20},
@@ -50,25 +60,26 @@ CAMP_ACCOUNT_ROLES = {
     "teacher": "camp_teacher",
     "student": "camp_student",
     "parent": "camp_parent",
+    "finance": "camp_finance",
+    "warden": "camp_warden",
+    "transport": "camp_transport",
 }
+# Every Campus-only account role (superadmin plus the minted account roles).
+# Tests use it to tell Campus accounts from LMS accounts.
 CAMP_ONLY_ROLES = (
     "camp_superadmin",
-    "camp_admin",
-    "camp_teacher",
-    "camp_student",
-    "camp_parent",
+    *CAMP_ACCOUNT_ROLES.values(),
 )
 
 # Who may mint which kind of Camp ID, keyed by the actor's institution role.
 # The first Camp-Admin minted in an institution without a human owner becomes
 # that institution's Owner (see create_camp_account).
 CAMP_ID_HIERARCHY = {
-    "owner": ("admin", "teacher", "parent", "student"),
-    "admin": ("teacher", "parent", "student"),
+    "owner": ("admin", "teacher", "parent", "student", "finance", "warden", "transport"),
+    "admin": ("teacher", "parent", "student", "finance", "warden", "transport"),
     "teacher": ("student",),
     "parent": ("student",),
 }
-CAMP_ID_CREATORS = ("owner", "admin", "teacher", "parent")
 
 
 class _PlatformAdminMember:
@@ -877,7 +888,17 @@ def overview(db, institution_id, user):
         .filter(InstitutionMember.institution_id == institution_id)
     )
     if not staff:
-        members_q = members_q.filter(InstitutionMember.user_id == user.id)
+        visible = InstitutionMember.user_id == user.id
+        if actor.role in SERVICE_ROLES:
+            # Finance, warden and transport pick students for fees, beds and routes.
+            # They see active students (name and id only; emails stay hidden), and
+            # finance also sees who can receive cash.
+            listed = ("student",) + (FEE_OPS if actor.role == "finance" else ())
+            visible = or_(
+                visible,
+                (InstitutionMember.role.in_(listed)) & (InstitutionMember.status == "active"),
+            )
+        members_q = members_q.filter(visible)
     members = [
         {
             "id": m.id,

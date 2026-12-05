@@ -8,6 +8,7 @@ import { useAuthStore } from "@/store/auth";
 import { Button } from "@/components/ui/button";
 import { GlassDialog } from "@/components/ui/dialog";
 import { BrandBanner } from "@/components/design-system/BrandBanner";
+import { ReportButton } from "./ReportButton";
 import {
   CampusOsBadge,
   CampusOsEmpty,
@@ -21,14 +22,15 @@ const emptyStop = (): StopInput => ({ name: "", pickup_time: "", drop_time: "", 
 
 export function CampusTransport({ data, studentUserId }: { data: InstitutionOverview; studentUserId?: number }) {
   const { institution: inst } = data;
-  const staff = ["owner", "admin", "teacher"].includes(inst.role);
+  const staff = ["owner", "admin", "teacher", "transport"].includes(inst.role);
   if (!staff) return <LearnerTransport institutionId={inst.id} studentUserId={studentUserId} />;
   return <StaffTransport data={data} />;
 }
 
 function StaffTransport({ data }: { data: InstitutionOverview }) {
   const { institution: inst, members } = data;
-  const manager = ["owner", "admin"].includes(inst.role);
+  // Owner, admin and the transport role edit routes and assignments (TRANSPORT_OPS).
+  const manager = ["owner", "admin", "transport"].includes(inst.role);
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["campus-transport", inst.id] });
   const routes = useQuery({ queryKey: ["campus-transport", inst.id, "routes"], queryFn: () => transportApi.routes(inst.id) });
@@ -62,7 +64,10 @@ function StaffTransport({ data }: { data: InstitutionOverview }) {
             <h2>Routes</h2>
             <p className="campus-muted">Capacity is enforced when students are assigned.</p>
           </div>
-          {manager && <Button onClick={() => setOpen(true)}>New route</Button>}
+          <div className="campus-actions">
+            <ReportButton label="Download route occupancy" filename="transport-occupancy.csv" fetch={() => transportApi.occupancyCsv(inst.id)} />
+            {manager && <Button onClick={() => setOpen(true)}>New route</Button>}
+          </div>
         </div>
         {routes.isLoading && <CampusOsLoading label="Loading routes" />}
         {routes.isError && <CampusOsError message="Routes couldn’t be loaded." retry={() => void routes.refetch()} />}
@@ -332,6 +337,7 @@ function RouteDetail({
             >
               Download roster
             </Button>
+            <ReportButton label="Download boarding log (30 days)" filename={`boarding-${route.name}.csv`} fetch={() => transportApi.boardingCsv(institutionId, route.id)} />
           </div>
         </form>
       )}

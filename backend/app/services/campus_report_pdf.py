@@ -527,3 +527,71 @@ def build_fee_invoice_pdf(invoice, branding=None):
     )
     doc.build(story, onFirstPage=_decorate, onLaterPages=_decorate)
     return stream.getvalue()
+
+
+def build_fee_statement_pdf(statement, branding=None):
+    """Statement of one student's fee account: what was charged, what was paid
+    and what is left, installment by installment."""
+    stream = BytesIO()
+    student = statement["student"]["name"]
+    doc = _document(stream, f"{student} - fee statement", statement["institution_name"])
+    styles, body, story = _fee_header(statement, branding, "Fee statement")
+    currency = statement["currency"]
+    zone = statement["timezone"]
+    story.append(
+        _key_value_table(
+            [
+                ["Student", student],
+                ["Fee plan", f"{statement['plan']['name']} ({statement['plan']['academic_year']})"],
+                ["Statement date", statement["as_of"].strftime("%d %b %Y")],
+                ["Charged", _money(statement["gross_amount"], currency)],
+                ["Discounts and waivers", _money(statement["discounts_total"] + statement["waivers_total"], currency)],
+                ["Paid", _money(statement["paid_total"], currency)],
+                ["Balance", _money(statement["balance"], currency)],
+            ]
+        )
+    )
+    story.append(Spacer(1, 7 * mm))
+    rows = [["Installment", "Due", "Amount due", "Credited", "Balance"]]
+    for line in statement["installments"]:
+        rows.append(
+            [
+                Paragraph(escape(line["name"]), body),
+                line["due_on"].strftime("%d %b %Y"),
+                _money(line["amount_due"], currency),
+                _money(line["credited"], currency),
+                _money(line["balance"], currency),
+            ]
+        )
+    story.append(_grid(rows, [52 * mm, 26 * mm, 30 * mm, 28 * mm, 28 * mm]))
+    posted = [p for p in statement["payments"] if p["status"] == "posted"]
+    if posted:
+        story.append(Spacer(1, 7 * mm))
+        story.append(Paragraph("Payments", body))
+        pay_rows = [["Date", "Receipt", "Method", "Amount"]]
+        for payment in reversed(posted):
+            pay_rows.append(
+                [
+                    _local(payment["paid_at"], zone).strftime("%d %b %Y"),
+                    payment["receipt"]["receipt_number"],
+                    payment["method"].replace("_", " ").title(),
+                    _money(payment["amount"], currency),
+                ]
+            )
+        story.append(_grid(pay_rows, [32 * mm, 56 * mm, 38 * mm, 38 * mm]))
+    adjustments = [a for a in statement["adjustments"] if a["status"] == "posted"]
+    if adjustments:
+        story.append(Spacer(1, 7 * mm))
+        story.append(Paragraph("Discounts and waivers", body))
+        adj_rows = [["Kind", "Reason", "Amount"]]
+        for item in adjustments:
+            adj_rows.append([item["kind"].title(), Paragraph(escape(item["reason"] or "-"), body), _money(item["amount"], currency)])
+        story.append(_grid(adj_rows, [30 * mm, 98 * mm, 36 * mm]))
+    story.extend(
+        [
+            Spacer(1, 6 * mm),
+            Paragraph("This is a computer-generated statement and does not need a signature.", body),
+        ]
+    )
+    doc.build(story, onFirstPage=_decorate, onLaterPages=_decorate)
+    return stream.getvalue()

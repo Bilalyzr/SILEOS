@@ -286,10 +286,12 @@ def _events_in_range(db, institution, member_id, starts_on, ends_on):
 
 
 def approve_leave(db, institution_id, user, leave_id, data):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, approver = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
     row = _leave(db, institution, leave_id, lock=True)
     if row.status != "pending":
         raise HTTPException(409, "Only pending requests can be approved.")
+    if row.member_id == approver.id:
+        raise HTTPException(403, "You cannot approve your own leave request.")
     leave_type = _type(db, institution, row.type_id)
     used = _used_days(db, row.member_id, row.type_id, leave_type.academic_year)
     if used + row.days > leave_type.annual_quota:

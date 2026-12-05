@@ -17,6 +17,13 @@ export const ACCOUNT_NAV: SidebarItem[] = [
   { kind: 'link', to: '/profile', label: 'Profile', icon: Settings },
 ]
 
+/** Account pages for Campus (`camp_*`) sign-ins: their workspace, profile and settings only. */
+export const CAMPUS_ACCOUNT_NAV: SidebarItem[] = [
+  { kind: 'link', to: '/institutions', label: 'Campus', icon: Building2 },
+  { kind: 'link', to: '/profile', label: 'Profile', icon: UserCog },
+  { kind: 'link', to: '/settings', label: 'Settings', icon: Settings },
+]
+
 export const STUDENT_NAV: SidebarItem[] = [
   { to: '/exam-papers', label: 'Practice papers', icon: FileText },
   { kind: 'link', to: '/labs', label: 'Learning labs', icon: FlaskConical },

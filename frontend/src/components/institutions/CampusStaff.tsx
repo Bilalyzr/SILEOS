@@ -23,6 +23,7 @@ import {
   formatTime,
   readable,
 } from "./CampusOsPrimitives";
+import { isManager } from "@/utils/campus-roles";
 
 const LEAVE_TONE: Record<LeaveStatus, "warning" | "success" | "danger" | "neutral"> = {
   pending: "warning",
@@ -40,7 +41,7 @@ type Tab = "mine" | "approvals" | "substitutions" | "types" | "report";
 
 export function CampusStaff({ data }: { data: InstitutionOverview }) {
   const { institution: inst } = data;
-  const manager = ["owner", "admin"].includes(inst.role);
+  const manager = isManager(inst.role);
   const [tab, setTab] = useState<Tab>("mine");
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["campus-staff", inst.id] });

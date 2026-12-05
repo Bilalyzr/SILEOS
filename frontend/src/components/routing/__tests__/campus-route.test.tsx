@@ -36,7 +36,14 @@ describe("CampusRoute", () => {
     as("superadmin"); renderAt()
     expect(screen.getByText("lms superadmin dashboard")).toBeInTheDocument()
   })
-  it.each(["student", "instructor", "camp_superadmin", "camp_parent"])("lets %s in", (role) => {
+  it.each(["student", "instructor"])("keeps LMS %s out of Campus", (role) => {
+    as(role); renderAt()
+    expect(screen.queryByText("campus workspace")).toBeNull()
+  })
+  it.each([
+    "camp_superadmin", "camp_admin", "camp_teacher", "camp_parent", "camp_student",
+    "camp_finance", "camp_warden", "camp_transport",
+  ])("lets %s in", (role) => {
     as(role); renderAt()
     expect(screen.getByText("campus workspace")).toBeInTheDocument()
   })

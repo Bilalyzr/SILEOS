@@ -10,6 +10,7 @@ import { BrandBanner } from "@/components/design-system/BrandBanner";
 import { apiError } from "./InstitutionDialog";
 import { BookOpen, LockKeyhole, CheckCircle2 } from "lucide-react";
 import toast from "react-hot-toast";
+import { isStaff } from "@/utils/campus-roles";
 interface Lesson {
   id: number;
   title: string;
@@ -31,7 +32,7 @@ interface Course {
 export function CampusLearning({ data }: { data: InstitutionOverview }) {
   const inst = data.institution;
   const user = useAuthStore((s) => s.user);
-  const staff = ["owner", "admin", "teacher"].includes(inst.role);
+  const staff = isStaff(inst.role);
   const root = `/institutions/${inst.id}/learning-courses`;
   const [selected, setSelected] = useState<number>();
   const [create, setCreate] = useState(false);

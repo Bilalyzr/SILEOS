@@ -1,3 +1,4 @@
+import { isCampOnlyRole } from "@/utils/camp-roles"
 import * as React from "react"
 import { Link, useNavigate, useLocation, useSearchParams } from "react-router-dom"
 import { useForm } from "react-hook-form"
@@ -18,7 +19,7 @@ import { useGoogleOAuth } from "@/hooks/use-google-oauth"
 import { isFirebaseConfigured } from "@/lib/firebase"
 import { RoleSelectionModal } from "@/components/auth/RoleSelectionModal"
 import { LoginForm as LoginFormType } from "@/types"
-import { roleHomePath, isNonStudentRole, normalizeRole } from "@/utils/role-routing"
+import { roleHomePath, isNonStudentRole } from "@/utils/role-routing"
 import toast from "react-hot-toast"
 
 const loginSchema = z.object({
@@ -88,10 +89,10 @@ export const LoginForm: React.FC<LoginFormProps> = ({ portal = "lms" }) => {
   // products never redirect into each other. Returns true when it handled routing.
   const routeCampusLogin = React.useCallback(async (role: string | undefined): Promise<boolean> => {
     if (portal !== "campus") return false
-    const normalized = normalizeRole(role)
-    if (normalized === "admin" || normalized === "superadmin") {
+    // Campus sign-in accepts Campus accounts only (decision R6).
+    if (!isCampOnlyRole(role)) {
       await logout()
-      toast.error("LMS administrators don't have Campus access. Campus administrators sign in here with their own account.", { duration: 7000 })
+      toast.error("Campus sign-in is for Campus accounts only. Use the main sign-in page.", { duration: 7000 })
       return true
     }
     navigate(getRedirectTarget() || "/institutions", { replace: true })

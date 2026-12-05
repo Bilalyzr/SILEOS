@@ -105,11 +105,14 @@ export interface HostelMe {
 export const hostelApi = {
   blocks: async (id: number) => (await api.get<HostelBlock[]>(`${root(id)}/blocks`)).data,
   createBlock: async (id: number, data: BlockInput) => (await api.post<HostelBlock>(`${root(id)}/blocks`, data)).data,
-  updateBlock: async (id: number, blockId: number, data: Partial<Pick<BlockInput, "name" | "warden_member_id" | "gender">> & { active?: boolean }) =>
+  updateBlock: async (id: number, blockId: number, data: Partial<Pick<BlockInput, "name" | "warden_member_id" | "gender" | "fee_amount">> & { active?: boolean }) =>
     (await api.patch<HostelBlock>(`${root(id)}/blocks/${blockId}`, data)).data,
   saveRooms: async (id: number, blockId: number, rooms: RoomInput[]) =>
     (await api.put<HostelBlock>(`${root(id)}/blocks/${blockId}/rooms`, { rooms })).data,
   occupancy: async (id: number) => (await api.get<HostelOccupancy>(`${root(id)}/occupancy`)).data,
+  passesCsv: async (id: number, status?: PassStatus) =>
+    (await api.get<Blob>(`${root(id)}/passes.csv`, { params: { status }, responseType: "blob" })).data,
+  visitorsCsv: async (id: number) => (await api.get<Blob>(`${root(id)}/visitors.csv`, { responseType: "blob" })).data,
   occupancyCsv: async (id: number) => (await api.get<Blob>(`${root(id)}/occupancy.csv`, { responseType: "blob" })).data,
   allocate: async (id: number, roomId: number, memberId: number) =>
     (await api.post<HostelAllocation>(`${root(id)}/rooms/${roomId}/allocations`, { member_id: memberId })).data,

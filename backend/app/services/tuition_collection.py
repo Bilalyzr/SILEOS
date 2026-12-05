@@ -84,7 +84,7 @@ def _managers(db, institution_id):
         .filter(
             InstitutionMember.institution_id == institution_id,
             InstitutionMember.status == "active",
-            InstitutionMember.role.in_(institution_svc.MANAGERS),
+            InstitutionMember.role.in_(institution_svc.FEE_OPS),
         )
         .all()
     )
@@ -94,7 +94,7 @@ def _managers(db, institution_id):
 
 
 def verify_payment(db, institution_id, payment_id, user, note):
-    institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution_svc.scope(db, institution_id, user, institution_svc.FEE_OPS, lock=True)
     payment = (
         db.query(TuitionPayment)
         .filter_by(id=payment_id, institution_id=institution_id)
@@ -115,7 +115,7 @@ def verify_payment(db, institution_id, payment_id, user, note):
         if others:
             raise HTTPException(
                 409,
-                "The person who received the cash cannot verify it. Ask another owner or admin.",
+                "The person who received the cash cannot verify it. Ask another fee manager (owner, admin or finance).",
             )
         tag = " · self_verified_sole_manager"
     payment.verification_status = "verified"
@@ -186,7 +186,7 @@ def _excess_orders(db, institution_id):
 
 
 def cash_desk(db, institution_id, user, day):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.FEE_OPS)
     start, end = _day_window(institution, day)
     rows = (
         db.query(TuitionPayment, TuitionReceipt, TuitionFeeAssignment, TuitionFeePlan, User)
@@ -698,3 +698,111 @@ def reconcile_online_order(db, institution_id, order_id, user):
         raise HTTPException(503, "Payment status is temporarily unavailable. Do not pay again.") from None
     db.refresh(order)
     return order_dict(db, order)
+
+
+# ----------------------------------------------------------------- reports
+
+REPORT_ROW_LIMIT = 20000
+MAX_REPORT_DAYS = 400
+
+
+def collection_csv(db, institution_id, user, start, end):
+    """Every payment taken between two local dates, one row each (fee staff)."""
+    from app.services import campus_csv
+
+    tuition_service._manager_scope(db, institution_id, user)
+    if end < start:
+        raise HTTPException(422, "The end date is before the start date.")
+    if (end - start).days > MAX_REPORT_DAYS:
+        raise HTTPException(422, f"Choose a range of at most {MAX_REPORT_DAYS} days.")
+    institution = _institution(db, institution_id)
+    zone = tuition_service._zone(institution)
+    lower = datetime.combine(start, datetime.min.time(), tzinfo=zone)
+    upper = datetime.combine(end + timedelta(days=1), datetime.min.time(), tzinfo=zone)
+    rows = (
+        db.query(TuitionPayment, TuitionFeeAssignment, TuitionFeePlan, User, TuitionReceipt)
+        .join(TuitionFeeAssignment, TuitionFeeAssignment.id == TuitionPayment.assignment_id)
+        .join(TuitionFeePlan, TuitionFeePlan.id == TuitionFeeAssignment.plan_id)
+        .join(InstitutionMember, InstitutionMember.id == TuitionFeeAssignment.student_member_id)
+        .join(User, User.id == InstitutionMember.user_id)
+        .outerjoin(TuitionReceipt, TuitionReceipt.payment_id == TuitionPayment.id)
+        .filter(
+            TuitionPayment.institution_id == institution_id,
+            TuitionPayment.paid_at >= lower,
+            TuitionPayment.paid_at < upper,
+        )
+        .order_by(TuitionPayment.paid_at, TuitionPayment.id)
+        .limit(REPORT_ROW_LIMIT)
+        .all()
+    )
+    out = []
+    total = {}
+    for payment, _assignment, plan, student, receipt in rows:
+        out.append(
+            [
+                campus_csv.cell(receipt.receipt_number if receipt else ""),
+                payment.paid_at.astimezone(zone).strftime("%Y-%m-%d %H:%M"),
+                campus_csv.cell(student.display_name or "Student"),
+                campus_csv.cell(plan.name),
+                payment.method,
+                campus_csv.cell(payment.reference),
+                f"{payment.amount:.2f}",
+                payment.currency,
+                payment.status,
+                payment.verification_status,
+                campus_csv.cell((tuition_service._person(db, payment.received_by) or {}).get("name", "")),
+            ]
+        )
+        if payment.status == "posted":
+            total[payment.currency] = total.get(payment.currency, Decimal("0")) + payment.amount
+    for currency, amount in sorted(total.items()):
+        out.append(["Total posted", "", "", "", "", "", f"{amount:.2f}", currency, "", "", ""])
+    header = ["Receipt", "Paid at", "Student", "Plan", "Method", "Reference", "Amount", "Currency", "Status", "Verification", "Received by"]
+    name = _safe_filename(f"collection-{institution.slug}-{start.isoformat()}-to-{end.isoformat()}") + ".csv"
+    return name, campus_csv.build(header, out)
+
+
+def aging_csv(db, institution_id, user, as_of=None):
+    """Every account with a balance, split into overdue bands (fee staff)."""
+    from app.services import campus_csv
+
+    institution, _ = tuition_service._manager_scope(db, institution_id, user)
+    as_of = as_of or tuition_service.local_today(institution)
+    out = []
+    after = None
+    while True:
+        page = tuition_service.aging(db, institution_id, user, as_of, after_id=after, limit=200)
+        for row in page["rows"]:
+            band = row["aging"]
+            out.append(
+                [
+                    campus_csv.cell(row["student_name"]),
+                    campus_csv.cell(row["plan_name"]),
+                    row["currency"],
+                    f"{row['outstanding']:.2f}",
+                    f"{row['overdue']:.2f}",
+                    row["oldest_due_on"].isoformat() if row["oldest_due_on"] else "",
+                    f"{band['current']:.2f}",
+                    f"{band['days_1_30']:.2f}",
+                    f"{band['days_31_60']:.2f}",
+                    f"{band['days_61_90']:.2f}",
+                    f"{band['days_91_plus']:.2f}",
+                ]
+            )
+        after = page["next_cursor"]
+        if after is None or len(out) >= REPORT_ROW_LIMIT:
+            break
+    header = ["Student", "Plan", "Currency", "Outstanding", "Overdue", "Oldest due", "Not yet due", "1-30 days", "31-60 days", "61-90 days", "91+ days"]
+    name = _safe_filename(f"fee-aging-{institution.slug}-{as_of.isoformat()}") + ".csv"
+    return name, campus_csv.build(header, out)
+
+
+def statement_document(db, institution_id, assignment_id, user):
+    """One student's fee account: installments, payments and adjustments.
+    The student, a linked guardian and fee staff may read it; others get 404."""
+    detail = tuition_service.assignment_detail(db, institution_id, assignment_id, user)
+    institution = _institution(db, institution_id)
+    detail["institution_name"] = institution.name
+    detail["timezone"] = institution.timezone
+    detail["as_of"] = tuition_service.local_today(institution)
+    return detail

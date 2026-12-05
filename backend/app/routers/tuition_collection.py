@@ -16,8 +16,9 @@ from app.schemas.tuition import (
     TuitionPaymentOut,
 )
 from app.services.auth_service import AuthService
+from app.services import institution_service
 from app.services import tuition_collection as service
-from app.services.campus_report_pdf import build_fee_invoice_pdf, build_fee_receipt_pdf
+from app.services.campus_report_pdf import build_fee_invoice_pdf, build_fee_receipt_pdf, build_fee_statement_pdf
 
 
 router = APIRouter()
@@ -58,6 +59,54 @@ def cash_desk(
     user=CurrentUser,
 ):
     return service.cash_desk(db, institution_id, user, day)
+
+
+def _csv(name: str, body: bytes):
+    return Response(
+        body,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{service._safe_filename(name)}"',
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.get("/{institution_id}/fees/collection.csv")
+def collection_csv(
+    institution_id: int,
+    start: date | None = None,
+    end: date | None = None,
+    db: Session = Depends(get_db),
+    user=CurrentUser,
+):
+    end = end or date.today()
+    start = start or end.replace(day=1)
+    name, body = service.collection_csv(db, institution_id, user, start, end)
+    return _csv(name, body)
+
+
+@router.get("/{institution_id}/fees/aging.csv")
+def aging_csv(
+    institution_id: int,
+    as_of: date | None = None,
+    db: Session = Depends(get_db),
+    user=CurrentUser,
+):
+    name, body = service.aging_csv(db, institution_id, user, as_of)
+    return _csv(name, body)
+
+
+@router.get("/{institution_id}/fees/assignments/{assignment_id}/statement.pdf")
+def statement_pdf(
+    institution_id: int,
+    assignment_id: int,
+    db: Session = Depends(get_db),
+    user=CurrentUser,
+):
+    document = service.statement_document(db, institution_id, assignment_id, user)
+    branding = db.get(CampusBranding, institution_id)
+    return _pdf(build_fee_statement_pdf(document, branding), f"fee-statement-{assignment_id}.pdf")
 
 
 @router.get("/{institution_id}/fees/cash/csv")
@@ -143,7 +192,9 @@ def invoice_pdf(
 
 
 @router.get("/{institution_id}/fees/online/status")
-def online_status(institution_id: int, user=CurrentUser):
+def online_status(institution_id: int, db: Session = Depends(get_db), user=CurrentUser):
+    # Only members of this campus may ask; the answer itself is a server-wide setting.
+    institution_service.scope(db, institution_id, user)
     return {"ready": service.online_ready()}
 
 

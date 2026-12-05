@@ -39,6 +39,7 @@ import { openRazorpay } from "@/lib/razorpayCheckout";
 import { useAuthStore } from "@/store/auth";
 import { PageBanner } from "@/components/design-system/PageBanner";
 import { FeeCashDesk } from "./FeeCashDesk";
+import { ReportButton } from "./ReportButton";
 import { FeeReminders, REASONS } from "./FeeReminders";
 import { remindersApi } from "@/api/tuition-reminders";
 import { Button } from "@/components/ui/button";
@@ -55,6 +56,7 @@ import {
   readable,
 } from "./CampusOsPrimitives";
 import "@/styles/campus-os.css";
+import { isFeeOps } from "@/utils/campus-roles";
 
 export interface CampusFinanceProps {
   data: InstitutionOverview;
@@ -97,7 +99,8 @@ function ManagerFinance({ data, demo }: { data: InstitutionOverview; demo: boole
   const aging = useFeeAging(data.institution.id, asOf, demo);
   const plans = useFeePlans(data.institution.id, demo);
   const students = data.members.filter((member) => member.role === "student" && member.status === "active");
-  const receivers = data.members.filter((member) => ["owner", "admin", "teacher"].includes(member.role) && member.status === "active");
+  // Cash receipts: finance, owner and admin only (decision R2).
+  const receivers = data.members.filter((member) => isFeeOps(member.role) && member.status === "active");
   const myMemberId = receivers.find((member) => member.user_id === currentUserId)?.id;
   const cashMethod = method === "cash" || method === "cheque";
   const currency = summary.data?.currency || "INR";
@@ -283,7 +286,14 @@ function ManagerFinance({ data, demo }: { data: InstitutionOverview; demo: boole
           <section className="campus-os-panel" aria-labelledby="aging-title">
             <header className="campus-os-panel-head">
               <div><span className="campus-os-section-label">Receivables</span><h2 id="aging-title">Outstanding by age</h2><p>Older balances rise to the front of the follow-up queue.</p></div>
-              <BadgeIndianRupee size={20} color="#a9360c" aria-hidden="true" />
+              {!demo ? (
+                <div className="campus-actions">
+                  <ReportButton size="sm" label="Aging CSV" filename={`fee-aging-${asOf}.csv`} fetch={() => campusOsApi.agingCsv(data.institution.id, asOf)} />
+                  <ReportButton size="sm" label="This month’s collection CSV" filename={`fee-collection-${asOf.slice(0, 7)}.csv`} fetch={() => campusOsApi.collectionCsv(data.institution.id, `${asOf.slice(0, 7)}-01`, asOf)} />
+                </div>
+              ) : (
+                <BadgeIndianRupee size={20} color="#a9360c" aria-hidden="true" />
+              )}
             </header>
             <div className="campus-os-panel-body pt-4">
               <div className="campus-os-aging-grid">
@@ -323,7 +333,7 @@ function ManagerFinance({ data, demo }: { data: InstitutionOverview; demo: boole
                         <td><div className="campus-os-person"><span className="campus-os-avatar">{initials(row.student_name)}</span><span><strong>{row.student_name}</strong><small>{row.plan_name}</small></span></div></td>
                         <td className="campus-os-hide-mobile">{formatDate(row.oldest_due_on)}<small>{formatMoney(row.overdue, row.currency)} overdue</small></td>
                         <td><strong>{formatMoney(row.outstanding, row.currency)}</strong></td>
-                        <td><div className="campus-actions"><Button size="sm" variant="outline" leftIcon={<Banknote size={14} />} onClick={() => { setFormError(""); setMethod("upi"); setPaymentFor(row); }}>Record payment</Button><Button size="sm" variant="ghost" leftIcon={<FileText size={14} />} loading={invoice.isPending && invoice.variables?.assignment_id === row.assignment_id} onClick={() => invoice.mutate(row)}>Invoice</Button><Button size="sm" variant="ghost" loading={remind.isPending && remind.variables === row.assignment_id} onClick={() => remind.mutate(row.assignment_id)}>Send reminder</Button></div></td>
+                        <td><div className="campus-actions"><Button size="sm" variant="outline" leftIcon={<Banknote size={14} />} onClick={() => { setFormError(""); setMethod("upi"); setPaymentFor(row); }}>Record payment</Button><Button size="sm" variant="ghost" leftIcon={<FileText size={14} />} loading={invoice.isPending && invoice.variables?.assignment_id === row.assignment_id} onClick={() => invoice.mutate(row)}>Invoice</Button>{!demo && <ReportButton size="sm" variant="ghost" icon={<FileText size={14} />} label="Statement" filename={`fee-statement-${row.assignment_id}.pdf`} fetch={() => campusOsApi.statementPdf(data.institution.id, row.assignment_id)} />}<Button size="sm" variant="ghost" loading={remind.isPending && remind.variables === row.assignment_id} onClick={() => remind.mutate(row.assignment_id)}>Send reminder</Button></div></td>
                       </tr>
                     ))}
                   </tbody>
@@ -491,7 +501,7 @@ function LearnerFinance({
           </div>
           {assignments.map((assignment) => (
             <section className="campus-os-panel" key={assignment.id} aria-labelledby={`student-plan-${assignment.id}`}>
-              <header className="campus-os-panel-head"><div><span className="campus-os-section-label">{assignment.plan.academic_year}</span><h2 id={`student-plan-${assignment.id}`}>{assignment.plan.name}</h2><p>{formatMoney(assignment.paid_total, assignment.currency)} paid · {formatMoney(assignment.balance, assignment.currency)} balance</p></div><div className="campus-actions">{assignment.balance > 0 && !demo && <Button size="sm" leftIcon={<CreditCard size={14} />} disabled={!onlineReady} loading={payOnline.isPending && payOnline.variables?.assignment.id === assignment.id && payOnline.variables?.installmentId === null} onClick={() => payOnline.mutate({ assignment, installmentId: null })}>Pay balance</Button>}<CampusOsBadge tone={assignment.balance === 0 ? "success" : "orange"}>{assignment.status}</CampusOsBadge></div></header>
+              <header className="campus-os-panel-head"><div><span className="campus-os-section-label">{assignment.plan.academic_year}</span><h2 id={`student-plan-${assignment.id}`}>{assignment.plan.name}</h2><p>{formatMoney(assignment.paid_total, assignment.currency)} paid · {formatMoney(assignment.balance, assignment.currency)} balance</p></div><div className="campus-actions">{assignment.balance > 0 && !demo && <Button size="sm" leftIcon={<CreditCard size={14} />} disabled={!onlineReady} loading={payOnline.isPending && payOnline.variables?.assignment.id === assignment.id && payOnline.variables?.installmentId === null} onClick={() => payOnline.mutate({ assignment, installmentId: null })}>Pay balance</Button>}{!demo && <ReportButton size="sm" variant="outline" icon={<FileText size={14} />} label="Statement" filename={`fee-statement-${assignment.id}.pdf`} fetch={() => campusOsApi.statementPdf(data.institution.id, assignment.id)} />}<CampusOsBadge tone={assignment.balance === 0 ? "success" : "orange"}>{assignment.status}</CampusOsBadge></div></header>
               <div className="campus-os-panel-body">
                 <div className="campus-table-wrap"><table className="campus-table campus-os-table"><caption className="sr-only">Installments for {assignment.plan.name}</caption><thead><tr><th>Installment</th><th>Due date</th><th>Amount</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{assignment.installments.map((installment) => <tr key={installment.id}><td>{installment.name}</td><td>{formatDate(installment.due_on)}</td><td>{formatMoney(installment.balance, assignment.currency)}<small>of {formatMoney(installment.amount_due, assignment.currency)}</small></td><td><CampusOsBadge tone={installment.status === "paid" ? "success" : installment.status === "overdue" ? "danger" : "neutral"}>{readable(installment.status)}</CampusOsBadge></td><td>{installment.balance > 0 && !demo && <div className="campus-actions"><Button size="sm" variant="outline" leftIcon={<CreditCard size={14} />} disabled={!onlineReady} aria-label={`Pay online · ${installment.name}`} loading={payOnline.isPending && payOnline.variables?.installmentId === installment.id} onClick={() => payOnline.mutate({ assignment, installmentId: installment.id })}>Pay online</Button><Button size="sm" variant="ghost" leftIcon={<FileText size={14} />} aria-label={`Invoice · ${installment.name}`} loading={invoice.isPending && invoice.variables?.installmentId === installment.id} onClick={() => invoice.mutate({ assignment, installmentId: installment.id })}>Invoice</Button></div>}</td></tr>)}</tbody></table></div>
                 {!!assignment.payments.length && <div className="mt-5"><span className="campus-os-section-label">Receipts</span>{assignment.payments.map((payment) => <div className="campus-os-action" key={payment.id}><span className="campus-os-metric-icon"><Receipt size={16} /></span><div><h3>{payment.receipt.receipt_number}</h3><p>{formatDate(payment.paid_at)} · {readable(payment.method)}{payment.reference ? ` · ${payment.reference}` : ""}{payment.received_by ? ` · received by ${payment.received_by.name}` : ""}</p></div><strong>{formatMoney(payment.amount, assignment.currency)}</strong>{!demo && <Button size="sm" variant="ghost" aria-label={`Receipt PDF · ${payment.receipt.receipt_number}`} onClick={() => receiptPdf.mutate(payment)}>Receipt PDF</Button>}</div>)}</div>}
@@ -506,7 +516,7 @@ function LearnerFinance({
 
 export function CampusFinance({ data, role, studentUserId, demo = false }: CampusFinanceProps) {
   const viewerRole = role ?? data.institution.role;
-  const canManage = viewerRole === "owner" || viewerRole === "admin";
+  const canManage = viewerRole === "owner" || viewerRole === "admin" || viewerRole === "finance";
   return (
     <section className="campus-os" aria-label="Student finance workspace">
       {canManage ? <ManagerFinance data={data} demo={demo} /> : <LearnerFinance data={data} studentUserId={studentUserId} demo={demo} />}

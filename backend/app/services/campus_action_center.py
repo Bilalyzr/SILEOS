@@ -85,6 +85,115 @@ def _system_action(key, kind, title, detail, priority, href, cta_label="Review")
     }
 
 
+def _service_role_today(db, institution, actor, user, base, local_now, actions):
+    """Today for finance, warden and transport: only their own service.
+
+    Appends this role's actions to `actions` and returns (metrics, headline)."""
+    if actor.role == "finance":
+        from app.services import tuition_service
+        from app.services.tuition_collection import excess_order_count, pending_cash
+
+        cash_count, cash_total = pending_cash(db, institution.id)
+        if cash_count:
+            actions.append(
+                _system_action(
+                    "system-cash-verification",
+                    "finance",
+                    f"{cash_count} cash payment{'s' if cash_count != 1 else ''} waiting for verification",
+                    f"{cash_total:,.2f} received at the counter has not been counted by a second person yet.",
+                    "high",
+                    base + "/finance?panel=cash",
+                    "Open cash desk",
+                )
+            )
+        excess = excess_order_count(db, institution.id)
+        if excess:
+            actions.append(
+                _system_action(
+                    "system-online-excess",
+                    "finance",
+                    f"{excess} online payment{'s' if excess != 1 else ''} need a refund",
+                    "A gateway payment arrived after the balance was already settled at the counter.",
+                    "high",
+                    base + "/finance?panel=cash",
+                    "Review",
+                )
+            )
+        fee_data = None
+        try:
+            fee_data = tuition_service.summary(db, institution.id, user)
+        except HTTPException as error:
+            if error.status_code != 409:
+                raise
+        overdue = fee_data["accounts"]["overdue"] if fee_data else 0
+        currency = (fee_data or {}).get("currency") or "INR"
+        if overdue:
+            actions.append(
+                _system_action(
+                    "system-fee-dues",
+                    "finance",
+                    f"{overdue} student account{'s' if overdue != 1 else ''} overdue",
+                    f"{currency} {fee_data['totals']['overdue']:,.2f} needs collection follow-up.",
+                    "high",
+                    base + "/finance",
+                    "Review dues",
+                )
+            )
+        metrics = [
+            {
+                "key": "fees",
+                "label": "Fee collection",
+                "value": f"{currency} {fee_data['totals']['paid']:,.0f}" if fee_data else "—",
+                "detail": f"{overdue} overdue accounts",
+                "tone": "green" if not overdue else "amber",
+            },
+            {"key": "cash", "label": "Cash to verify", "value": str(cash_count), "detail": f"{cash_total:,.2f} not yet counted", "tone": "amber" if cash_count else "green"},
+            {"key": "actions", "label": "Open actions", "value": str(len(actions)), "detail": "Fee follow-ups", "tone": "amber" if actions else "green"},
+        ]
+        return metrics, "Your fee desk for today."
+    if actor.role == "warden":
+        from app.services import campus_hostel
+
+        waiting = len(campus_hostel.list_passes(db, institution.id, user, status="pending"))
+        if waiting:
+            actions.append(
+                _system_action(
+                    "system-hostel-passes",
+                    "hostel",
+                    f"{waiting} hostel pass{'es' if waiting != 1 else ''} waiting for a decision",
+                    "Residents in your blocks are waiting to leave campus. Approve or reject their out-passes.",
+                    "high",
+                    base + "/hostel",
+                    "Review passes",
+                )
+            )
+        metrics = [
+            {"key": "passes", "label": "Passes waiting", "value": str(waiting), "detail": "In your blocks", "tone": "amber" if waiting else "green"},
+            {"key": "actions", "label": "Open actions", "value": str(len(actions)), "detail": "Hostel follow-ups", "tone": "amber" if actions else "green"},
+        ]
+        return metrics, "Your hostel for today."
+    from app.services.campus_transport import routes_without_boarding_today
+
+    unrecorded = routes_without_boarding_today(db, institution, local_now.date())
+    if unrecorded:
+        actions.append(
+            _system_action(
+                "system-transport",
+                "transport",
+                f"Boarding not recorded for {unrecorded} route{'s' if unrecorded != 1 else ''}",
+                "Mark who boarded and was dropped so families can see today's status.",
+                "normal",
+                base + "/transport",
+                "Record boarding",
+            )
+        )
+    metrics = [
+        {"key": "routes", "label": "Routes without boarding", "value": str(unrecorded), "detail": "Not recorded today", "tone": "amber" if unrecorded else "green"},
+        {"key": "actions", "label": "Open actions", "value": str(len(actions)), "detail": "Transport follow-ups", "tone": "amber" if actions else "green"},
+    ]
+    return metrics, "Your transport for today."
+
+
 def today(db, institution_id, user):
     institution, actor = institution_service.scope(db, institution_id, user)
     now, local_now, day_start, day_end = _local_window(institution)
@@ -176,6 +285,10 @@ def today(db, institution_id, user):
     attendance_percent = (
         round(present_count * 100 / attendance_total) if attendance_total else 0
     )
+
+    service_metrics = None
+    if actor.role in institution_service.SERVICE_ROLES:
+        service_metrics = _service_role_today(db, institution, actor, user, base, local_now, actions)
 
     if staff:
         from app.services.campus_hostel import pending_pass_count
@@ -362,7 +475,7 @@ def today(db, institution_id, user):
                         "Review dues",
                     )
                 )
-    else:
+    elif service_metrics is None:
         goals = db.query(CampusGoal).filter(
             CampusGoal.member_id == actor.id,
             CampusGoal.completed.is_(False),
@@ -425,6 +538,11 @@ def today(db, institution_id, user):
             {"key": "notices", "label": "Updates", "value": str(len(announcements)), "detail": "Campus announcements", "tone": "blue"},
         ]
         headline = "Everything for today’s teaching, in one view."
+    elif service_metrics is not None:
+        metrics, headline = service_metrics
+        metrics.append(
+            {"key": "notices", "label": "Updates", "value": str(len(announcements)), "detail": "Campus announcements", "tone": "blue"}
+        )
     else:
         my_attendance = today_attendance.filter(CampusAttendance.member_id == actor.id).first()
         open_goals = db.query(CampusGoal).filter_by(member_id=actor.id, completed=False).count()

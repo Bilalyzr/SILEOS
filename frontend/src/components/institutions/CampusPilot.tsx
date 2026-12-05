@@ -37,6 +37,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { GlassDialog } from "@/components/ui/dialog";
 import { useAuthStore } from "@/store/auth";
 import { apiError } from "./InstitutionDialog";
+import { isManager, isStaff } from "@/utils/campus-roles";
 
 type Props = { data: InstitutionOverview };
 type PilotView =
@@ -67,13 +68,6 @@ const STEP_COPY: Record<PilotStepKey, string> = {
   course: "Publish the first private course for your campus community.",
 };
 
-function isStaff(role: string) {
-  return role === "owner" || role === "admin" || role === "teacher";
-}
-
-function isManager(role: string) {
-  return role === "owner" || role === "admin";
-}
 
 function QueryState({
   loading,
@@ -257,7 +251,7 @@ export function CampusTimetable({ data }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const confirm = useConfirm();
-  const teachers = members.filter((member) => ["owner", "admin", "teacher"].includes(member.role));
+  const teachers = members.filter((member) => isStaff(member.role));
   const events = useMemo(
     () => [...(query.data || [])].sort((a, b) => a.starts_at.localeCompare(b.starts_at)),
     [query.data],

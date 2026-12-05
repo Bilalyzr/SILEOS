@@ -2,6 +2,7 @@ import * as React from "react"
 import { Navigate, useLocation } from "react-router-dom"
 import { useAuth, useAuthContext } from "@/hooks/use-auth"
 import { roleHomePath, isNonStudentRole } from "@/utils/role-routing"
+import { isCampOnlyRole } from "@/utils/camp-roles"
 import { InfinityTrace } from "@/components/loading/InfinityTrace"
 
 interface ProtectedRouteProps {
@@ -9,6 +10,12 @@ interface ProtectedRouteProps {
   requiredRole?: string
   requiredPermission?: string
   fallback?: React.ReactNode
+  /**
+   * LMS pages refuse Campus (`camp_*`) accounts and send them to Campus
+   * (roles doc §8.3). Set this only for pages a Campus account needs too, such
+   * as Profile and Settings.
+   */
+  allowCampus?: boolean
 }
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
@@ -16,8 +23,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   requiredRole,
   requiredPermission,
   fallback,
+  allowCampus = false,
 }) => {
-  const { isAuthenticated, isLoading, hasResolvedAuth } = useAuth()
+  const { isAuthenticated, isLoading, hasResolvedAuth, user } = useAuth()
   const { hasRole, hasPermission } = useAuthContext()
   const location = useLocation()
 
@@ -40,6 +48,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
         replace
       />
     )
+  }
+
+  // Campus accounts have their own workspace; plain LMS pages are not theirs.
+  if (!allowCampus && !requiredRole && isCampOnlyRole(user?.role)) {
+    return <Navigate to="/institutions" replace />
   }
 
   // Check role requirement

@@ -49,7 +49,7 @@ export interface SidebarGroup {
 
 export type SidebarItem = SidebarLink | SidebarGroup
 
-export type Role = 'parent' | 'student' | 'instructor' | 'admin' | 'superadmin' | 'spoc' | 'company' | 'company_manager' | 'camp_superadmin' | 'camp_admin' | 'camp_teacher' | 'camp_parent' | 'camp_student'
+export type Role = 'parent' | 'student' | 'instructor' | 'admin' | 'superadmin' | 'spoc' | 'company' | 'company_manager' | 'camp_superadmin' | 'camp_admin' | 'camp_teacher' | 'camp_parent' | 'camp_student' | 'camp_finance' | 'camp_warden' | 'camp_transport'
 
 const ROLE_LABELS: Record<Role, string> = {
   parent: 'Parent',
@@ -65,6 +65,9 @@ const ROLE_LABELS: Record<Role, string> = {
   camp_teacher: 'Camp-Teacher',
   camp_parent: 'Camp-Parent',
   camp_student: 'Camp-Student',
+  camp_finance: 'Camp-Finance',
+  camp_warden: 'Camp-Warden',
+  camp_transport: 'Camp-Transport',
 }
 
 // One chip style for every role: the chip sits on the navy sidebar, and
@@ -84,6 +87,9 @@ const ROLE_TONES: Record<Role, string> = {
   camp_teacher: ROLE_CHIP,
   camp_parent: ROLE_CHIP,
   camp_student: ROLE_CHIP,
+  camp_finance: ROLE_CHIP,
+  camp_warden: ROLE_CHIP,
+  camp_transport: ROLE_CHIP,
 }
 
 // ---------------------------------------------------------------------------
@@ -175,6 +181,9 @@ const DEFAULT_HOME: Record<Role, string> = {
   camp_teacher: '/institutions',
   camp_parent: '/institutions',
   camp_student: '/institutions',
+  camp_finance: '/institutions',
+  camp_warden: '/institutions',
+  camp_transport: '/institutions',
 }
 
 export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({

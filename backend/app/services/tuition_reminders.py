@@ -52,7 +52,7 @@ DEFAULT_POLICY = {
 
 
 def _manager(db, institution_id, user, *, lock=False):
-    return institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=lock)
+    return institution_svc.scope(db, institution_id, user, institution_svc.FEE_OPS, lock=lock)
 
 
 def _policy_row(db, institution_id):

@@ -12,7 +12,6 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from sqlalchemy import func
 
-from app.models.campus_operations import ParentLinkRequest
 from app.models.campus_transport import (
     CampusTransportAssignment,
     CampusTransportLog,
@@ -24,6 +23,7 @@ from app.models.tuition import TuitionFeePlan
 from app.models.user import User
 from app.schemas.tuition import FeeAssignmentCreate, FeePlanCreate
 from app.services import institution_service as institution_svc
+from app.services.campus_guardian import is_guardian, is_linked_in_campus
 from app.services import tuition_service
 
 
@@ -69,15 +69,10 @@ def _active_count(db, route_id):
 
 
 def _learner_member(db, institution, user, student_user_id=None):
-    if user.role == "parent":
+    if is_guardian(user):
         if not student_user_id:
             raise HTTPException(422, "Choose an approved student account.")
-        approved = (
-            db.query(ParentLinkRequest)
-            .filter_by(parent_user_id=user.id, student_user_id=student_user_id, status="approved")
-            .first()
-        )
-        if not approved:
+        if not is_linked_in_campus(db, user, student_user_id, institution.id):
             raise HTTPException(404, "Approved student account not found.")
         target = student_user_id
     else:
@@ -98,7 +93,11 @@ def _learner_member(db, institution, user, student_user_id=None):
 
 
 def _ensure_fee_plan(db, institution, user, name, amount, currency, code, label):
-    """Create and publish a single-installment plan for a transport or hostel fee."""
+    """Create and publish a single-installment plan for a transport or hostel fee.
+
+    Runs through the fee service with internal=True: the caller has already
+    passed its own role check (TRANSPORT_OPS or WARDEN_OPS), and only this
+    module's fee shape is created here (decision T1, internal fee call)."""
     if amount is None or tuition_service.money(amount) <= tuition_service.ZERO:
         return None
     plan_name = f"{label} · {name}"[:160]
@@ -118,10 +117,10 @@ def _ensure_fee_plan(db, institution, user, name, amount, currency, code, label)
     )
     if existing:
         if existing.status != "published":
-            tuition_service.publish_plan(db, institution.id, existing.id, user)
+            tuition_service.publish_plan(db, institution.id, existing.id, user, internal=True)
         return existing.id
-    created = tuition_service.create_plan(db, institution.id, user, data)
-    tuition_service.publish_plan(db, institution.id, created["id"], user)
+    created = tuition_service.create_plan(db, institution.id, user, data, internal=True)
+    tuition_service.publish_plan(db, institution.id, created["id"], user, internal=True)
     return created["id"]
 
 
@@ -129,7 +128,7 @@ def _assign_fee(db, institution, user, member, plan_id, note):
     if not plan_id:
         return None
     result = tuition_service.assign_plan(
-        db, institution.id, user, FeeAssignmentCreate(student_member_id=member.id, plan_id=plan_id, note=note)
+        db, institution.id, user, FeeAssignmentCreate(student_member_id=member.id, plan_id=plan_id, note=note), internal=True
     )
     return result["id"]
 
@@ -167,7 +166,7 @@ def route_dict(db, row):
 
 
 def list_routes(db, institution_id, user):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.STAFF)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.TRANSPORT_STAFF)
     rows = (
         db.query(CampusTransportRoute)
         .filter_by(institution_id=institution.id)
@@ -214,7 +213,7 @@ def _replace_stops(db, route, stops):
 
 
 def create_route(db, institution_id, user, data):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.TRANSPORT_OPS, lock=True)
     if db.query(CampusTransportRoute).filter_by(institution_id=institution.id, name=data.name.strip()).first():
         raise HTTPException(409, "A route with this name already exists.")
     row = CampusTransportRoute(
@@ -238,7 +237,7 @@ def create_route(db, institution_id, user, data):
 
 
 def update_route(db, institution_id, user, route_id, data):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.TRANSPORT_OPS, lock=True)
     row = _route(db, institution, route_id, lock=True)
     changes = data.model_dump(exclude_unset=True)
     stops = changes.pop("stops", None)
@@ -275,7 +274,7 @@ def assignment_dict(db, row, log=None):
 
 
 def assign_student(db, institution_id, user, route_id, data):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.TRANSPORT_OPS, lock=True)
     route = _route(db, institution, route_id, lock=True)
     if not route.active:
         raise HTTPException(409, "This route is inactive.")
@@ -305,7 +304,7 @@ def assign_student(db, institution_id, user, route_id, data):
 
 
 def end_assignment(db, institution_id, user, assignment_id):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.TRANSPORT_OPS, lock=True)
     row = db.query(CampusTransportAssignment).filter_by(id=assignment_id, institution_id=institution.id).with_for_update().first()
     if not row:
         raise HTTPException(404, "Transport assignment not found.")
@@ -322,7 +321,7 @@ def end_assignment(db, institution_id, user, assignment_id):
 
 
 def roster(db, institution_id, user, route_id, day=None):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.STAFF)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.TRANSPORT_STAFF)
     route = _route(db, institution, route_id)
     day = day or _today(institution)
     rows = (
@@ -341,7 +340,7 @@ def roster(db, institution_id, user, route_id, day=None):
 
 
 def put_boarding(db, institution_id, user, route_id, data):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.STAFF, lock=True)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.TRANSPORT_STAFF, lock=True)
     route = _route(db, institution, route_id)
     if data.day > _today(institution):
         raise HTTPException(422, "Boarding cannot be recorded for a future day.")
@@ -441,3 +440,73 @@ def roster_csv(db, institution_id, user, route_id):
             ]
         )
     return buffer.getvalue(), data["route"]["name"]
+
+
+def boarding_csv(db, institution_id, user, route_id, start, end):
+    """Boarding log of one route: who boarded and was dropped on each day."""
+    from app.services import campus_csv
+
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.TRANSPORT_STAFF)
+    route = _route(db, institution, route_id)
+    if end < start:
+        raise HTTPException(422, "The end date is before the start date.")
+    if (end - start).days > 92:
+        raise HTTPException(422, "Choose a range of at most 92 days.")
+    stops = {s.id: s.name for s in db.query(CampusTransportStop).filter_by(route_id=route.id)}
+    stop_of = {
+        a.member_id: stops.get(a.stop_id, "")
+        for a in db.query(CampusTransportAssignment).filter_by(route_id=route.id).order_by(CampusTransportAssignment.id)
+    }
+    logs = (
+        db.query(CampusTransportLog, User)
+        .join(InstitutionMember, InstitutionMember.id == CampusTransportLog.member_id)
+        .join(User, User.id == InstitutionMember.user_id)
+        .filter(CampusTransportLog.route_id == route.id, CampusTransportLog.day >= start, CampusTransportLog.day <= end)
+        .order_by(CampusTransportLog.day, User.display_name)
+        .limit(20000)
+        .all()
+    )
+    out = [
+        [
+            log.day.isoformat(),
+            campus_csv.cell(route.name),
+            campus_csv.cell(stop_of.get(log.member_id, "")),
+            campus_csv.cell(user_row.display_name or "Student"),
+            "yes" if log.boarded else "no",
+            "yes" if log.dropped else "no",
+        ]
+        for log, user_row in logs
+    ]
+    header = ["Day", "Route", "Stop", "Student", "Boarded", "Dropped"]
+    return campus_csv.build(header, out), route.name
+
+
+def occupancy_csv(db, institution_id, user):
+    """Seats used on every route, with the students waiting at each stop."""
+    from app.services import campus_csv
+
+    institution_svc.scope(db, institution_id, user, institution_svc.TRANSPORT_STAFF)
+    out = []
+    for route in list_routes(db, institution_id, user):
+        counts = dict(
+            db.query(CampusTransportAssignment.stop_id, func.count(CampusTransportAssignment.id))
+            .filter_by(route_id=route["id"], status="active")
+            .group_by(CampusTransportAssignment.stop_id)
+            .all()
+        )
+        free = max(route["capacity"] - route["occupied"], 0)
+        base = [
+            campus_csv.cell(route["name"]),
+            "active" if route["active"] else "inactive",
+            campus_csv.cell(route["vehicle_number"]),
+            campus_csv.cell(route["driver_name"]),
+            route["capacity"],
+            route["occupied"],
+            free,
+        ]
+        if not route["stops"]:
+            out.append(base + ["", "", "", 0])
+        for stop in route["stops"]:
+            out.append(base + [campus_csv.cell(stop["name"]), stop.get("pickup_time") or "", stop.get("drop_time") or "", counts.get(stop["id"], 0)])
+    header = ["Route", "State", "Vehicle", "Driver", "Capacity", "Occupied", "Free seats", "Stop", "Pickup", "Drop", "Students at stop"]
+    return campus_csv.build(header, out)

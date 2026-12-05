@@ -18,6 +18,10 @@ import { CampusStaff } from "@/components/institutions/CampusStaff";
 import { CampusTransport } from "@/components/institutions/CampusTransport";
 import { CampusHostel } from "@/components/institutions/CampusHostel";
 import { CampusControlPlane } from "@/components/institutions/CampusControlPlane";
+import {
+  CampusServiceOverview,
+  isServiceRole,
+} from "@/components/institutions/CampusServiceOverview";
 import { useState } from "react";
 import {
   Link,
@@ -74,15 +78,15 @@ import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import type { Role } from "@/components/dashboard/DashboardSidebar";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/store/auth";
+import { MANAGERS, STAFF, canCreateCampusIds, isManager, isStaff } from "@/utils/campus-roles";
 import { campusNav } from "@/utils/campus-nav";
 import { roleHomePath } from "@/utils/role-routing";
 import toast from "react-hot-toast";
 
-type CampusRole = "owner" | "admin" | "teacher" | "parent" | "student";
-const MANAGER_ROLES: CampusRole[] = ["owner", "admin"];
-const STAFF_ROLES: CampusRole[] = ["owner", "admin", "teacher"];
+type CampusRole = "owner" | "admin" | "teacher" | "parent" | "student" | "finance" | "warden" | "transport";
+const MANAGER_ROLES: CampusRole[] = [...MANAGERS];
+const STAFF_ROLES: CampusRole[] = [...STAFF];
 // Teachers and parents manage student Camp IDs (2026-12-03 role structure).
-const CAMP_ID_CREATORS: CampusRole[] = ["owner", "admin", "teacher", "parent"];
 
 const sections: {
   key: string;
@@ -95,7 +99,7 @@ const sections: {
   { key: "today", label: "Today", icon: BellRing },
   { key: "daily", label: "Daily campus", icon: CalendarDays },
   { key: "admissions", label: "Admissions", icon: UserPlus, roles: MANAGER_ROLES },
-  { key: "finance", label: "Finance", icon: WalletCards, roles: ["owner", "admin", "student"] },
+  { key: "finance", label: "Finance", icon: WalletCards, roles: ["owner", "admin", "finance", "student"] },
   { key: "people", label: "People", icon: Users, roles: STAFF_ROLES },
   { key: "students", label: "My students", icon: Users, roles: ["teacher", "parent"] },
   { key: "batches", label: "Batches", icon: Layers },
@@ -111,7 +115,15 @@ const sections: {
   { key: "settings", label: "Settings", icon: Settings, roles: MANAGER_ROLES },
   { key: "trust", label: "Trust & integrations", icon: ShieldCheck, roles: MANAGER_ROLES },
 ];
+/** Finance, warden and transport open their own service page and the shared pages only. */
+const SERVICE_ROLE_SECTIONS: Record<string, string[]> = {
+  finance: ["overview", "today", "daily", "finance", "hostel", "resources"],
+  warden: ["overview", "today", "daily", "hostel", "resources"],
+  transport: ["overview", "today", "daily", "transport", "resources"],
+};
 export function sectionsForRole(role?: string) {
+  const own = role ? SERVICE_ROLE_SECTIONS[role] : undefined;
+  if (own) return sections.filter((s) => own.includes(s.key));
   // A Camp-Parent gets the student-management page only — no administrative
   // sections, no campus life pages (2026-12-03 role structure).
   if (role === "parent") {
@@ -192,9 +204,14 @@ function Hero({ name, action }: { name?: string; action: React.ReactNode }) {
   );
 }
 
+/** A campus address carries a positive whole number: `/institutions/12`. */
+export function isValidCampusId(value: string | undefined): boolean {
+  return value !== undefined && /^[1-9]\d*$/.test(value);
+}
+
 export default function InstitutionsPage() {
   const { institutionId, "*": tail } = useParams();
-  const id = Number(institutionId) || 0;
+  const id = isValidCampusId(institutionId) ? Number(institutionId) : 0;
   const section = tail || "overview";
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
@@ -220,10 +237,10 @@ export default function InstitutionsPage() {
   });
   const data = detail.data;
   const inst = data?.institution;
-  const manager = inst?.role === "owner" || inst?.role === "admin";
-  const staff = manager || inst?.role === "teacher";
+  const manager = isManager(inst?.role);
+  const staff = isStaff(inst?.role);
   // Teachers and parents mint student Camp IDs too (2026-12-03 role structure).
-  const campIdCreator = !!inst?.role && (CAMP_ID_CREATORS as string[]).includes(inst.role);
+  const campIdCreator = canCreateCampusIds(inst?.role);
   const visibleSections = sectionsForRole(inst?.role);
   const base = `/institutions/${id}`;
   const isOpen = (key: string) =>
@@ -290,6 +307,20 @@ export default function InstitutionsPage() {
         ]),
   ];
   const content = () => {
+    // /institutions/abc, /institutions/0 and /institutions/-3 are not campuses.
+    // Say so, instead of quietly showing the campus list.
+    if (institutionId !== undefined && !isValidCampusId(institutionId))
+      return (
+        <Empty
+          title="Campus not found"
+          text="This campus address isn't valid. Open one of your campuses from the list."
+          action={
+            <Button asChild>
+              <Link to="/institutions">Back to my campuses</Link>
+            </Button>
+          }
+        />
+      );
     if (!id)
       return (
         <>
@@ -563,7 +594,10 @@ export default function InstitutionsPage() {
           "reports",
           "plan",
         ].includes(section) && <CampusBrandedHero id={inst.id} compact />}
-        {isOpen("overview") && (
+        {isOpen("overview") && isServiceRole(inst.role) && (
+          <CampusServiceOverview role={inst.role} base={base} campusName={inst.name} />
+        )}
+        {isOpen("overview") && !isServiceRole(inst.role) && (
           <>
             <CampusBrandedHero id={inst.id} />
             <div className="campus-stats">
@@ -648,9 +682,11 @@ export default function InstitutionsPage() {
                     title="Make your next step count"
                     text="Find the courses assigned to your batches and track your progress as you learn."
                     action={
-                      <Button asChild>
-                        <Link to={`${base}/courses`}>Open courses</Link>
-                      </Button>
+                      visibleSections.some((s) => s.key === "courses") ? (
+                        <Button asChild>
+                          <Link to={`${base}/courses`}>Open courses</Link>
+                        </Button>
+                      ) : undefined
                     }
                   />
                 )}
@@ -817,11 +853,13 @@ export default function InstitutionsPage() {
                     </div>
                     {i.status === "pending" &&
                       manager &&
-                      (inst.role === "owner" || i.role !== "admin") && (
+                      (inst.role === "owner" ||
+                        (inst.role === "admin" && i.role !== "admin")) && (
                         <SendInviteEmail id={inst.id} invite={i.id} />
                       )}
                     {i.status === "pending" &&
-                      (inst.role === "owner" || i.role !== "admin") && (
+                      (inst.role === "owner" ||
+                        (inst.role === "admin" && i.role !== "admin")) && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -993,18 +1031,6 @@ export default function InstitutionsPage() {
                           </Link>
                         </Button>
                       )}
-                      {c.can_edit &&
-                        ["instructor", "admin", "superadmin"].includes(
-                          user?.role || "",
-                        ) && (
-                          <Button asChild size="sm">
-                            <Link
-                              to={`/${user?.role === "admin" || user?.role === "superadmin" ? "admin" : "instructor"}/courses/${c.course_id}/edit`}
-                            >
-                              Open editor
-                            </Link>
-                          </Button>
-                        )}
                     </div>
                   </article>
                 ))}
