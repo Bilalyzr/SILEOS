@@ -177,7 +177,7 @@ Notes:
 | `/institutions/:id/<any>` | parent (outside overview, students) | Parent list (Confirmed) |
 | `/institutions/:id/plan`, `settings`, `trust` | student, teacher, parent | Manager only (Confirmed) |
 
-Behaviour: the header and tab bar render first, then "This section isn't available" (Reported, `institutions.tsx:1136-1148`). Data for some sections may still be requested before the check (Reported).
+Behaviour (Done, phase 7): the tab bar renders, then "This section isn't available". No section data is requested: no branding, dashboard or invitations call, and the section hero is not drawn. Checked for every role and every hidden URL in `institutions-hidden.test.tsx`. The full role by page table is generated: see [CAMPUS_OS_PAGE_MAP.md](CAMPUS_OS_PAGE_MAP.md).
 
 ### 5.2 Hidden controls inside pages
 
@@ -198,13 +198,13 @@ Behaviour: the header and tab bar render first, then "This section isn't availab
 | URL | Behaviour |
 |---|---|
 | `/institutions/:id` (no tail) | Redirects to `overview` (Confirmed, `institutions.tsx:1164`) |
-| `/institutions/abc` | Shows the campus list under a non-numeric id, no redirect (Reported, `Number("abc")||0`) |
+| `/institutions/abc` | Error page with a link back to the campus list (Done, group B) |
 | `/institutions/:id` where user is not a member | "We couldn't open this institution" with retry (Reported) |
 | `/campus/login` for a logged-in `camp_*` | Lands on `/institutions` (Reported) |
 
-### 5.4 LMS pages reachable by Campus accounts (Reported)
+### 5.4 LMS pages reachable by Campus accounts (Done, phase 7 check)
 
-No role check on these; Campus accounts can open them directly:
+Status: every path below is wrapped in `ProtectedRoute`, which sends `camp_*` to `/institutions`; only `/profile` and `/settings` opt in (`allowCampus`) and use the Campus account menu. `lms-routes-refuse-campus.test.ts` reads `App.tsx` and fails if one loses the wrapper. The list is kept for reference (it was the unguarded set before phase 1):
 
 `/my-courses`, `/wishlist`, `/checkout`, `/checkout/:courseId`, `/profile`, `/settings`, `/business-services`, `/school`, `/math-pilot`, `/learn-with-sasha`, `/coding`, `/leaderboard`, `/games/:id/play`, `/exam-papers`, `/my-grades`, `/my-plan`, `/my-mastery`, `/my-library`, `/my-3d-models`, `/courses/:id/learn`, `/quiz/:quizId`, `/certificates/:courseId`, `/recordings/:classId`, `/parent` (LMS parent dashboard), `/dashboard/messages`, `/dashboard/my-vouchers`, `/dashboard/my-internships`, `/communication-preferences`.
 
@@ -213,6 +213,8 @@ Blocked for Campus: `/dashboard` and `/dashboard/analytics` (`StudentRoute` boun
 Layout leak (Reported): `AutoRoleLayout` (`components/dashboard/RoleLayouts.tsx:38-60`) has no `camp_*` case. `camp_teacher` and `camp_parent` get the LMS **student** navigation on `/profile` and `/settings`.
 
 ### 5.5 Unlinked or dead pages (Reported)
+
+Decision (2026-12-05): keep all three below. They are LMS pages, not Campus, and generated manifests reference them.
 
 - `pages/quiz.tsx` (replaced by `QuizTaking` on `/quiz/:quizId`).
 - `pages/instructor/create-course.tsx` (replaced by `CourseStartPage`).

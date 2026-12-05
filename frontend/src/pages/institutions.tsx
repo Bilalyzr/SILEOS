@@ -230,6 +230,8 @@ export default function InstitutionsPage() {
   const inbox = useQuery({
     queryKey: ["institution-invitations", user?.id],
     queryFn: institutionApi.invitations,
+    // Pending invitations are shown on the campus list only; a campus page does not ask for them.
+    enabled: !id,
   });
   const detail = useQuery({
     queryKey: ["institution", user?.id, id],
@@ -588,13 +590,10 @@ export default function InstitutionsPage() {
             </NavLink>
           ))}
         </nav>
-        {[
-          "people",
-          "batches",
-          "courses",
-          "reports",
-          "plan",
-        ].includes(section) && <CampusBrandedHero id={inst.id} compact />}
+        {/* The banner asks the server for branding, so it is drawn only on a page this role can open. */}
+        {["people", "batches", "courses", "reports", "plan"].some(isOpen) && (
+          <CampusBrandedHero id={inst.id} compact />
+        )}
         {isOpen("overview") && isServiceRole(inst.role) && (
           <>
             <CampusServiceOverview role={inst.role} base={base} campusName={inst.name} />

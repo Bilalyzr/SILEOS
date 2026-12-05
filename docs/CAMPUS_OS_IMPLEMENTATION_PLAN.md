@@ -223,6 +223,8 @@ Metrics marked "new" need a new field or computed value. None needs a new table.
 
 **Size:** M. **Depends on:** phases 1, 2.
 
+**Status (2026-12-05):** items 1, 2, 3 and 5 done and tested. Item 1: `docs/CAMPUS_OS_PAGE_MAP.md`, generated from `sectionsForRole` and compared by `campus-page-map.test.ts`. Item 2: the section hero and invitations query no longer fire on hidden pages (`institutions-hidden.test.tsx`, 17 tests). Item 3: bad id error page (group B) and no-tail redirect (tested for all 8 roles). Item 5: static guard test `lms-routes-refuse-campus.test.ts`. Item 4 decided: keep all three unlinked pages (`quiz.tsx`, `create-course.tsx`, `server-down.tsx`); they are LMS pages and generated manifests reference them. **Open:** item 6 (browser walkthrough: Playwright is not installed in the backend container, so the tests are vitest component tests, not browser runs).
+
 ---
 
 ## Phase 8. Reporting
