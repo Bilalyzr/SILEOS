@@ -1,0 +1,99 @@
+import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ServiceDashboard as Data } from "@/api/campus-dashboard";
+
+const api = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock("@/api/campus-dashboard", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/api/campus-dashboard")>()), campusDashboardApi: api }));
+import { RoleDashboard } from "../RoleDashboard";
+
+afterEach(cleanup);
+beforeEach(() => {
+  api.get.mockReset();
+});
+
+const data: Data = {
+  role: "warden",
+  preview: false,
+  days: 30,
+  as_of: "2026-12-05",
+  tiles: [
+    { key: "pending_passes", label: "Passes waiting", value: "3", detail: "Awaiting a decision", tone: "amber" },
+    { key: "rate", label: "Fee collection", value: "17%", detail: "500 of 3,000", tone: "neutral", progress: 17 },
+  ],
+  bars: [{ key: "b", title: "Beds in use by block", unit: "beds", items: [{ label: "Block A", value: 10, max: 20, mine: true }] }],
+  trends: [{ key: "t", title: "Fees collected, last 30 days", unit: "INR", points: [{ label: "01 Dec", value: 0 }, { label: "02 Dec", value: 500 }] }],
+  funnels: [{ key: "f", title: "Admissions pipeline", steps: [{ label: "Applications", value: 10 }, { label: "Enrolled", value: 4 }] }],
+  tables: [{ key: "t", title: "Passes waiting for a decision", columns: ["Student", "Reason"], rows: [["Asha", "Family visit"]], href: "hostel", empty: "No passes are waiting." }],
+};
+
+const mount = (role = "teacher") =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>
+        <RoleDashboard institutionId={3} base="/institutions/3" role={role} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+describe("role dashboard", () => {
+  it("draws tiles with a gauge, a trend, a funnel, capacity bars and a linked table", async () => {
+    api.get.mockResolvedValue(data);
+    mount();
+    expect(await screen.findByText("Passes waiting")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Fee collection" }).getAttribute("aria-valuenow")).toBe("17");
+    expect(screen.getByRole("img", { name: /Fees collected, last 30 days: 500 INR in total/ })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Enrolled: 4" })).toBeTruthy();
+    expect(screen.getByText("10 / 20")).toBeTruthy();
+    expect(screen.getByText(/yours/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/institutions/3/hostel");
+    expect(api.get).toHaveBeenCalledWith(3, { role: undefined, days: 30, studentUserId: undefined });
+  });
+
+  it("asks again when the period changes", async () => {
+    api.get.mockResolvedValue(data);
+    mount();
+    await screen.findByText("Passes waiting");
+    fireEvent.change(screen.getByLabelText("Period"), { target: { value: "90" } });
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(3, { role: undefined, days: 90, studentUserId: undefined }));
+  });
+
+  it("offers the finance, hostel and transport previews to owner and admin only", async () => {
+    api.get.mockResolvedValue(data);
+    mount("owner");
+    await screen.findByText("Passes waiting");
+    fireEvent.click(screen.getByRole("tab", { name: "Finance" }));
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(3, { role: "finance", days: 30, studentUserId: undefined }));
+    cleanup();
+    mount("teacher");
+    await screen.findByText("Passes waiting");
+    expect(screen.queryByRole("tab", { name: "Finance" })).toBeNull();
+  });
+
+  it("lets a guardian switch between linked children", async () => {
+    api.get.mockResolvedValue({ ...data, children: [{ user_id: 7, name: "Asha" }, { user_id: 8, name: "Ravi" }], child: 7 });
+    mount("parent");
+    await screen.findByText("Passes waiting");
+    fireEvent.change(screen.getByLabelText("Student"), { target: { value: "8" } });
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(3, { role: undefined, days: 30, studentUserId: 8 }));
+  });
+
+  it("shows the message for a guardian with no linked student", async () => {
+    api.get.mockResolvedValue({ ...data, tiles: [], bars: [], trends: [], funnels: [], tables: [], children: [], child: null, empty: "No student is linked to your account yet." });
+    mount("parent");
+    expect(await screen.findByText("No student is linked to your account yet.")).toBeTruthy();
+  });
+
+  it("says when a table is empty", async () => {
+    api.get.mockResolvedValue({ ...data, tables: [{ ...data.tables[0], rows: [] }] });
+    mount();
+    expect(await screen.findByText("No passes are waiting.")).toBeTruthy();
+  });
+
+  it("offers a retry when the dashboard cannot load", async () => {
+    api.get.mockRejectedValue(new Error("offline"));
+    mount();
+    expect((await screen.findByRole("alert")).textContent).toContain("The dashboard couldn’t be loaded.");
+  });
+});

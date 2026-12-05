@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -40,10 +40,12 @@ def today(institution_id: int, db: Session = Depends(get_db), user=Current):
 def dashboard(
     institution_id: int,
     role: Literal["finance", "warden", "transport"] | None = None,
+    days: int = Query(default=30, ge=7, le=365),
+    student_user_id: int | None = Query(default=None, gt=0),
     db: Session = Depends(get_db),
     user=Current,
 ):
-    return metrics.dashboard(db, institution_id, user, role)
+    return metrics.dashboard(db, institution_id, user, role, days, student_user_id)
 
 
 @router.post("/{institution_id}/today/actions", status_code=status.HTTP_201_CREATED)

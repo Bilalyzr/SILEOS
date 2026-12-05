@@ -173,7 +173,13 @@ Metrics marked "new" need a new field or computed value. None needs a new table.
 
 ### 6.3 Dashboards by role
 
-> **Status 2026-12-05:** the Finance, Warden and Transport rows are built (`services/campus_metrics.py`, `GET /dashboard`, `ServiceDashboard.tsx`) with the widgets listed for them except trend lines and donut charts, which are bars. The other rows are not built.
+> **Status 2026-12-05 (phase 6 build):** every row except Camp superadmin is built. Finance, Warden and Transport came first (`services/campus_metrics.py`, `GET /dashboard`); Owner, Admin, Teacher, Student and Parent followed. The page is `RoleDashboard.tsx`, shown at the top of each role's Overview. Built beyond the table: a period selector (7, 30, 90 or 365 days), a Campus / Finance / Hostel / Transport switcher for owner and admin, a child switcher for guardians, gauges (progress bars), a collection trend line and an admissions pipeline. Differences from the plan, all deliberate:
+> - **Attendance rate counts late as present** (present or late, over present, late and absent; excused left out), because the report cards already count it that way and the dashboard must match them. The plan's formula counted late against the rate.
+> - **"My batches" for a teacher** are the batches they have marked attendance or set an assessment for. Campus has no teacher-to-batch link (the API lets only students join a batch), and the plan said no new tables. A new teacher's dashboard fills in as they work. Assigning teachers to batches is a separate decision.
+> - **No "today's timetable"** for teachers: Campus has no timetable data.
+> - **Camp superadmin** keeps the existing platform views; no new dashboard.
+> - **Owner and admin "alerts"** are the Today page, not a widget; **"active today"** is members whose last sign-in was today.
+> - Charts are plain SVG and bars (no donut, stacked or gauge dial); payment mix and aging are bars.
 
 | Role | Widgets (in order) | Chart types | Data |
 |---|---|---|---|

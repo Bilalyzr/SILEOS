@@ -792,7 +792,7 @@ def test_dashboards_are_for_their_own_role_and_owner_preview(service_campus, cli
         as_user(c[name])
         assert client.get(url + "?role=finance").status_code == 403, name
     as_user(c["owner"])
-    assert client.get(url).status_code == 422  # a manager must say which to preview
+    assert client.get(url).json()["role"] == "manager"  # without ?role= a manager gets the campus dashboard
     for role in ("finance", "warden", "transport"):
         preview = client.get(url + f"?role={role}")
         assert preview.status_code == 200 and preview.json()["preview"] is True and preview.json()["role"] == role, role

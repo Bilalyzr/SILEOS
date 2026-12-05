@@ -15,7 +15,6 @@ Audience names (membership roles; a Campus platform admin may act in any campus)
   WARDEN_OPS / HOSTEL_STAFF / TRANSPORT_OPS / TRANSPORT_STAFF   see the groups below
   CAMP_ID_CREATORS   people who may create or reset learner sign-ins
   HOSTEL_BLOCKS  HOSTEL_STAFF plus finance (hostel fees)
-  SERVICE_DASHBOARD  finance, warden, transport (own dashboard) and owner/admin (preview)
   ANY_MEMBER   any active member; the handler narrows what each role sees (own records, or a role's own view)
   PARTICIPANT  fee routes checked against the caller's link to the account (student,
                linked guardian, fee staff); outsiders get 404
@@ -33,7 +32,6 @@ HOSTEL_BLOCKS = HOSTEL_STAFF + ("finance",)  # finance reads blocks for hostel f
 SERVICE_ROLES = ("finance", "warden", "transport")
 CAMP_ID_CREATORS = ("owner", "admin", "teacher", "parent")
 OWNER = ("owner",)
-SERVICE_DASHBOARD = MANAGERS + SERVICE_ROLES  # owner and admin preview with ?role=
 
 ALL_ROLES = ("owner", "admin", "teacher", "parent", "student", "finance", "warden", "transport")
 
@@ -47,7 +45,6 @@ AUDIENCES = {
     "TRANSPORT_STAFF": TRANSPORT_STAFF,
     "HOSTEL_STAFF": HOSTEL_STAFF,
     "HOSTEL_BLOCKS": HOSTEL_BLOCKS,
-    "SERVICE_DASHBOARD": SERVICE_DASHBOARD,
     "CAMP_ID_CREATORS": CAMP_ID_CREATORS,
     "ANY_MEMBER": ALL_ROLES,
     "PARTICIPANT": ALL_ROLES,
@@ -97,7 +94,7 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/billing/{subscription_id}/cancel"): "OWNER",  # campus_billing.cancel
     ("GET", "/billing/{subscription_id}/invoices"): "MANAGERS",  # campus_billing.invoices
     ("GET", "/today"): "ANY_MEMBER",  # campus_action_center.today
-    ("GET", "/dashboard"): "SERVICE_DASHBOARD",  # campus_action_center.dashboard
+    ("GET", "/dashboard"): "ANY_MEMBER",  # campus_action_center.dashboard: each role gets its own; owner/admin may preview a service role with ?role=
     ("POST", "/today/actions"): "STAFF",  # campus_action_center.create_action
     ("PATCH", "/today/actions/{action_id}"): "STAFF",  # campus_action_center.update_action
     ("GET", "/control-plane"): "MANAGERS",  # campus_control_plane.overview

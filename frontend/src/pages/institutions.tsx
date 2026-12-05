@@ -78,7 +78,7 @@ import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import type { Role } from "@/components/dashboard/DashboardSidebar";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/store/auth";
-import { ServiceDashboard } from "@/components/institutions/ServiceDashboard";
+import { RoleDashboard } from "@/components/institutions/RoleDashboard";
 import { MANAGERS, STAFF, canCreateCampusIds, isManager, isStaff } from "@/utils/campus-roles";
 import { campusNav } from "@/utils/campus-nav";
 import { roleHomePath } from "@/utils/role-routing";
@@ -598,12 +598,13 @@ export default function InstitutionsPage() {
         {isOpen("overview") && isServiceRole(inst.role) && (
           <>
             <CampusServiceOverview role={inst.role} base={base} campusName={inst.name} />
-            <ServiceDashboard institutionId={inst.id} base={base} />
+            <RoleDashboard institutionId={inst.id} base={base} role={inst.role} />
           </>
         )}
         {isOpen("overview") && !isServiceRole(inst.role) && (
           <>
             <CampusBrandedHero id={inst.id} />
+            <RoleDashboard institutionId={inst.id} base={base} role={inst.role} />
             <div className="campus-stats">
               {[
                 {
