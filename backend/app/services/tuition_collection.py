@@ -27,6 +27,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.models.institution import Institution, InstitutionMember
 from app.models.tuition import (
+    TuitionAdjustment,
     TuitionFeeAssignment,
     TuitionFeePlan,
     TuitionInstallment,
@@ -261,32 +262,30 @@ def cash_desk(db, institution_id, user, day):
 
 
 def cash_desk_csv(db, institution_id, user, day):
+    from app.services import campus_csv
+
     desk = cash_desk(db, institution_id, user, day)
     institution = _institution(db, institution_id)
     zone = tuition_service._zone(institution)
-    buffer = io.StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(
-        ["Receipt", "Student", "Plan", "Method", "Reference", "Amount", "Currency", "Paid at", "Received by", "Status", "Verified by"]
-    )
-    for row in desk["rows"]:
-        writer.writerow(
-            [
-                row["receipt_number"],
-                row["student_name"],
-                row["plan_name"],
-                row["method"],
-                row["reference"],
-                f"{row['amount']:.2f}",
-                row["currency"],
-                row["paid_at"].astimezone(zone).strftime("%Y-%m-%d %H:%M"),
-                (row["received_by"] or {}).get("name", ""),
-                row["verification"]["status"],
-                (row["verification"]["verified_by"] or {}).get("name", ""),
-            ]
-        )
+    header = ["Receipt", "Student", "Plan", "Method", "Reference", "Amount", "Currency", "Paid at", "Received by", "Status", "Verified by"]
+    out = [
+        [
+            campus_csv.cell(row["receipt_number"]),
+            campus_csv.cell(row["student_name"]),
+            campus_csv.cell(row["plan_name"]),
+            row["method"],
+            campus_csv.cell(row["reference"]),
+            f"{row['amount']:.2f}",
+            row["currency"],
+            row["paid_at"].astimezone(zone).strftime("%Y-%m-%d %H:%M"),
+            campus_csv.cell((row["received_by"] or {}).get("name", "")),
+            row["verification"]["status"],
+            campus_csv.cell((row["verification"]["verified_by"] or {}).get("name", "")),
+        ]
+        for row in desk["rows"]
+    ]
     filename = _safe_filename(f"cash-desk-{institution.slug}-{day.isoformat()}") + ".csv"
-    return filename, buffer.getvalue()
+    return filename, campus_csv.build(header, out)
 
 
 # --------------------------------------------------------------- documents
@@ -806,3 +805,58 @@ def statement_document(db, institution_id, assignment_id, user):
     detail["timezone"] = institution.timezone
     detail["as_of"] = tuition_service.local_today(institution)
     return detail
+
+
+def discounts_csv(db, institution_id, user, start, end):
+    """Every discount and waiver posted between two local dates, with who approved it (fee staff)."""
+    from app.services import campus_csv
+
+    tuition_service._manager_scope(db, institution_id, user)
+    if end < start:
+        raise HTTPException(422, "The end date is before the start date.")
+    if (end - start).days > MAX_REPORT_DAYS:
+        raise HTTPException(422, f"Choose a range of at most {MAX_REPORT_DAYS} days.")
+    institution = _institution(db, institution_id)
+    zone = tuition_service._zone(institution)
+    lower = datetime.combine(start, datetime.min.time(), tzinfo=zone)
+    upper = datetime.combine(end + timedelta(days=1), datetime.min.time(), tzinfo=zone)
+    rows = (
+        db.query(TuitionAdjustment, TuitionFeePlan, User)
+        .join(TuitionFeeAssignment, TuitionFeeAssignment.id == TuitionAdjustment.assignment_id)
+        .join(TuitionFeePlan, TuitionFeePlan.id == TuitionFeeAssignment.plan_id)
+        .join(InstitutionMember, InstitutionMember.id == TuitionFeeAssignment.student_member_id)
+        .join(User, User.id == InstitutionMember.user_id)
+        .filter(
+            TuitionAdjustment.institution_id == institution_id,
+            TuitionAdjustment.created_at >= lower,
+            TuitionAdjustment.created_at < upper,
+        )
+        .order_by(TuitionAdjustment.created_at, TuitionAdjustment.id)
+        .limit(REPORT_ROW_LIMIT)
+        .all()
+    )
+    out = []
+    total = {}
+    for adjustment, plan, student in rows:
+        currency = plan.currency
+        out.append(
+            [
+                adjustment.created_at.astimezone(zone).strftime("%Y-%m-%d %H:%M"),
+                campus_csv.cell(student.display_name or "Student"),
+                campus_csv.cell(plan.name),
+                adjustment.kind,
+                f"{adjustment.amount:.2f}",
+                currency,
+                adjustment.status,
+                campus_csv.cell(adjustment.reason),
+                campus_csv.cell((tuition_service._person(db, adjustment.approved_by) or {}).get("name", "")),
+            ]
+        )
+        if adjustment.status == "posted":
+            key = (adjustment.kind, currency)
+            total[key] = total.get(key, Decimal("0")) + adjustment.amount
+    for (kind, currency), amount in sorted(total.items()):
+        out.append([f"Total posted {kind}", "", "", "", f"{amount:.2f}", currency, "", "", ""])
+    header = ["Date", "Student", "Plan", "Kind", "Amount", "Currency", "Status", "Reason", "Approved by"]
+    name = _safe_filename(f"discounts-{institution.slug}-{start.isoformat()}-to-{end.isoformat()}") + ".csv"
+    return name, campus_csv.build(header, out)

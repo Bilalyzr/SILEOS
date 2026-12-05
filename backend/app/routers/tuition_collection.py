@@ -16,7 +16,7 @@ from app.schemas.tuition import (
     TuitionPaymentOut,
 )
 from app.services.auth_service import AuthService
-from app.services import institution_service
+from app.services import campus_csv, institution_service
 from app.services import tuition_collection as service
 from app.services.campus_report_pdf import build_fee_invoice_pdf, build_fee_receipt_pdf, build_fee_statement_pdf
 
@@ -83,6 +83,22 @@ def collection_csv(
     end = end or date.today()
     start = start or end.replace(day=1)
     name, body = service.collection_csv(db, institution_id, user, start, end)
+    campus_csv.record_export(db, institution_id, user, "collection", f"{start} to {end}")
+    return _csv(name, body)
+
+
+@router.get("/{institution_id}/fees/discounts.csv")
+def discounts_csv(
+    institution_id: int,
+    start: date | None = None,
+    end: date | None = None,
+    db: Session = Depends(get_db),
+    user=CurrentUser,
+):
+    end = end or date.today()
+    start = start or end.replace(day=1)
+    name, body = service.discounts_csv(db, institution_id, user, start, end)
+    campus_csv.record_export(db, institution_id, user, "discounts", f"{start} to {end}")
     return _csv(name, body)
 
 
@@ -94,6 +110,7 @@ def aging_csv(
     user=CurrentUser,
 ):
     name, body = service.aging_csv(db, institution_id, user, as_of)
+    campus_csv.record_export(db, institution_id, user, "aging", f"as of {as_of}" if as_of else "today")
     return _csv(name, body)
 
 
@@ -106,6 +123,7 @@ def statement_pdf(
 ):
     document = service.statement_document(db, institution_id, assignment_id, user)
     branding = db.get(CampusBranding, institution_id)
+    campus_csv.record_export(db, institution_id, user, "fee_statement", f"assignment #{assignment_id}")
     return _pdf(build_fee_statement_pdf(document, branding), f"fee-statement-{assignment_id}.pdf")
 
 
@@ -117,6 +135,7 @@ def cash_desk_csv(
     user=CurrentUser,
 ):
     filename, text = service.cash_desk_csv(db, institution_id, user, day)
+    campus_csv.record_export(db, institution_id, user, "cash_desk", str(day))
     return Response(
         text,
         media_type="text/csv; charset=utf-8",

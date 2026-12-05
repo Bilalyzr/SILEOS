@@ -6,6 +6,7 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.services.auth_service import AuthService
+from app.services import campus_csv
 from app.services import institution_service as svc
 from app.schemas.institution import (
     InstitutionCreate,
@@ -316,6 +317,7 @@ def assign(
 def export_report(institution_id: int, db: Session = Depends(get_db), user=CurrentUser):
     svc.scope(db, institution_id, user, svc.STAFF)
     rows = svc.report_rows(db, institution_id, user)
+    campus_csv.record_export(db, institution_id, user, "progress", f"{len(rows)} row(s)")
     output = io.StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow(

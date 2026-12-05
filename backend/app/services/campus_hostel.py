@@ -488,10 +488,10 @@ def pending_pass_count(db, institution_id):
 
 
 def occupancy_csv(db, institution_id, user):
+    from app.services import campus_csv
+
     data = occupancy(db, institution_id, user)
-    buffer = StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(["Block", "Room", "Floor", "Type", "Capacity", "Occupied", "Student", "Checked in"])
+    out = []
     by_room = {}
     for row in data["allocations"]:
         by_room.setdefault(row["room_id"], []).append(row)
@@ -499,10 +499,11 @@ def occupancy_csv(db, institution_id, user):
         for room in block["rooms"]:
             residents = by_room.get(room["id"], [])
             if not residents:
-                writer.writerow([block["name"], room["number"], room["floor"], room["room_type"], room["capacity"], room["occupied"], "", ""])
+                out.append([campus_csv.cell(block["name"]), campus_csv.cell(room["number"]), room["floor"], room["room_type"], room["capacity"], room["occupied"], "", ""])
             for resident in residents:
-                writer.writerow([block["name"], room["number"], room["floor"], room["room_type"], room["capacity"], room["occupied"], resident["student_name"], resident["checked_in_on"]])
-    return buffer.getvalue()
+                out.append([campus_csv.cell(block["name"]), campus_csv.cell(room["number"]), room["floor"], room["room_type"], room["capacity"], room["occupied"], campus_csv.cell(resident["student_name"]), resident["checked_in_on"]])
+    header = ["Block", "Room", "Floor", "Type", "Capacity", "Occupied", "Student", "Checked in"]
+    return campus_csv.build(header, out)
 
 
 # ----------------------------------------------------------------- reports

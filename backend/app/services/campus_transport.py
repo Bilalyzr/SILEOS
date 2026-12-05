@@ -424,22 +424,22 @@ def routes_without_boarding_today(db, institution, today):
 
 
 def roster_csv(db, institution_id, user, route_id):
+    from app.services import campus_csv
+
     data = roster(db, institution_id, user, route_id)
-    buffer = StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(["Route", "Stop", "Student", "Started on", "Boarded today", "Dropped today"])
-    for item in data["students"]:
-        writer.writerow(
-            [
-                data["route"]["name"],
-                item["stop_name"] or "",
-                item["student_name"] or "",
-                item["started_on"],
-                "" if item["boarded"] is None else ("yes" if item["boarded"] else "no"),
-                "" if item["dropped"] is None else ("yes" if item["dropped"] else "no"),
-            ]
-        )
-    return buffer.getvalue(), data["route"]["name"]
+    rows = [
+        [
+            campus_csv.cell(data["route"]["name"]),
+            campus_csv.cell(item["stop_name"] or ""),
+            campus_csv.cell(item["student_name"] or ""),
+            item["started_on"],
+            "" if item["boarded"] is None else ("yes" if item["boarded"] else "no"),
+            "" if item["dropped"] is None else ("yes" if item["dropped"] else "no"),
+        ]
+        for item in data["students"]
+    ]
+    header = ["Route", "Stop", "Student", "Started on", "Boarded today", "Dropped today"]
+    return campus_csv.build(header, rows), data["route"]["name"]
 
 
 def boarding_csv(db, institution_id, user, route_id, start, end):

@@ -257,7 +257,7 @@ def test_leave_report_json_and_csv(staff_campus, client, as_user, db):
     assert by_member[campus.sub1.member.id]["substitution_hours"] == 1.0
     csv_response = client.get(f"{ROOT}/{campus.iid}/staff/leave/report", params={"format": "csv"})
     assert csv_response.status_code == 200 and csv_response.headers["content-type"].startswith("text/csv")
-    lines = csv_response.text.strip().splitlines()
+    lines = csv_response.text.lstrip("\ufeff").strip().splitlines()
     assert lines[0].startswith("Name,Role,Department,CL quota,CL used,CL remaining,SL quota")
     assert len(lines) == 1 + len(report["rows"])
     as_user(campus.teacher.user)

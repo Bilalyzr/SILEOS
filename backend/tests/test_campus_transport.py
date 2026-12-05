@@ -138,7 +138,7 @@ def test_boarding_roster_upsert_future_and_learner_views(bus_campus, client, as_
     again = client.put(f"{base}/routes/{route['id']}/boarding", json={"day": day, "entries": [{"member_id": campus.student_members[0].id, "boarded": True, "dropped": True}]})
     assert {s["member_id"]: s["dropped"] for s in again.json()["students"]}[campus.student_members[0].id] is True
     csv_response = client.get(f"{base}/routes/{route['id']}/roster.csv")
-    assert csv_response.status_code == 200 and csv_response.text.startswith("Route,Stop,Student,Started on,Boarded today,Dropped today")
+    assert csv_response.status_code == 200 and csv_response.text.lstrip("\ufeff").startswith("Route,Stop,Student,Started on,Boarded today,Dropped today")
     assert 'filename="transport-North-loop.csv"' in csv_response.headers["content-disposition"]
     as_user(campus.students[0])
     mine = client.get(f"{base}/me").json()

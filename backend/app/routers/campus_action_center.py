@@ -1,14 +1,15 @@
 """Role-aware Today dashboard endpoints."""
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.services import campus_action_center as service
+from app.services import campus_csv
 from app.services import campus_metrics as metrics
 from app.services.auth_service import AuthService
 
@@ -46,6 +47,26 @@ def dashboard(
     user=Current,
 ):
     return metrics.dashboard(db, institution_id, user, role, days, student_user_id)
+
+
+@router.get("/{institution_id}/attendance.csv")
+def attendance_csv(
+    institution_id: int,
+    start: date | None = None,
+    end: date | None = None,
+    batch_id: int | None = Query(default=None, gt=0),
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    end = end or date.today()
+    start = start or end - timedelta(days=29)
+    name, body = metrics.attendance_csv(db, institution_id, user, start, end, batch_id)
+    campus_csv.record_export(db, institution_id, user, "attendance", f"{start} to {end}" + (f", batch #{batch_id}" if batch_id else ""))
+    return Response(
+        body,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "private, no-store"},
+    )
 
 
 @router.post("/{institution_id}/today/actions", status_code=status.HTTP_201_CREATED)

@@ -616,20 +616,20 @@ def leave_report(db, institution_id, user, academic_year=None):
 
 
 def leave_report_csv(report):
-    buffer = StringIO()
-    writer = csv.writer(buffer)
+    from app.services import campus_csv
+
+    out = []
     codes = [t["code"] for t in report["types"]]
     header = ["Name", "Role", "Department"]
     for code in codes:
         header += [f"{code} quota", f"{code} used", f"{code} remaining"]
     header.append("Substitution hours")
-    writer.writerow(header)
     for row in report["rows"]:
-        line = [row["name"], row["role"], row["department"]]
+        line = [campus_csv.cell(row["name"]), row["role"], campus_csv.cell(row["department"])]
         for code in codes:
             balance = row["balances"].get(code, {"quota": 0, "used": 0, "remaining": 0})
             line += [balance["quota"], balance["used"], balance["remaining"]]
         line.append(row["substitution_hours"])
-        writer.writerow(line)
-    return buffer.getvalue()
+        out.append(line)
+    return campus_csv.build(header, out)
 

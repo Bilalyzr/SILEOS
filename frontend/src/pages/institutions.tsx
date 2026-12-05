@@ -1,3 +1,5 @@
+import { ReportButton } from "@/components/institutions/ReportButton";
+import { attendanceCsv } from "@/api/campus-os";
 import { CampusLearning } from "@/components/institutions/CampusLearning";
 import { CampusPilot } from "@/components/institutions/CampusPilot";
 import { BillingRecovery } from "@/components/institutions/BillingRecovery";
@@ -1093,6 +1095,9 @@ export default function InstitutionsPage() {
                   >
                     Export all batches
                   </Button>
+                )}
+                {staff && (
+                  <ReportButton label="Attendance CSV (30 days)" filename={`${inst?.slug || "campus"}-attendance.csv`} fetch={() => attendanceCsv(id, 30)} />
                 )}
               </div>
             </div>

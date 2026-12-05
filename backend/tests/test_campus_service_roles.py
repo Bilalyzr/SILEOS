@@ -487,6 +487,7 @@ def _fee_ops_table(c, plan_id, assignment_id):
     return [
         ("GET", "/fees/aging", None),
         ("GET", "/fees/aging.csv", None),
+        ("GET", "/fees/discounts.csv", None),
         ("GET", "/fees/collection.csv", None),
         ("GET", "/fees/assignments", None),
         ("POST", "/fees/assignments", {"student_member_id": c["m"]["student"].id, "plan_id": plan_id}),

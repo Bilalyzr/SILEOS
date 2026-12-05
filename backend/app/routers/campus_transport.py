@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.campus_transport import AssignmentCreate, BoardingPut, RouteCreate, RouteUpdate
+from app.services import campus_csv
 from app.services import campus_transport as service
 from app.services.auth_service import AuthService
 
@@ -43,8 +44,9 @@ def roster(institution_id: int, route_id: int, day: date | None = None, db: Sess
 @router.get("/{institution_id}/transport/routes/{route_id}/roster.csv")
 def roster_csv(institution_id: int, route_id: int, db: Session = Depends(get_db), user=Current):
     body, name = service.roster_csv(db, institution_id, user, route_id)
+    campus_csv.record_export(db, institution_id, user, "transport_roster", f"route #{route_id}")
     return Response(
-        body.encode("utf-8"),
+        body,
         media_type="text/csv; charset=utf-8",
         headers={
             "Content-Disposition": f'attachment; filename="transport-{_ascii(name)}.csv"',
@@ -65,6 +67,7 @@ def boarding_csv(
     end = end or date.today()
     start = start or end - timedelta(days=29)
     body, name = service.boarding_csv(db, institution_id, user, route_id, start, end)
+    campus_csv.record_export(db, institution_id, user, "transport_boarding", f"route #{route_id}, {start} to {end}")
     return Response(
         body,
         media_type="text/csv; charset=utf-8",
@@ -77,8 +80,10 @@ def boarding_csv(
 
 @router.get("/{institution_id}/transport/occupancy.csv")
 def occupancy_csv(institution_id: int, db: Session = Depends(get_db), user=Current):
+    body = service.occupancy_csv(db, institution_id, user)
+    campus_csv.record_export(db, institution_id, user, "transport_occupancy")
     return Response(
-        service.occupancy_csv(db, institution_id, user),
+        body,
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="transport-occupancy.csv"', "Cache-Control": "private, no-store"},
     )

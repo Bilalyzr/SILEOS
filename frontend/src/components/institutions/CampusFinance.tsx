@@ -289,6 +289,7 @@ function ManagerFinance({ data, demo }: { data: InstitutionOverview; demo: boole
               {!demo ? (
                 <div className="campus-actions">
                   <ReportButton size="sm" label="Aging CSV" filename={`fee-aging-${asOf}.csv`} fetch={() => campusOsApi.agingCsv(data.institution.id, asOf)} />
+                  <ReportButton size="sm" label="This month’s discounts CSV" filename={`fee-discounts-${asOf.slice(0, 7)}.csv`} fetch={() => campusOsApi.discountsCsv(data.institution.id, `${asOf.slice(0, 7)}-01`, asOf)} />
                   <ReportButton size="sm" label="This month’s collection CSV" filename={`fee-collection-${asOf.slice(0, 7)}.csv`} fetch={() => campusOsApi.collectionCsv(data.institution.id, `${asOf.slice(0, 7)}-01`, asOf)} />
                 </div>
               ) : (

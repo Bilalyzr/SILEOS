@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.campus_staff import AssignIn, Decision, LeaveCreate, LeaveTypesPut, RejectIn
+from app.services import campus_csv
 from app.services import campus_staff as service
 from app.services.auth_service import AuthService
 
@@ -47,10 +48,11 @@ def leave_report(
 ):
     report = service.leave_report(db, institution_id, user, academic_year)
     if format == "csv":
+        campus_csv.record_export(db, institution_id, user, "leave", report["academic_year"])
         # Header values must be latin-1; academic years often carry an en dash.
         label = re.sub(r"[^A-Za-z0-9._-]+", "-", report["academic_year"]).strip("-") or "campus"
         return Response(
-            service.leave_report_csv(report).encode("utf-8"),
+            service.leave_report_csv(report),
             media_type="text/csv; charset=utf-8",
             headers={
                 "Content-Disposition": f'attachment; filename="leave-report-{label}.csv"',

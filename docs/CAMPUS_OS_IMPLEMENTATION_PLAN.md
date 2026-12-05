@@ -250,6 +250,8 @@ Rules: each report uses the same metrics function as the dashboard (phase 6), so
 
 **Size:** M. **Depends on:** phases 3–6.
 
+**Status (2026-12-05):** done and tested (`tests/test_campus_reports.py`, 4 tests; suites for fees, hostel, transport, staff, dashboards pass). Added `fees/discounts.csv` (FEE_OPS) and `attendance.csv` (owner, admin, teacher; a teacher gets only their own batches; its total row equals the dashboard attendance figure). Every export now writes an `institution_audit` line `export.<report>` with its filters, after the file is built, so a refused request logs nothing: collection, aging, discounts, cash desk, fee statement, attendance, progress, hostel occupancy, passes, visitors, transport roster, boarding, occupancy, leave. The older CSVs (cash desk, transport roster, hostel occupancy, leave report) now defuse formulas and carry the UTF-8 BOM like the newer ones. Buttons: discounts in Finance, attendance next to Export all batches. **Not done:** a class-level progress PDF (the per-student report card PDF exists); per-student PDFs (marksheet, report card, receipt, invoice) are not audited, because students and parents download their own and each view would add a row (decision).
+
 ---
 
 ## Phase 9. Verification and release

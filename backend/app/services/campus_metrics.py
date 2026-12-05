@@ -592,3 +592,65 @@ def _transport(db, institution, actor, user, days=30, student_user_id=None):
     tables = [{"key": "routes", "title": "Routes", "columns": ["Route", "Vehicle", "Seats", "Boarding today"],
                "rows": rows, "href": "transport", "empty": "No active routes yet."}]
     return {"as_of": today.isoformat(), "tiles": tiles, "bars": bars, "trends": [], "funnels": [], "tables": tables}
+
+
+# ------------------------------------------------------------ attendance report
+
+
+def attendance_csv(db, institution_id, user, start, end, batch_id=None):
+    """One row per student and batch, then a total row that equals the dashboard KPI.
+
+    Owner and admin see every batch; a teacher sees the batches they mark or set work for.
+    """
+    from fastapi import HTTPException
+
+    from app.services import campus_csv
+
+    institution, actor = svc.scope(db, institution_id, user, svc.STAFF)
+    if end < start:
+        raise HTTPException(422, "The end date is before the start date.")
+    if (end - start).days > 366:
+        raise HTTPException(422, "Choose a range of at most 366 days.")
+    allowed = None if actor.role in svc.MANAGERS else _teacher_batches(db, institution_id, user)
+    if batch_id is not None:
+        if allowed is not None and batch_id not in allowed:
+            raise HTTPException(404, "Batch not found.")
+        allowed = [batch_id]
+    names = _batch_names(db, institution_id, allowed)
+    if batch_id is not None and batch_id not in names:
+        raise HTTPException(404, "Batch not found.")
+    counts = {}
+    query = (
+        db.query(CampusAttendance.batch_id, CampusAttendance.member_id, CampusAttendance.status, func.count(CampusAttendance.id))
+        .filter(CampusAttendance.batch_id.in_(list(names) or [0]), CampusAttendance.day >= start, CampusAttendance.day <= end)
+        .group_by(CampusAttendance.batch_id, CampusAttendance.member_id, CampusAttendance.status)
+    )
+    for b, m, status, n in query:
+        counts.setdefault((b, m), {})[status] = n
+    people = {
+        mid: name
+        for mid, name in db.query(InstitutionMember.id, User.display_name)
+        .join(User, User.id == InstitutionMember.user_id)
+        .filter(InstitutionMember.id.in_({m for _, m in counts} or {0}))
+    }
+    out = []
+    for (b, m), c in sorted(counts.items(), key=lambda kv: (names.get(kv[0][0], ""), people.get(kv[0][1], ""))):
+        attended = sum(c.get(s, 0) for s in ATTENDED)
+        marked = attended + c.get("absent", 0)
+        out.append(
+            [
+                campus_csv.cell(names.get(b, "")),
+                campus_csv.cell(people.get(m, "Student")),
+                c.get("present", 0),
+                c.get("late", 0),
+                c.get("absent", 0),
+                c.get("excused", 0),
+                marked,
+                f"{_pct(attended, marked)}" if marked else "",
+            ]
+        )
+    total = attendance_rate(db, institution_id, start, end, batch_ids=allowed)
+    out.append(["All batches", "", "", "", "", "", total["marked"], f"{total['rate']}" if total["rate"] is not None else ""])
+    header = ["Batch", "Student", "Present", "Late", "Absent", "Excused", "Marked", "Attendance %"]
+    name = f"attendance-{start.isoformat()}-to-{end.isoformat()}.csv"
+    return name, campus_csv.build(header, out)

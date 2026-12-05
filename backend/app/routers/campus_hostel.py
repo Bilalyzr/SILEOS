@@ -15,6 +15,7 @@ from app.schemas.campus_hostel import (
     RoomsPut,
     VisitorCreate,
 )
+from app.services import campus_csv
 from app.services import campus_hostel as service
 from app.services.auth_service import AuthService
 
@@ -50,8 +51,10 @@ def occupancy(institution_id: int, db: Session = Depends(get_db), user=Current):
 
 @router.get("/{institution_id}/hostel/occupancy.csv")
 def occupancy_csv(institution_id: int, db: Session = Depends(get_db), user=Current):
+    body = service.occupancy_csv(db, institution_id, user)
+    campus_csv.record_export(db, institution_id, user, "hostel_occupancy")
     return Response(
-        service.occupancy_csv(db, institution_id, user).encode("utf-8"),
+        body,
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="hostel-occupancy.csv"', "Cache-Control": "private, no-store"},
     )
@@ -74,8 +77,10 @@ def passes_csv(
     db: Session = Depends(get_db),
     user=Current,
 ):
+    body = service.passes_csv(db, institution_id, user, status)
+    campus_csv.record_export(db, institution_id, user, "hostel_passes", status or "all")
     return Response(
-        service.passes_csv(db, institution_id, user, status),
+        body,
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="hostel-pass-log.csv"', "Cache-Control": "private, no-store"},
     )
@@ -83,8 +88,10 @@ def passes_csv(
 
 @router.get("/{institution_id}/hostel/visitors.csv")
 def visitors_csv(institution_id: int, day: date | None = None, db: Session = Depends(get_db), user=Current):
+    body = service.visitors_csv(db, institution_id, user, day)
+    campus_csv.record_export(db, institution_id, user, "hostel_visitors", str(day) if day else "all days")
     return Response(
-        service.visitors_csv(db, institution_id, user, day),
+        body,
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="hostel-visitor-log.csv"', "Cache-Control": "private, no-store"},
     )

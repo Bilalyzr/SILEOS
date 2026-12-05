@@ -68,6 +68,7 @@ ENDPOINT_AUDIENCE = {
     ("GET", "/available-courses"): "STAFF",  # institutions.available
     ("POST", "/courses"): "STAFF",  # institutions.connect
     ("POST", "/batches/{batch_id}/assignments"): "MANAGERS",  # institutions.assign
+    ("GET", "/attendance.csv"): "STAFF",  # campus_action_center.attendance_csv
     ("GET", "/report.csv"): "STAFF",  # institutions.export_report
     ("POST", "/plan-requests"): "OWNER",  # institutions.request_plan
     ("POST", "/people/import"): "MANAGERS",  # campus_operations.bulk_invites
@@ -198,6 +199,7 @@ ENDPOINT_AUDIENCE = {
     ("GET", "/fees/cash"): "FEE_OPS",  # tuition_collection.cash_desk
     ("GET", "/fees/cash/csv"): "FEE_OPS",  # tuition_collection.cash_desk_csv
     ("GET", "/fees/collection.csv"): "FEE_OPS",  # tuition_collection.collection_csv
+    ("GET", "/fees/discounts.csv"): "FEE_OPS",  # tuition_collection.discounts_csv
     ("GET", "/fees/aging.csv"): "FEE_OPS",  # tuition_collection.aging_csv
     ("GET", "/fees/assignments/{assignment_id}/statement.pdf"): "PARTICIPANT",  # tuition_collection.statement_pdf
     ("GET", "/fees/receipts/{receipt_id}/pdf"): "PARTICIPANT",  # tuition_collection.receipt_pdf
