@@ -265,6 +265,8 @@ Rules: each report uses the same metrics function as the dashboard (phase 6), so
 
 **Size:** M.
 
+**Status (2026-12-09):** items 1, 2, 4 and 5 done; see [CAMPUS_OS_RELEASE_REPORT.md](CAMPUS_OS_RELEASE_REPORT.md): 320 backend tests pass, frontend passes, no schema change, live roles counted. **Open:** item 3 (real browser walk; needs one account per role, and dev has no finance, warden or transport member yet).
+
 ---
 
 ## Summary

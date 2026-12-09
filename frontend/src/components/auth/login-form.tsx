@@ -1,4 +1,3 @@
-import { isCampOnlyRole } from "@/utils/camp-roles"
 import * as React from "react"
 import { Link, useNavigate, useLocation, useSearchParams } from "react-router-dom"
 import { useForm } from "react-hook-form"
@@ -45,7 +44,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ portal = "lms" }) => {
   // Set once the server answers 401 "otp_required" — reveals the code field
   // and keeps it visible while the user fetches a code from their app.
   const [otpRequired, setOtpRequired] = React.useState(false)
-  const { login, logout, isLoading, error, clearError } = useAuth()
+  const { login, isLoading, error, clearError } = useAuth()
   const {
     signInWithGoogle,
     isLoading: isGoogleLoading,
@@ -87,17 +86,13 @@ export const LoginForm: React.FC<LoginFormProps> = ({ portal = "lms" }) => {
   // Campus has its own sign-in and its own administrators. LMS admin and
   // superadmin accounts are refused here (and on every Campus route) so the two
   // products never redirect into each other. Returns true when it handled routing.
-  const routeCampusLogin = React.useCallback(async (role: string | undefined): Promise<boolean> => {
+  const routeCampusLogin = React.useCallback(async (_role: string | undefined): Promise<boolean> => {
     if (portal !== "campus") return false
-    // Campus sign-in accepts Campus accounts only (decision R6).
-    if (!isCampOnlyRole(role)) {
-      await logout()
-      toast.error("Campus sign-in is for Campus accounts only. Use the main sign-in page.", { duration: 7000 })
-      return true
-    }
+    // Any signed-in account goes to Campus. Campus workspace routes (CampusRoute)
+    // still send non-Campus accounts to their own home, so the workspace stays closed.
     navigate(getRedirectTarget() || "/institutions", { replace: true })
     return true
-  }, [portal, logout, navigate, getRedirectTarget])
+  }, [portal, navigate, getRedirectTarget])
 
   const {
     register,

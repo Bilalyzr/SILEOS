@@ -11,7 +11,7 @@ Recorded 2026-12-05 from the owner's answers in chat. Each entry links to the pl
 | R3 | Can a Camp-Parent see its linked child's fee account? | **Yes.** Needs the guardian fix. | Roles and pages §10.3 |
 | R4 | Owner and admin cannot open My students. | **Remove the page.** Use People instead. | Roles and pages §10.4 |
 | R5 | Can managers approve their own leave? | **No.** Block self-approval. | Roles and pages §10.7 |
-| R6 | Can LMS student and instructor accounts sign in at /campus/login? | **No.** /campus/login accepts only camp_* accounts. | Roles and pages §10.6 |
+| R6 | Can LMS student and instructor accounts sign in at /campus/login? | **Yes (changed 2026-12-09).** /campus/login no longer refuses any account; every signed-in account is sent to /institutions, and the Campus workspace still sends non-Campus accounts to their own home. Previously: only camp_* accounts. | Roles and pages §10.6 |
 | R7 | Can students see Plan & usage? | **No.** Hidden; owner and admin only. | Roles and pages §10.5 |
 | R8 | Who may revoke a pending invitation? | **Managers only** (owner and admin). | Roles and pages §10.8 |
 | F1 | Discounts and waivers | **Finance records; owner approves above a limit.** | Finance D1 |
