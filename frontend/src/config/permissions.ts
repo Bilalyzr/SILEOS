@@ -270,6 +270,8 @@ const CAMP_TEACHER: readonly PermissionKey[] = (
     // Resources — bookings and library
     'resources.bookings.view', 'resources.bookings.manage',
     'resources.library.view',
+    // People — scoped directory view (own batch students)
+    'people.members.view',
     // Self leave/profile
     'staff.leave.view', 'staff.leave.apply',
   ] as PermissionKey[]
@@ -301,7 +303,11 @@ const FINANCE: readonly PermissionKey[] = (
     'finance.dues.context', 'finance.dues.view',
     'finance.scholarships.view', 'finance.scholarships.manage',
     'finance.expenses.view', 'finance.expenses.manage',
-    // Read-only context outside the workspace
+    // Read-only context outside the workspace (fee handoff / billing info /
+    // payroll visibility per the 7-account matrix)
+    'admissions.applications.view',
+    'people.members.view',
+    'staff.payroll.view',
     'hostel.feestatus.badge',
     'transport.riderfees.badge',
   ] as PermissionKey[]

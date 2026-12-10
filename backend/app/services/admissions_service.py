@@ -136,6 +136,13 @@ def _manager_scope(db: Session, institution_id: int, user, *, lock: bool = False
     )
 
 
+def _view_scope(db: Session, institution_id: int, user, *, lock: bool = False):
+    """Read-only admissions access: managers plus finance (fee handoff)."""
+    return institution_svc.scope(
+        db, institution_id, user, institution_svc.ADMISSIONS_VIEW, lock=lock
+    )
+
+
 def _program(db: Session, institution_id: int, program_id: int, *, lock: bool = False):
     query = db.query(AdmissionProgram).filter_by(
         id=program_id, institution_id=institution_id
@@ -250,7 +257,7 @@ def create_program(db: Session, institution_id: int, user, data) -> dict:
 
 
 def list_programs(db: Session, institution_id: int, user) -> list[dict]:
-    _manager_scope(db, institution_id, user)
+    _view_scope(db, institution_id, user)
     return [
         _program_dict(row)
         for row in db.query(AdmissionProgram)
@@ -364,7 +371,7 @@ def create_intake(db: Session, institution_id: int, user, data) -> dict:
 
 
 def list_intakes(db: Session, institution_id: int, user) -> list[dict]:
-    _manager_scope(db, institution_id, user)
+    _view_scope(db, institution_id, user)
     rows = (
         db.query(AdmissionIntake, AdmissionProgram)
         .join(AdmissionProgram, AdmissionProgram.id == AdmissionIntake.program_id)
@@ -498,7 +505,7 @@ def list_applications(
     limit: int = 50,
     offset: int = 0,
 ) -> dict:
-    _manager_scope(db, institution_id, user)
+    _view_scope(db, institution_id, user)
     query = (
         db.query(AdmissionApplication, AdmissionProgram, AdmissionIntake)
         .join(AdmissionProgram, AdmissionProgram.id == AdmissionApplication.program_id)
@@ -1269,12 +1276,12 @@ def _application_detail(db: Session, row: AdmissionApplication) -> dict:
 def get_application(
     db: Session, institution_id: int, application_id: int, user
 ) -> dict:
-    _manager_scope(db, institution_id, user)
+    _view_scope(db, institution_id, user)
     return _application_detail(db, _application(db, institution_id, application_id))
 
 
 def admissions_summary(db: Session, institution_id: int, user) -> dict:
-    _manager_scope(db, institution_id, user)
+    _view_scope(db, institution_id, user)
     base = db.query(AdmissionApplication).filter_by(institution_id=institution_id)
     total = base.count()
     stage_rows = (
@@ -1363,7 +1370,7 @@ def admissions_summary(db: Session, institution_id: int, user) -> dict:
 def build_offer_pdf(
     db: Session, institution_id: int, application_id: int, user
 ) -> bytes:
-    institution, _ = _manager_scope(db, institution_id, user)
+    institution, _ = _view_scope(db, institution_id, user)
     row = _application(db, institution_id, application_id)
     if row.offer_status not in ("issued", "accepted", "declined", "expired", "revoked"):
         raise HTTPException(409, "Issue the offer before downloading its letter.")

@@ -23,6 +23,7 @@ from app.models.enrollment import Enrollment
 from app.services.course_access import can_edit, collaborated_course_ids
 
 from app.services.campus_permissions import (  # noqa: F401  (re-exported for the service modules)
+    ADMISSIONS_VIEW,
     CAMP_ID_CREATORS,
     FEE_OPS,
     HOSTEL_STAFF,
@@ -79,7 +80,6 @@ CAMP_ONLY_ROLES = (
 CAMP_ID_HIERARCHY = {
     "owner": ("admin", "manager", "teacher", "parent", "student", "finance", "warden", "transport"),
     "admin": ("manager", "teacher", "parent", "student", "finance", "warden", "transport"),
-    "manager": ("teacher", "parent", "student", "finance", "warden", "transport"),
     "teacher": ("student",),
     "parent": ("student",),
 }

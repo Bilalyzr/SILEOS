@@ -10,7 +10,7 @@ code still matches it, so a new or widened route cannot slip through unnoticed.
 Audience names (membership roles; a Campus platform admin may act in any campus):
   OWNER        the campus owner only
   MANAGERS     owner and admin
-  STAFF        owner, admin and teacher (managers act on everyone, teachers on their batches)
+  STAFF        owner, admin and teacher (teachers act on their own batches)
   FEE_OPS      owner, admin and finance
   WARDEN_OPS / HOSTEL_STAFF / TRANSPORT_OPS / TRANSPORT_STAFF   see the groups below
   CAMP_ID_CREATORS   people who may create or reset learner sign-ins
@@ -22,22 +22,20 @@ Audience names (membership roles; a Campus platform admin may act in any campus)
 """
 
 MANAGERS = ("owner", "admin")
-# The operations manager reads and runs daily duties alongside the staff
-# (attendance, exams, reports) but its extra powers live in OPERATIONS.
-STAFF = ("owner", "admin", "teacher", "manager")
-# The operations manager: every daily-operations duty (admissions, people,
-# batches, exams, staff leave, fee oversight, hostel, transport, campaigns) but
-# NOT settings/branding/terms governance, the trust/control plane, billing or
-# plan requests — those stay MANAGERS/OWNER. See the OPERATIONS rows in
-# ENDPOINT_AUDIENCE.
+# `manager` is the Transport Manager (decision 2026-12-10): it runs transport and
+# nothing else. It holds no fee, hostel, staff, exam, batch or people power.
+STAFF = ("owner", "admin", "teacher")
+# Kept as its own name so the ENDPOINT_AUDIENCE rows stay readable. Today it is
+# the same set as MANAGERS.
 OPERATIONS = MANAGERS + ("manager",)
 FEE_OPS = ("owner", "admin", "finance", "manager")
 WARDEN_OPS = ("owner", "admin", "warden", "manager")
 TRANSPORT_OPS = ("owner", "admin", "transport", "manager")
 TRANSPORT_STAFF = ("owner", "admin", "teacher", "transport", "manager")
-HOSTEL_STAFF = ("owner", "admin", "teacher", "warden", "manager")
+HOSTEL_STAFF = ("owner", "admin", "teacher", "warden")
 HOSTEL_BLOCKS = HOSTEL_STAFF + ("finance",)  # finance reads blocks for hostel fees only
 SERVICE_ROLES = ("finance", "warden", "transport")
+ADMISSIONS_VIEW = MANAGERS + ("manager", "finance")  # managers read; finance for fee handoff
 CAMP_ID_CREATORS = ("owner", "admin", "manager", "teacher", "parent")
 OWNER = ("owner",)
 
@@ -46,6 +44,7 @@ ALL_ROLES = ("owner", "admin", "manager", "teacher", "parent", "student", "finan
 AUDIENCES = {
     "OWNER": OWNER,
     "MANAGERS": MANAGERS,
+    "ADMISSIONS_VIEW": ADMISSIONS_VIEW,
     "OPERATIONS": OPERATIONS,
     "STAFF": STAFF,
     "FEE_OPS": FEE_OPS,
@@ -116,16 +115,16 @@ ENDPOINT_AUDIENCE = {
     ("PATCH", "/privacy/requests/{request_id}"): "MANAGERS",  # campus_control_plane.update_privacy_request
     ("PUT", "/privacy/consent"): "MANAGERS",  # campus_control_plane.update_consent
     ("GET", "/integrations/oneroster/export"): "STAFF",  # campus_control_plane.export_oneroster
-    ("GET", "/admissions/summary"): "OPERATIONS",  # admissions.summary
-    ("GET", "/admissions/programs"): "OPERATIONS",  # admissions.programs
+    ("GET", "/admissions/summary"): "ADMISSIONS_VIEW",  # admissions.summary
+    ("GET", "/admissions/programs"): "ADMISSIONS_VIEW",  # admissions.programs
     ("POST", "/admissions/programs"): "OPERATIONS",  # admissions.program_create
     ("PATCH", "/admissions/programs/{program_id}"): "OPERATIONS",  # admissions.program_update
-    ("GET", "/admissions/intakes"): "OPERATIONS",  # admissions.intakes
+    ("GET", "/admissions/intakes"): "ADMISSIONS_VIEW",  # admissions.intakes
     ("POST", "/admissions/intakes"): "OPERATIONS",  # admissions.intake_create
     ("PATCH", "/admissions/intakes/{intake_id}"): "OPERATIONS",  # admissions.intake_update
-    ("GET", "/admissions/applications"): "OPERATIONS",  # admissions.applications
+    ("GET", "/admissions/applications"): "ADMISSIONS_VIEW",  # admissions.applications
     ("POST", "/admissions/applications"): "OPERATIONS",  # admissions.application_create
-    ("GET", "/admissions/applications/{application_id}"): "OPERATIONS",  # admissions.application_detail
+    ("GET", "/admissions/applications/{application_id}"): "ADMISSIONS_VIEW",  # admissions.application_detail
     ("PATCH", "/admissions/applications/{application_id}"): "OPERATIONS",  # admissions.application_update
     ("PATCH", "/admissions/applications/{application_id}/stage"): "OPERATIONS",  # admissions.application_stage
     ("POST", "/admissions/applications/{application_id}/documents"): "OPERATIONS",  # admissions.document_create
@@ -134,7 +133,7 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/admissions/applications/{application_id}/tasks"): "OPERATIONS",  # admissions.task_create
     ("PATCH", "/admissions/applications/{application_id}/tasks/{task_id}"): "OPERATIONS",  # admissions.task_update
     ("PUT", "/admissions/applications/{application_id}/offer"): "OPERATIONS",  # admissions.offer_update
-    ("GET", "/admissions/applications/{application_id}/offer.pdf"): "OPERATIONS",  # admissions.offer_letter
+    ("GET", "/admissions/applications/{application_id}/offer.pdf"): "ADMISSIONS_VIEW",  # admissions.offer_letter
     ("POST", "/admissions/applications/{application_id}/convert"): "OPERATIONS",  # admissions.application_convert
     ("GET", "/admissions/learners"): "OPERATIONS",  # admissions.learners
     ("GET", "/admissions/learners/{member_id}"): "ANY_MEMBER",  # admissions.learner_detail
