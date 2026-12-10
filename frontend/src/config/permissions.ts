@@ -43,19 +43,34 @@ const MODULE_PAGES: Record<CampusModule, PermissionSpec> = {
     applications: ['view', 'edit', 'convert'],
     programs: ['view', 'manage'],
     intakes: ['view', 'manage'],
+    inquiries: ['view', 'manage'],
+    interviews: ['view', 'manage'],
+    enrollment: ['view', 'manage'],
+    settings: ['view', 'manage'],
   },
   people: {
     members: ['view', 'invite', 'edit'],
     roles: ['assign'],
     ids: ['mint', 'reset'],
+    conduct: ['view', 'manage'],
+    documents: ['view', 'manage'],
+    guardians: ['view', 'manage'],
+    transfers: ['view', 'manage'],
   },
   batches: {
     batches: ['view', 'manage'],
     students: ['view', 'assign'],
+    mentors: ['view', 'manage'],
+    sectioning: ['view', 'manage'],
+    promotions: ['view', 'manage'],
   },
   staff: {
     leave: ['view', 'apply', 'approve'],
     substitutions: ['view', 'manage'],
+    directory: ['view'],
+    roles: ['view', 'manage'],
+    workload: ['view'],
+    payroll: ['view'],
   },
   courses: {
     courses: ['view', 'edit', 'publish'],
@@ -79,6 +94,9 @@ const MODULE_PAGES: Record<CampusModule, PermissionSpec> = {
   resources: {
     bookings: ['view', 'manage'],
     library: ['view', 'manage'],
+    inventory: ['view', 'manage'],
+    issuereturn: ['view', 'manage'],
+    procurement: ['view', 'manage'],
   },
   finance: {
     fees: ['view', 'collect', 'verify'],
@@ -86,7 +104,9 @@ const MODULE_PAGES: Record<CampusModule, PermissionSpec> = {
     discounts: ['view', 'manage'],
     reminders: ['view', 'manage'],
     reports: ['view', 'export'],
-    dues: ['context'], // read-only fee-handoff/dues context for non-finance roles
+    dues: ['context', 'view'], // dues list + read-only context for non-finance roles
+    scholarships: ['view', 'manage'],
+    expenses: ['view', 'manage'],
   },
   hostel: {
     blocks: ['view', 'manage'],
@@ -94,12 +114,19 @@ const MODULE_PAGES: Record<CampusModule, PermissionSpec> = {
     gatepass: ['view', 'request', 'approve'],
     visitors: ['view', 'manage'],
     residents: ['view'],
+    rollcall: ['view', 'mark'],
+    mess: ['view', 'manage'],
+    complaints: ['view', 'manage'],
     feestatus: ['badge'], // read-only resident hostel-fee badge for non-finance roles
   },
   transport: {
     routes: ['view', 'edit'],
     boarding: ['view', 'mark'],
     assignments: ['view', 'manage'],
+    vehicles: ['view', 'manage'],
+    drivers: ['view', 'manage'],
+    trips: ['view', 'manage'],
+    maintenance: ['view', 'manage'],
     riderfees: ['badge'], // read-only allocated rider/bus fee badge for non-finance roles
   },
   administration: {
@@ -146,15 +173,22 @@ const ADMIN: readonly PermissionKey[] = (
     'admissions.applications.view', 'admissions.applications.edit', 'admissions.applications.convert',
     'admissions.programs.view', 'admissions.programs.manage',
     'admissions.intakes.view', 'admissions.intakes.manage',
+    'admissions.inquiries.view', 'admissions.interviews.view',
+    'admissions.enrollment.view', 'admissions.enrollment.manage',
+    'admissions.settings.view',
     // People — full except role assignment
     'people.members.view', 'people.members.invite', 'people.members.edit',
     'people.ids.mint', 'people.ids.reset',
+    'people.conduct.view', 'people.documents.view',
+    'people.guardians.view', 'people.transfers.view',
     // Batches — full
     'batches.batches.view', 'batches.batches.manage',
     'batches.students.view', 'batches.students.assign',
+    'batches.mentors.view', 'batches.sectioning.view', 'batches.promotions.view',
     // Staff — full
     'staff.leave.view', 'staff.leave.apply', 'staff.leave.approve',
     'staff.substitutions.view', 'staff.substitutions.manage',
+    'staff.directory.view', 'staff.workload.view', 'staff.payroll.view',
     // Courses — full
     'courses.courses.view', 'courses.courses.edit', 'courses.courses.publish',
     // Academics — full
@@ -169,19 +203,23 @@ const ADMIN: readonly PermissionKey[] = (
     // Resources — full
     'resources.bookings.view', 'resources.bookings.manage',
     'resources.library.view', 'resources.library.manage',
+    'resources.inventory.view', 'resources.issuereturn.view', 'resources.procurement.view',
     // Finance — oversight (view + approve/verify), no plan/discount setup
     'finance.fees.view', 'finance.fees.verify', 'finance.fees.collect',
-    'finance.reports.view', 'finance.dues.context',
+    'finance.reports.view', 'finance.dues.context', 'finance.dues.view',
+    'finance.scholarships.view', 'finance.scholarships.manage',
+    'finance.expenses.view',
     // Hostel — oversight (view + approve)
     'hostel.blocks.view', 'hostel.rooms.allocate',
     'hostel.gatepass.view', 'hostel.gatepass.approve',
     'hostel.visitors.view', 'hostel.residents.view', 'hostel.feestatus.badge',
+    'hostel.rollcall.view', 'hostel.mess.view', 'hostel.complaints.view', 'hostel.complaints.manage',
     // Transport — oversight (view + approve)
     'transport.routes.view', 'transport.assignments.view',
     'transport.boarding.view', 'transport.boarding.mark', 'transport.riderfees.badge',
+    'transport.vehicles.view', 'transport.drivers.view', 'transport.trips.view', 'transport.maintenance.view',
     // Administration — Campus Settings only
     'administration.campussettings.view', 'administration.campussettings.edit',
-    'administration.auditlogs.view',
   ] as PermissionKey[]
 ).sort();
 
@@ -229,7 +267,9 @@ const FINANCE: readonly PermissionKey[] = (
     'finance.discounts.view', 'finance.discounts.manage',
     'finance.reminders.view', 'finance.reminders.manage',
     'finance.reports.view', 'finance.reports.export',
-    'finance.dues.context',
+    'finance.dues.context', 'finance.dues.view',
+    'finance.scholarships.view', 'finance.scholarships.manage',
+    'finance.expenses.view', 'finance.expenses.manage',
     // Read-only context outside the workspace
     'hostel.feestatus.badge',
     'transport.riderfees.badge',
@@ -244,6 +284,9 @@ const HOSTEL: readonly PermissionKey[] = (
     'hostel.gatepass.view', 'hostel.gatepass.request', 'hostel.gatepass.approve',
     'hostel.visitors.view', 'hostel.visitors.manage',
     'hostel.residents.view', 'hostel.feestatus.badge',
+    'hostel.rollcall.view', 'hostel.rollcall.mark',
+    'hostel.mess.view', 'hostel.mess.manage',
+    'hostel.complaints.view', 'hostel.complaints.manage',
   ] as PermissionKey[]
 ).sort();
 
@@ -253,6 +296,10 @@ const MANAGER: readonly PermissionKey[] = (
     'transport.routes.view', 'transport.routes.edit',
     'transport.boarding.view', 'transport.boarding.mark',
     'transport.assignments.view', 'transport.assignments.manage',
+    'transport.vehicles.view', 'transport.vehicles.manage',
+    'transport.drivers.view', 'transport.drivers.manage',
+    'transport.trips.view', 'transport.trips.manage',
+    'transport.maintenance.view', 'transport.maintenance.manage',
     'transport.riderfees.badge',
   ] as PermissionKey[]
 ).sort();
