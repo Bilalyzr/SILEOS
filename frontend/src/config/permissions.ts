@@ -1,0 +1,294 @@
+/**
+ * Centralized Campus OS permission matrix (Phase 1 — RBAC foundation).
+ *
+ * Permissions are `module.page.action` keys over the 12 workspaces plus the
+ * Administration area. `ROLE_PERMISSIONS` maps every one of the seven roles to
+ * its exact key set; `hasPermission()` is the single check the sidebar and
+ * route guards consume.
+ *
+ * The backend remains the source of truth at runtime (endpoint audiences in
+ * backend/app/services/campus_permissions.py) — this file is the client-side
+ * contract both must agree on.
+ */
+
+import type { CampusRoleKey } from './roles';
+
+// ---------------------------------------------------------------------------
+// Modules and their pages
+// ---------------------------------------------------------------------------
+
+export const CAMPUS_MODULES = [
+  'admissions',
+  'people',
+  'batches',
+  'staff',
+  'courses',
+  'academics',
+  'exams',
+  'progress',
+  'resources',
+  'finance',
+  'hostel',
+  'transport',
+  'administration',
+] as const;
+
+export type CampusModule = (typeof CAMPUS_MODULES)[number];
+
+type PermissionSpec = Record<string, readonly string[]>;
+
+/** Pages and actions per module — the second and third segments of a key. */
+const MODULE_PAGES: Record<CampusModule, PermissionSpec> = {
+  admissions: {
+    applications: ['view', 'edit', 'convert'],
+    programs: ['view', 'manage'],
+    intakes: ['view', 'manage'],
+  },
+  people: {
+    members: ['view', 'invite', 'edit'],
+    roles: ['assign'],
+    ids: ['mint', 'reset'],
+  },
+  batches: {
+    batches: ['view', 'manage'],
+    students: ['view', 'assign'],
+  },
+  staff: {
+    leave: ['view', 'apply', 'approve'],
+    substitutions: ['view', 'manage'],
+  },
+  courses: {
+    courses: ['view', 'edit', 'publish'],
+  },
+  academics: {
+    timetable: ['view', 'manage'],
+    attendance: ['view', 'mark'],
+    sessions: ['view', 'manage'],
+  },
+  exams: {
+    schedule: ['view', 'manage'],
+    grading: ['enter'],
+    marks: ['view', 'enter'],
+  },
+  progress: {
+    progress: ['view'],
+    mentees: ['view'],
+    atrisk: ['view'],
+    comments: ['edit'],
+  },
+  resources: {
+    bookings: ['view', 'manage'],
+    library: ['view', 'manage'],
+  },
+  finance: {
+    fees: ['view', 'collect', 'verify'],
+    plans: ['view', 'manage'],
+    discounts: ['view', 'manage'],
+    reminders: ['view', 'manage'],
+    reports: ['view', 'export'],
+    dues: ['context'], // read-only fee-handoff/dues context for non-finance roles
+  },
+  hostel: {
+    blocks: ['view', 'manage'],
+    rooms: ['allocate'],
+    gatepass: ['view', 'request', 'approve'],
+    visitors: ['view', 'manage'],
+    residents: ['view'],
+    feestatus: ['badge'], // read-only resident hostel-fee badge for non-finance roles
+  },
+  transport: {
+    routes: ['view', 'edit'],
+    boarding: ['view', 'mark'],
+    assignments: ['view', 'manage'],
+    riderfees: ['badge'], // read-only allocated rider/bus fee badge for non-finance roles
+  },
+  administration: {
+    plan: ['view', 'manage'],
+    trust: ['view', 'manage'],
+    rolematrix: ['view', 'manage'],
+    auditlogs: ['view'],
+    campussettings: ['view', 'edit'],
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Permission keys
+// ---------------------------------------------------------------------------
+
+export type PermissionKey = {
+  [M in CampusModule]: {
+    [P in keyof (typeof MODULE_PAGES)[M] & string]: `${M}.${P}.${(typeof MODULE_PAGES)[M][P][number]}`;
+  }[keyof (typeof MODULE_PAGES)[M] & string];
+}[CampusModule];
+
+/** Every permission key, flat and sorted — derived, never hand-listed. */
+export const ALL_PERMISSIONS: readonly PermissionKey[] = (
+  CAMPUS_MODULES.flatMap((module) =>
+    Object.entries(MODULE_PAGES[module]).flatMap(([page, actions]) =>
+      actions.map((action) => `${module}.${page}.${action}` as PermissionKey),
+    ),
+  ) as PermissionKey[]
+).sort();
+
+// ---------------------------------------------------------------------------
+// Per-role key sets (the RBAC matrix)
+// ---------------------------------------------------------------------------
+
+/** Every key — the Superadmin blanket. */
+const SUPERADMIN: readonly PermissionKey[] = ALL_PERMISSIONS;
+
+/** Camp-Admin (Owner): operations across the campus, minus role assignment and
+ *  the platform-only administration keys. Oversight (view/approve) on Finance,
+ *  Hostel and Transport; Campus Settings view/edit in Administration. */
+const ADMIN: readonly PermissionKey[] = (
+  [
+    // Admissions — full
+    'admissions.applications.view', 'admissions.applications.edit', 'admissions.applications.convert',
+    'admissions.programs.view', 'admissions.programs.manage',
+    'admissions.intakes.view', 'admissions.intakes.manage',
+    // People — full except role assignment
+    'people.members.view', 'people.members.invite', 'people.members.edit',
+    'people.ids.mint', 'people.ids.reset',
+    // Batches — full
+    'batches.batches.view', 'batches.batches.manage',
+    'batches.students.view', 'batches.students.assign',
+    // Staff — full
+    'staff.leave.view', 'staff.leave.apply', 'staff.leave.approve',
+    'staff.substitutions.view', 'staff.substitutions.manage',
+    // Courses — full
+    'courses.courses.view', 'courses.courses.edit', 'courses.courses.publish',
+    // Academics — full
+    'academics.timetable.view', 'academics.timetable.manage',
+    'academics.attendance.view', 'academics.attendance.mark',
+    'academics.sessions.view', 'academics.sessions.manage',
+    // Exams — full
+    'exams.schedule.view', 'exams.schedule.manage',
+    'exams.grading.enter', 'exams.marks.view', 'exams.marks.enter',
+    // Progress — full
+    'progress.progress.view', 'progress.mentees.view', 'progress.atrisk.view', 'progress.comments.edit',
+    // Resources — full
+    'resources.bookings.view', 'resources.bookings.manage',
+    'resources.library.view', 'resources.library.manage',
+    // Finance — oversight (view + approve/verify), no plan/discount setup
+    'finance.fees.view', 'finance.fees.verify', 'finance.fees.collect',
+    'finance.reports.view', 'finance.dues.context',
+    // Hostel — oversight (view + approve)
+    'hostel.blocks.view', 'hostel.rooms.allocate',
+    'hostel.gatepass.view', 'hostel.gatepass.approve',
+    'hostel.visitors.view', 'hostel.residents.view', 'hostel.feestatus.badge',
+    // Transport — oversight (view + approve)
+    'transport.routes.view', 'transport.assignments.view',
+    'transport.boarding.view', 'transport.boarding.mark', 'transport.riderfees.badge',
+    // Administration — Campus Settings only
+    'administration.campussettings.view', 'administration.campussettings.edit',
+    'administration.auditlogs.view',
+  ] as PermissionKey[]
+).sort();
+
+/** Camp-Teacher: scoped to their assigned courses/batches and their own records. */
+const CAMP_TEACHER: readonly PermissionKey[] = (
+  [
+    // Batches/Students — view only
+    'batches.batches.view', 'batches.students.view',
+    // Courses — assigned only (view + edit content, not publish)
+    'courses.courses.view', 'courses.courses.edit',
+    // Academics — timetable view, attendance/sessions for own batches
+    'academics.timetable.view', 'academics.attendance.view', 'academics.attendance.mark',
+    'academics.sessions.view', 'academics.sessions.manage',
+    // Exams — grading and schedules for own batches, no publish
+    'exams.schedule.view', 'exams.grading.enter', 'exams.marks.view', 'exams.marks.enter',
+    // Progress — mentees and at-risk view, report comments
+    'progress.progress.view', 'progress.mentees.view', 'progress.atrisk.view', 'progress.comments.edit',
+    // Resources — bookings and library
+    'resources.bookings.view', 'resources.bookings.manage',
+    'resources.library.view',
+    // Self leave/profile
+    'staff.leave.view', 'staff.leave.apply',
+  ] as PermissionKey[]
+).sort();
+
+/** Camp-Student: self-only access. */
+const CAMP_STUDENT: readonly PermissionKey[] = (
+  [
+    'academics.timetable.view', 'academics.attendance.view',
+    'courses.courses.view',
+    'exams.schedule.view', 'exams.marks.view',
+    'progress.progress.view',
+    'finance.fees.view', 'finance.dues.context',
+    'hostel.gatepass.view', 'hostel.gatepass.request',
+    'transport.routes.view', 'transport.boarding.view',
+    'resources.library.view',
+  ] as PermissionKey[]
+).sort();
+
+/** Finance: the full Finance workspace only, plus read-only dues context. */
+const FINANCE: readonly PermissionKey[] = (
+  [
+    'finance.fees.view', 'finance.fees.collect', 'finance.fees.verify',
+    'finance.plans.view', 'finance.plans.manage',
+    'finance.discounts.view', 'finance.discounts.manage',
+    'finance.reminders.view', 'finance.reminders.manage',
+    'finance.reports.view', 'finance.reports.export',
+    'finance.dues.context',
+    // Read-only context outside the workspace
+    'hostel.feestatus.badge',
+    'transport.riderfees.badge',
+  ] as PermissionKey[]
+).sort();
+
+/** Hostel: the full Hostel workspace only, plus read-only resident context. */
+const HOSTEL: readonly PermissionKey[] = (
+  [
+    'hostel.blocks.view', 'hostel.blocks.manage',
+    'hostel.rooms.allocate',
+    'hostel.gatepass.view', 'hostel.gatepass.request', 'hostel.gatepass.approve',
+    'hostel.visitors.view', 'hostel.visitors.manage',
+    'hostel.residents.view', 'hostel.feestatus.badge',
+  ] as PermissionKey[]
+).sort();
+
+/** Manager: the full Transport workspace only, plus read-only rider context. */
+const MANAGER: readonly PermissionKey[] = (
+  [
+    'transport.routes.view', 'transport.routes.edit',
+    'transport.boarding.view', 'transport.boarding.mark',
+    'transport.assignments.view', 'transport.assignments.manage',
+    'transport.riderfees.badge',
+  ] as PermissionKey[]
+).sort();
+
+/** The RBAC matrix: role → its exact permission keys. */
+export const ROLE_PERMISSIONS: Record<CampusRoleKey, readonly PermissionKey[]> = {
+  superadmin: SUPERADMIN,
+  admin: ADMIN,
+  camp_teacher: CAMP_TEACHER,
+  camp_student: CAMP_STUDENT,
+  finance: FINANCE,
+  hostel: HOSTEL,
+  manager: MANAGER,
+};
+
+/** True when the role holds the exact permission key. */
+export const hasPermission = (role: CampusRoleKey, key: PermissionKey): boolean =>
+  ROLE_PERMISSIONS[role]?.includes(key) ?? false;
+
+/** True when the role holds EVERY key in the list (empty list = true). */
+export const hasEveryPermission = (role: CampusRoleKey, keys: readonly PermissionKey[]): boolean =>
+  keys.every((key) => hasPermission(role, key));
+
+/** True when the role holds ANY of the keys. */
+export const hasAnyPermission = (role: CampusRoleKey, keys: readonly PermissionKey[]): boolean =>
+  keys.some((key) => hasPermission(role, key));
+
+/** Convenience: module-wide check — holds every key of that module. */
+export const hasFullModule = (role: CampusRoleKey, module: CampusModule): boolean =>
+  hasEveryPermission(
+    role,
+    ALL_PERMISSIONS.filter((key) => key.startsWith(`${module}.`)),
+  );
+
+/** Sanity helper for tests: the matrix covers only defined keys. */
+export const matrixIsValid = (): boolean =>
+  Object.values(ROLE_PERMISSIONS).every((keys) =>
+    keys.every((key) => ALL_PERMISSIONS.includes(key)),
+  );
