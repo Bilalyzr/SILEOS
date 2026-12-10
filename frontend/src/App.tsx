@@ -4,6 +4,62 @@ import { AstraRouteTheme } from "@/components/design-system/AstraRouteTheme";
 import React from "react";
 const LabsPage = lazyPage(() => import("@/pages/labs"));
 const InstitutionsPage = lazyPage(() => import("@/pages/institutions"));
+// Phase 3: dedicated Finance / Hostel / Transport workspaces.
+const FinanceCollection = lazyPage(() => import("@/pages/campus/FinanceWorkspace").then((m) => ({ default: m.FinanceCollection })));
+const FinanceInvoices = lazyPage(() => import("@/pages/campus/FinanceWorkspace").then((m) => ({ default: m.FinanceInvoices })));
+const FinanceDues = lazyPage(() => import("@/pages/campus/FinanceWorkspace").then((m) => ({ default: m.FinanceDues })));
+const FinanceScholarships = lazyPage(() => import("@/pages/campus/FinanceWorkspace").then((m) => ({ default: m.FinanceScholarships })));
+const FinanceExpenses = lazyPage(() => import("@/pages/campus/FinanceWorkspace").then((m) => ({ default: m.FinanceExpenses })));
+const FinanceReports = lazyPage(() => import("@/pages/campus/FinanceWorkspace").then((m) => ({ default: m.FinanceReports })));
+const HostelBuildingsRooms = lazyPage(() => import("@/pages/campus/HostelWorkspace").then((m) => ({ default: m.HostelBuildingsRooms })));
+const HostelAllocation = lazyPage(() => import("@/pages/campus/HostelWorkspace").then((m) => ({ default: m.HostelAllocation })));
+const HostelResidents = lazyPage(() => import("@/pages/campus/HostelWorkspace").then((m) => ({ default: m.HostelResidents })));
+const HostelRollCall = lazyPage(() => import("@/pages/campus/HostelWorkspace").then((m) => ({ default: m.HostelRollCall })));
+const HostelGatePasses = lazyPage(() => import("@/pages/campus/HostelWorkspace").then((m) => ({ default: m.HostelGatePasses })));
+const HostelMess = lazyPage(() => import("@/pages/campus/HostelWorkspace").then((m) => ({ default: m.HostelMess })));
+const HostelComplaints = lazyPage(() => import("@/pages/campus/HostelWorkspace").then((m) => ({ default: m.HostelComplaints })));
+const TransportRoutesPage = lazyPage(() => import("@/pages/campus/TransportWorkspace").then((m) => ({ default: m.TransportRoutes })));
+const TransportVehicles = lazyPage(() => import("@/pages/campus/TransportWorkspace").then((m) => ({ default: m.TransportVehicles })));
+const TransportDrivers = lazyPage(() => import("@/pages/campus/TransportWorkspace").then((m) => ({ default: m.TransportDrivers })));
+const TransportAllocation = lazyPage(() => import("@/pages/campus/TransportWorkspace").then((m) => ({ default: m.TransportAllocation })));
+const TransportTripLogs = lazyPage(() => import("@/pages/campus/TransportWorkspace").then((m) => ({ default: m.TransportTripLogs })));
+const TransportMaintenance = lazyPage(() => import("@/pages/campus/TransportWorkspace").then((m) => ({ default: m.TransportMaintenance })));
+// Phase 4: admin core workspaces.
+const AdmissionsDashboard = lazyPage(() => import("@/pages/campus/AdmissionsWorkspace").then((m) => ({ default: m.AdmissionsDashboard })));
+const AdmissionsInquiries = lazyPage(() => import("@/pages/campus/AdmissionsWorkspace").then((m) => ({ default: m.AdmissionsInquiries })));
+const AdmissionsApplications = lazyPage(() => import("@/pages/campus/AdmissionsWorkspace").then((m) => ({ default: m.AdmissionsApplications })));
+const AdmissionsInterviews = lazyPage(() => import("@/pages/campus/AdmissionsWorkspace").then((m) => ({ default: m.AdmissionsInterviews })));
+const AdmissionsEnrollment = lazyPage(() => import("@/pages/campus/AdmissionsWorkspace").then((m) => ({ default: m.AdmissionsEnrollment })));
+const AdmissionsSettings = lazyPage(() => import("@/pages/campus/AdmissionsWorkspace").then((m) => ({ default: m.AdmissionsSettings })));
+const PeopleDashboard = lazyPage(() => import("@/pages/campus/PeopleWorkspace").then((m) => ({ default: m.PeopleDashboard })));
+const PeopleDirectory = lazyPage(() => import("@/pages/campus/PeopleWorkspace").then((m) => ({ default: m.PeopleDirectory })));
+const PeopleAttendanceConduct = lazyPage(() => import("@/pages/campus/PeopleWorkspace").then((m) => ({ default: m.PeopleAttendanceConduct })));
+const PeopleDocuments = lazyPage(() => import("@/pages/campus/PeopleWorkspace").then((m) => ({ default: m.PeopleDocuments })));
+const PeopleGuardians = lazyPage(() => import("@/pages/campus/PeopleWorkspace").then((m) => ({ default: m.PeopleGuardians })));
+const PeopleTransfersAlumni = lazyPage(() => import("@/pages/campus/PeopleWorkspace").then((m) => ({ default: m.PeopleTransfersAlumni })));
+const BatchesDashboardPage = lazyPage(() => import("@/pages/campus/BatchesStaffWorkspaces").then((m) => ({ default: m.BatchesDashboard })));
+const BatchesActive = lazyPage(() => import("@/pages/campus/BatchesStaffWorkspaces").then((m) => ({ default: m.BatchesActive })));
+const BatchesAllocation = lazyPage(() => import("@/pages/campus/BatchesStaffWorkspaces").then((m) => ({ default: m.BatchesAllocation })));
+const BatchesMentors = lazyPage(() => import("@/pages/campus/BatchesStaffWorkspaces").then((m) => ({ default: m.BatchesMentors })));
+const BatchesSectioning = lazyPage(() => import("@/pages/campus/BatchesStaffWorkspaces").then((m) => ({ default: m.BatchesSectioning })));
+const BatchesPromotions = lazyPage(() => import("@/pages/campus/BatchesStaffWorkspaces").then((m) => ({ default: m.BatchesPromotions })));
+const StaffDashboardPage = lazyPage(() => import("@/pages/campus/BatchesStaffWorkspaces").then((m) => ({ default: m.StaffDashboard })));
+const StaffDirectory = lazyPage(() => import("@/pages/campus/BatchesStaffWorkspaces").then((m) => ({ default: m.StaffDirectory })));
+const StaffRolesAccess = lazyPage(() => import("@/pages/campus/BatchesStaffWorkspaces").then((m) => ({ default: m.StaffRolesAccess })));
+const StaffAttendanceLeave = lazyPage(() => import("@/pages/campus/BatchesStaffWorkspaces").then((m) => ({ default: m.StaffAttendanceLeave })));
+const StaffWorkload = lazyPage(() => import("@/pages/campus/BatchesStaffWorkspaces").then((m) => ({ default: m.StaffWorkload })));
+const StaffPayrollInfo = lazyPage(() => import("@/pages/campus/BatchesStaffWorkspaces").then((m) => ({ default: m.StaffPayrollInfo })));
+const ResourcesDashboardPage = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.ResourcesDashboard })));
+const ResourcesLibraryPage = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.ResourcesLibrary })));
+const ResourcesBookingsPage = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.ResourcesBookings })));
+const ResourcesInventory = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.ResourcesInventory })));
+const ResourcesIssueReturn = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.ResourcesIssueReturn })));
+const ResourcesProcurement = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.ResourcesProcurement })));
+const AdministrationSettings = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationSettings })));
+const AdministrationPlanUsage = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationPlanUsage })));
+const AdministrationTrustIntegrations = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationTrustIntegrations })));
+const AdministrationRoleMatrix = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationRoleMatrix })));
+const AdministrationAuditLogs = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationAuditLogs })));
 const BusinessServicesPage = lazyPage(() => import("@/pages/business-services"));
 // 2026-09-27 release: Adaptive Math Pilot + Connected CBSE Workspace
 const MathPilotPage = lazyPage(() => import("@/pages/student/math-pilot"));
@@ -1252,6 +1308,76 @@ function App() {
                             </ProtectedRoute>
                           }
                         />
+                        {/* Phase 3: Finance / Hostel / Transport workspaces.
+                           CampusRoute bounces LMS roles; RbacProtectedRoute
+                           enforces the module permission per page. */}
+                        <Route path="/services/finance" element={<Navigate to="/finance/dashboard" replace />} />
+                        <Route path="/services/hostel" element={<Navigate to="/hostel/dashboard" replace />} />
+                        <Route path="/services/transport" element={<Navigate to="/transport/dashboard" replace />} />
+                        <Route path="/finance" element={<Navigate to="/finance/dashboard" replace />} />
+                        <Route path="/finance/collection" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.fees.collect"><FinanceCollection /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/finance/invoices" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.fees.view"><FinanceInvoices /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/finance/dues" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.dues.view"><FinanceDues /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/finance/scholarships" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.scholarships.view"><FinanceScholarships /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/finance/expenses" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.expenses.view"><FinanceExpenses /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/finance/reports" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.reports.export"><FinanceReports /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/hostel" element={<Navigate to="/hostel/dashboard" replace />} />
+                        <Route path="/hostel/buildings-rooms" element={<CampusRoute><RbacProtectedRoute requiredPermission="hostel.blocks.view"><HostelBuildingsRooms /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/hostel/allocation" element={<CampusRoute><RbacProtectedRoute requiredPermission="hostel.rooms.allocate"><HostelAllocation /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/hostel/residents" element={<CampusRoute><RbacProtectedRoute requiredPermission="hostel.residents.view"><HostelResidents /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/hostel/roll-call" element={<CampusRoute><RbacProtectedRoute requiredPermission="hostel.rollcall.view"><HostelRollCall /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/hostel/gate-passes" element={<CampusRoute><RbacProtectedRoute requiredPermission="hostel.gatepass.view"><HostelGatePasses /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/hostel/mess" element={<CampusRoute><RbacProtectedRoute requiredPermission="hostel.mess.view"><HostelMess /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/hostel/complaints" element={<CampusRoute><RbacProtectedRoute requiredPermission="hostel.complaints.view"><HostelComplaints /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/transport" element={<Navigate to="/transport/dashboard" replace />} />
+                        <Route path="/transport/routes" element={<CampusRoute><RbacProtectedRoute requiredPermission="transport.routes.view"><TransportRoutesPage /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/transport/vehicles" element={<CampusRoute><RbacProtectedRoute requiredPermission="transport.vehicles.view"><TransportVehicles /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/transport/drivers" element={<CampusRoute><RbacProtectedRoute requiredPermission="transport.drivers.view"><TransportDrivers /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/transport/allocation" element={<CampusRoute><RbacProtectedRoute requiredPermission="transport.assignments.view"><TransportAllocation /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/transport/trip-logs" element={<CampusRoute><RbacProtectedRoute requiredPermission="transport.trips.view"><TransportTripLogs /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/transport/maintenance" element={<CampusRoute><RbacProtectedRoute requiredPermission="transport.maintenance.view"><TransportMaintenance /></RbacProtectedRoute></CampusRoute>} />
+                        {/* Phase 4: admin core workspaces. */}
+                        <Route path="/admissions" element={<Navigate to="/admissions/dashboard" replace />} />
+                        <Route path="/admissions/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="admissions.applications.view"><AdmissionsDashboard /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/admissions/inquiries" element={<CampusRoute><RbacProtectedRoute requiredPermission="admissions.inquiries.view"><AdmissionsInquiries /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/admissions/applications" element={<CampusRoute><RbacProtectedRoute requiredPermission="admissions.applications.view"><AdmissionsApplications /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/admissions/interviews" element={<CampusRoute><RbacProtectedRoute requiredPermission="admissions.interviews.view"><AdmissionsInterviews /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/admissions/enrollment" element={<CampusRoute><RbacProtectedRoute requiredPermission="admissions.enrollment.view"><AdmissionsEnrollment /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/admissions/settings" element={<CampusRoute><RbacProtectedRoute requiredPermission="admissions.settings.view"><AdmissionsSettings /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/people" element={<Navigate to="/people/dashboard" replace />} />
+                        <Route path="/people/people" element={<Navigate to="/people/directory" replace />} />
+                        <Route path="/people/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="people.members.view"><PeopleDashboard /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/people/directory" element={<CampusRoute><RbacProtectedRoute requiredPermission="people.members.view"><PeopleDirectory /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/people/attendance-conduct" element={<CampusRoute><RbacProtectedRoute requiredPermission="people.conduct.view"><PeopleAttendanceConduct /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/people/documents" element={<CampusRoute><RbacProtectedRoute requiredPermission="people.documents.view"><PeopleDocuments /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/people/guardians" element={<CampusRoute><RbacProtectedRoute requiredPermission="people.guardians.view"><PeopleGuardians /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/people/transfers-alumni" element={<CampusRoute><RbacProtectedRoute requiredPermission="people.transfers.view"><PeopleTransfersAlumni /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/batches" element={<Navigate to="/batches/dashboard" replace />} />
+                        <Route path="/batches/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="batches.batches.view"><BatchesDashboardPage /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/batches/active" element={<CampusRoute><RbacProtectedRoute requiredPermission="batches.batches.view"><BatchesActive /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/batches/allocation" element={<CampusRoute><RbacProtectedRoute requiredPermission="batches.students.assign"><BatchesAllocation /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/batches/mentors" element={<CampusRoute><RbacProtectedRoute requiredPermission="batches.mentors.view"><BatchesMentors /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/batches/sectioning" element={<CampusRoute><RbacProtectedRoute requiredPermission="batches.sectioning.view"><BatchesSectioning /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/batches/promotions" element={<CampusRoute><RbacProtectedRoute requiredPermission="batches.promotions.view"><BatchesPromotions /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/staff" element={<Navigate to="/staff/dashboard" replace />} />
+                        <Route path="/staff/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.leave.view"><StaffDashboardPage /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/staff/directory" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.directory.view"><StaffDirectory /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/staff/roles-access" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.roles.manage"><StaffRolesAccess /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/staff/attendance-leave" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.leave.view"><StaffAttendanceLeave /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/staff/workload" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.workload.view"><StaffWorkload /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/staff/payroll-info" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.payroll.view"><StaffPayrollInfo /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/resources/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="resources.library.view"><ResourcesDashboardPage /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/resources/library" element={<CampusRoute><RbacProtectedRoute requiredPermission="resources.library.view"><ResourcesLibraryPage /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/resources/bookings" element={<CampusRoute><RbacProtectedRoute requiredPermission="resources.bookings.view"><ResourcesBookingsPage /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/resources/inventory" element={<CampusRoute><RbacProtectedRoute requiredPermission="resources.inventory.view"><ResourcesInventory /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/resources/issue-return" element={<CampusRoute><RbacProtectedRoute requiredPermission="resources.issuereturn.view"><ResourcesIssueReturn /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/resources/procurement" element={<CampusRoute><RbacProtectedRoute requiredPermission="resources.procurement.view"><ResourcesProcurement /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration" element={<Navigate to="/administration/settings" replace />} />
+                        <Route path="/administration/settings" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.campussettings.view"><AdministrationSettings /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration/plan-usage" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.plan.manage"><AdministrationPlanUsage /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration/trust-integrations" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.trust.manage"><AdministrationTrustIntegrations /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration/role-matrix" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.rolematrix.manage"><AdministrationRoleMatrix /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration/audit-logs" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.auditlogs.view"><AdministrationAuditLogs /></RbacProtectedRoute></CampusRoute>} />
                         <Route
                           path="/institutions"
                           element={<CampusRoute><InstitutionsPage /></CampusRoute>}
