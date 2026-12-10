@@ -14,6 +14,7 @@ import {
   ProviderCard,
 } from "@/components/auth/gateway/GatewayControls"
 import { useAuth } from "@/hooks/use-auth"
+import { resolveLandingRoute } from "@/auth/rbac/login-redirect"
 import { useGoogleOAuth } from "@/hooks/use-google-oauth"
 import { isFirebaseConfigured } from "@/lib/firebase"
 import { RoleSelectionModal } from "@/components/auth/RoleSelectionModal"
@@ -90,7 +91,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ portal = "lms" }) => {
     if (portal !== "campus") return false
     // Any signed-in account goes to Campus. Campus workspace routes (CampusRoute)
     // still send non-Campus accounts to their own home, so the workspace stays closed.
-    navigate(getRedirectTarget() || "/institutions", { replace: true })
+    navigate(getRedirectTarget() || resolveLandingRoute(_role), { replace: true })
     return true
   }, [portal, navigate, getRedirectTarget])
 

@@ -13,6 +13,8 @@ import {
 } from "@/components/institutions/CampusTools";
 import { CampusBilling } from "@/components/institutions/CampusBilling";
 import { CampusActionCenter } from "@/components/institutions/CampusActionCenter";
+import { AccessDenied } from "@/auth/rbac/AccessDenied";
+import { SECTION_PERMISSIONS } from "@/config/navigation";
 import { CampusAdmissions } from "@/components/institutions/CampusAdmissions";
 import { CampusFinance } from "@/components/institutions/CampusFinance";
 import { CampusExams } from "@/components/institutions/CampusExams";
@@ -81,12 +83,12 @@ import type { Role } from "@/components/dashboard/DashboardSidebar";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/store/auth";
 import { RoleDashboard } from "@/components/institutions/RoleDashboard";
-import { MANAGERS, STAFF, canCreateCampusIds, isManager, isStaff } from "@/utils/campus-roles";
+import { MANAGERS, OPERATIONS, STAFF, canCreateCampusIds, isManager, isStaff } from "@/utils/campus-roles";
 import { campusNav } from "@/utils/campus-nav";
 import { roleHomePath } from "@/utils/role-routing";
 import toast from "react-hot-toast";
 
-type CampusRole = "owner" | "admin" | "teacher" | "parent" | "student" | "finance" | "warden" | "transport";
+type CampusRole = "owner" | "admin" | "manager" | "teacher" | "parent" | "student" | "finance" | "warden" | "transport";
 const MANAGER_ROLES: CampusRole[] = [...MANAGERS];
 const STAFF_ROLES: CampusRole[] = [...STAFF];
 // Teachers and parents manage student Camp IDs (2026-12-03 role structure).
@@ -101,10 +103,10 @@ const sections: {
   { key: "overview", label: "Overview", icon: Building2 },
   { key: "today", label: "Today", icon: BellRing },
   { key: "daily", label: "Daily campus", icon: CalendarDays },
-  { key: "admissions", label: "Admissions", icon: UserPlus, roles: MANAGER_ROLES },
-  { key: "finance", label: "Finance", icon: WalletCards, roles: ["owner", "admin", "finance", "student"] },
+  { key: "admissions", label: "Admissions", icon: UserPlus, roles: [...OPERATIONS] },
+  { key: "finance", label: "Finance", icon: WalletCards, roles: ["owner", "admin", "manager", "finance", "student"] },
   { key: "people", label: "People", icon: Users, roles: STAFF_ROLES },
-  { key: "students", label: "My students", icon: Users, roles: ["teacher", "parent"] },
+  { key: "students", label: "My students", icon: Users, roles: ["teacher", "parent", "manager"] },
   { key: "batches", label: "Batches", icon: Layers },
   { key: "courses", label: "Courses", icon: BookOpen },
   { key: "reports", label: "Progress", icon: BarChart3 },
@@ -127,6 +129,11 @@ const SERVICE_ROLE_SECTIONS: Record<string, string[]> = {
 export function sectionsForRole(role?: string) {
   const own = role ? SERVICE_ROLE_SECTIONS[role] : undefined;
   if (own) return sections.filter((s) => own.includes(s.key));
+  // The operations manager runs every daily-operations section; Settings,
+  // Plan and Trust stay with the owner/admin (2026-12-10 role structure).
+  if (role === "manager") {
+    return sections.filter((s) => !["settings", "plan", "trust"].includes(s.key));
+  }
   // A Camp-Parent gets the student-management page only — no administrative
   // sections, no campus life pages (2026-12-03 role structure).
   if (role === "parent") {
@@ -1170,15 +1177,20 @@ export default function InstitutionsPage() {
         )}
         {!visibleSections.some((s) => s.key === section) && (
           <section className="campus-panel">
-            <Empty
-              title="This section isn’t available"
-              text="Choose a section available for your institution role."
-              action={
-                <Button asChild>
-                  <Link to={base}>Back to overview</Link>
-                </Button>
+            <AccessDenied
+              variant="panel"
+              permission={
+                section in SECTION_PERMISSIONS
+                  ? SECTION_PERMISSIONS[section as keyof typeof SECTION_PERMISSIONS]
+                  : undefined
               }
+              message={`The ${section} section isn’t available for your institution role. Choose a section from the sidebar.`}
             />
+            <div className="mt-3 text-center">
+              <Button asChild>
+                <Link to={base}>Back to overview</Link>
+              </Button>
+            </div>
           </section>
         )}
       </>

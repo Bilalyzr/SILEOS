@@ -45,6 +45,8 @@ import {
   StudentRoute,
 } from "@/components/routing/protected-route";
 import { CampusRoute } from "@/components/routing/campus-route";
+import { RbacProtectedRoute } from "@/auth/rbac/ProtectedRoute"
+import { FinanceDashboard, HostelDashboard, TransportDashboard, TeacherPortal, StudentPortal } from "@/pages/campus/CampusRoleDashboard";
 import { ProfileCompletionGuard } from "@/components/auth/ProfileCompletionGuard";
 import { MainLayout } from "@/components/layout/main-layout";
 import {
@@ -1258,6 +1260,14 @@ function App() {
                           path="/institutions/:institutionId/*"
                           element={<CampusRoute><InstitutionsPage /></CampusRoute>}
                         />
+                        {/* Phase 2: dedicated per-role Campus dashboards. CampusRoute
+                           bounces LMS roles; RbacProtectedRoute enforces the permission
+                           and renders the 403 screen on cross-role URL entry. */}
+                        <Route path="/finance/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.fees.view"><FinanceDashboard /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/hostel/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="hostel.blocks.view"><HostelDashboard /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/transport/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="transport.routes.view"><TransportDashboard /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/teacher/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="courses.courses.view"><TeacherPortal /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/student/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="academics.timetable.view"><StudentPortal /></RbacProtectedRoute></CampusRoute>} />
                         <Route
                           path="/settings"
                           element={

@@ -33,6 +33,16 @@ describe("campus sidebar by institution role", () => {
       expect(k).not.toContain(hidden);
     }
   });
+  it("the operations manager runs everything except Settings, Plan and Trust", () => {
+    const k = keys("manager");
+    expect(k).toEqual(expect.arrayContaining([
+      "overview", "admissions", "finance", "people", "students", "batches",
+      "staff", "transport", "hostel", "exams",
+    ]));
+    for (const hidden of ["settings", "plan", "trust"]) {
+      expect(k).not.toContain(hidden);
+    }
+  });
   it("no role means only the public-to-members pages", () => {
     expect(keys(undefined)).not.toContain("settings");
   });
