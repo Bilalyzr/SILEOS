@@ -13,6 +13,7 @@ import { WorkspaceFrame, useWorkspace } from "./workspace-helpers";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { batchesWorkspace, staffWorkspace } from "@/api/campus-admin";
+import { ChartCard, FunnelBarChart } from "@/components/analytics";
 import { ROLE_PERMISSIONS } from "@/config/permissions";
 import { CAMPUS_ROLE_LABELS } from "@/config/roles";
 
@@ -35,9 +36,17 @@ export function BatchesDashboard() {
   return (
     <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
       title="Batches dashboard" subtitle="Every batch, its students and courses at a glance.">
-      <div className="rounded-xl border border-ink-900/10 bg-limestone-50 px-4 py-3">
-        <p className="text-xs uppercase tracking-wider text-ink-500">Active batches</p>
-        <p className="text-xl font-semibold text-ink-900">{batches.length}</p>
+      <div className="space-y-3">
+        <div className="rounded-xl border border-ink-900/10 bg-limestone-50 px-4 py-3">
+          <p className="text-xs uppercase tracking-wider text-ink-500">Active batches</p>
+          <p className="text-xl font-semibold text-ink-900">{batches.length}</p>
+        </div>
+        <ChartCard title="Students per batch" loading={overview.isLoading} empty={batches.length === 0}
+          emptyMessage="No batches yet." height={200}>
+          <FunnelBarChart
+            data={batches.map((b) => ({ label: String(b.name ?? "—"), value: Number(b.student_count ?? 0) }))}
+          />
+        </ChartCard>
       </div>
     </WorkspaceFrame>
   );

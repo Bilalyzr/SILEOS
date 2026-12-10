@@ -9,6 +9,7 @@ import { usePermission } from "@/auth/rbac/usePermission";
 import { WorkspaceFrame, useWorkspace } from "./workspace-helpers";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { ChartCard, DistributionDonutChart } from "@/components/analytics";
 import { PendingNotice } from "./AdminShared";
 import type { Row } from "./AdminShared";
 import { api } from "@/api/axios";
@@ -241,12 +242,25 @@ function examsColumns(): DataTableColumn<Row>[] {
 export function ExamsDashboard() {
   const { role, ws, loading, permission } = useAdminPage("exams.schedule.view");
   const query = useQuery({ queryKey: ["aca-exams", ws?.institutionId], queryFn: () => exams(ws!.institutionId), enabled: !!ws });
+  const items = query.data ?? [];
+  const byStatus = new Map<string, number>();
+  for (const exam of items) {
+    const st = String(exam.status ?? "draft");
+    byStatus.set(st, (byStatus.get(st) ?? 0) + 1);
+  }
+  const donut = [...byStatus.entries()].map(([label, value]) => ({ label, value }));
   return (
     <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
       title="Exams dashboard" subtitle="Every exam cycle at a glance.">
-      <div className="rounded-xl border border-ink-900/10 bg-limestone-50 px-4 py-3">
-        <p className="text-xs uppercase tracking-wider text-ink-500">Exams</p>
-        <p className="text-xl font-semibold text-ink-900">{(query.data ?? []).length}</p>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <div className="rounded-xl border border-ink-900/10 bg-limestone-50 px-4 py-3">
+          <p className="text-xs uppercase tracking-wider text-ink-500">Exams</p>
+          <p className="text-xl font-semibold text-ink-900">{items.length}</p>
+        </div>
+        <ChartCard title="Exams by status" loading={query.isLoading} empty={donut.length === 0}
+          emptyMessage="No exams yet." height={200}>
+          <DistributionDonutChart data={donut} />
+        </ChartCard>
       </div>
     </WorkspaceFrame>
   );

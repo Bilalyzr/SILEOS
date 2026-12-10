@@ -9,6 +9,7 @@ import { WorkspaceFrame, useWorkspace } from "./workspace-helpers";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { admissionsWorkspace } from "@/api/campus-admin";
+import { ChartCard, FunnelBarChart, KpiCard } from "@/components/analytics";
 import { Button } from "@/components/ui/button";
 import type { Row } from "./AdminShared";
 import { PendingNotice } from "./AdminShared";
@@ -62,18 +63,37 @@ function ApplicationsTable({ institutionId }: { institutionId: number }) {
 }
 
 export function AdmissionsDashboard() {
-  const { role, ws, loading, permission } = useAdminPage("admissions.applications.view");
+  const { role, ws, permission } = useAdminPage("admissions.applications.view");
   const summary = useQuery({
     queryKey: ["admissions-summary", ws?.institutionId],
     queryFn: () => admissionsWorkspace.summary(ws!.institutionId),
     enabled: !!ws,
   });
+  const data = (summary.data ?? {}) as Record<string, unknown>;
+  const counts = (data.counts ?? {}) as Record<string, number>;
+  const funnel = [
+    { label: "Inquiries", value: Number(counts.inquiries ?? 0) },
+    { label: "Applications", value: Number(counts.applications ?? 0) },
+    { label: "Admitted", value: Number(counts.admitted ?? 0) },
+    { label: "Enrolled", value: Number(counts.enrolled ?? 0) },
+  ].filter((s) => s.value > 0);
   return (
-    <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
+    <WorkspaceFrame role={role} ws={ws} loading={summary.isLoading} permission={permission}
       title="Admissions dashboard" subtitle="Applications, programs and enrollment at a glance.">
-      <pre className="overflow-x-auto rounded-lg border border-ink-900/10 bg-white p-4 text-xs text-ink-700">
-        {JSON.stringify(summary.data ?? { message: "Loading…" }, null, 2)}
-      </pre>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { label: "Applications", value: counts.applications ?? 0 },
+          { label: "Admitted", value: counts.admitted ?? 0 },
+          { label: "Enrolled", value: counts.enrolled ?? 0 },
+          { label: "Programs", value: Number(data.programs ?? 0) },
+        ].map((k) => (
+          <KpiCard key={k.label} label={k.label} value={k.value} loading={summary.isLoading} />
+        ))}
+      </div>
+      <ChartCard title="Admissions funnel" loading={summary.isLoading} empty={funnel.length === 0}
+        emptyMessage="No admission activity yet." height={200}>
+        <FunnelBarChart data={funnel} />
+      </ChartCard>
     </WorkspaceFrame>
   );
 }

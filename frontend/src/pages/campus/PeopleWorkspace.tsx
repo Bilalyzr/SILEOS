@@ -10,6 +10,7 @@ import { WorkspaceFrame, useWorkspace } from "./workspace-helpers";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { peopleWorkspace } from "@/api/campus-admin";
+import { ChartCard, DistributionDonutChart } from "@/components/analytics";
 import { Button } from "@/components/ui/button";
 
 function useAdminPage(permission: Parameters<ReturnType<typeof usePermission>["can"]>[0]) {
@@ -29,19 +30,30 @@ export function PeopleDashboard() {
   return (
     <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
       title="People dashboard" subtitle="Students, guardians and staff at a glance.">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-ink-900/10 bg-limestone-50 px-4 py-3">
-          <p className="text-xs uppercase tracking-wider text-ink-500">Members</p>
-          <p className="text-xl font-semibold text-ink-900">{members.length}</p>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-ink-900/10 bg-limestone-50 px-4 py-3">
+            <p className="text-xs uppercase tracking-wider text-ink-500">Members</p>
+            <p className="text-xl font-semibold text-ink-900">{members.length}</p>
+          </div>
+          <div className="rounded-xl border border-ink-900/10 bg-limestone-50 px-4 py-3">
+            <p className="text-xs uppercase tracking-wider text-ink-500">Students</p>
+            <p className="text-xl font-semibold text-ink-900">{members.filter((m) => m.role === "student").length}</p>
+          </div>
+          <div className="rounded-xl border border-ink-900/10 bg-limestone-50 px-4 py-3">
+            <p className="text-xs uppercase tracking-wider text-ink-500">Staff</p>
+            <p className="text-xl font-semibold text-ink-900">{members.filter((m) => m.role === "teacher").length}</p>
+          </div>
         </div>
-        <div className="rounded-xl border border-ink-900/10 bg-limestone-50 px-4 py-3">
-          <p className="text-xs uppercase tracking-wider text-ink-500">Students</p>
-          <p className="text-xl font-semibold text-ink-900">{members.filter((m) => m.role === "student").length}</p>
-        </div>
-        <div className="rounded-xl border border-ink-900/10 bg-limestone-50 px-4 py-3">
-          <p className="text-xs uppercase tracking-wider text-ink-500">Staff</p>
-          <p className="text-xl font-semibold text-ink-900">{members.filter((m) => m.role === "teacher").length}</p>
-        </div>
+        <ChartCard title="Members by role" loading={overview.isLoading}
+          empty={members.length === 0} emptyMessage="No members yet." height={200}>
+          <DistributionDonutChart
+            data={["student", "teacher", "admin", "parent"].map((r) => ({
+              label: r,
+              value: members.filter((m) => m.role === r).length,
+            })).filter((d) => d.value > 0)}
+          />
+        </ChartCard>
       </div>
     </WorkspaceFrame>
   );

@@ -16,6 +16,7 @@ import { AccessDenied } from "@/auth/rbac/AccessDenied";
 import { usePermission } from "@/auth/rbac/usePermission";
 import { hasPermission, type PermissionKey } from "@/config/permissions";
 import { WORKSPACE_BRANCHES } from "@/config/navigation";
+import { DashboardAnalytics } from "@/components/analytics/DashboardAnalytics";
 import type { CampusRoleKey } from "@/config/roles";
 import { InfinityTrace } from "@/components/loading/InfinityTrace";
 
@@ -155,6 +156,7 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
             <section className="campus-panel rounded-xl border border-ink-900/10 bg-white p-4">
               <CampusActionCenter data={overview.data} role={cfg.osRole} />
             </section>
+            <DashboardAnalytics institutionId={iid} role={cfg.osRole} title={cfg.title} />
             {quickLinks.length > 0 ? (
               <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {quickLinks.map((item) => (
