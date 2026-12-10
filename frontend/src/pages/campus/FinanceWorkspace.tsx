@@ -2,7 +2,6 @@
  * Finance workspace sub-pages (Phase 3): /finance/{collection, invoices, dues,
  * scholarships, expenses, reports}. The dashboard lives in CampusRoleDashboard.
  */
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { usePermission } from "@/auth/rbac/usePermission";
 import { PermissionGate } from "@/auth/rbac/PermissionGate";
@@ -11,7 +10,6 @@ import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { financeWorkspace, type FeeAssignmentRow, type AgingRow } from "@/api/campus-workspaces";
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
 
 type Row = Record<string, unknown>;
 
@@ -97,7 +95,7 @@ export function FinanceInvoices() {
 // ---------------------------------------------------------------------------
 export function FinanceDues() {
   const { role } = usePermission();
-  const { ws } = useWorkspace();
+  const { ws, loading } = useWorkspace();
   const query = useQuery({
     queryKey: ["ws-aging", ws?.institutionId],
     queryFn: () => financeWorkspace.aging(ws!.institutionId),
@@ -106,7 +104,7 @@ export function FinanceDues() {
 
   return (
     <WorkspaceFrame
-      role={role} ws={ws} loading={loading}
+      role={role} ws={ws} loading={loading || query.isLoading}
       permission="finance.dues.view"
       title="Pending dues"
       subtitle="Outstanding fee accounts by ageing bucket, with reminder actions."
@@ -227,7 +225,7 @@ export function FinanceExpenses() {
 // ---------------------------------------------------------------------------
 export function FinanceReports() {
   const { role } = usePermission();
-  const { ws, loading } = useWorkspace();
+  const { ws } = useWorkspace();
   const summary = useQuery({
     queryKey: ["ws-summary", ws?.institutionId],
     queryFn: () => financeWorkspace.summary(ws!.institutionId),
