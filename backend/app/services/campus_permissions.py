@@ -22,22 +22,31 @@ Audience names (membership roles; a Campus platform admin may act in any campus)
 """
 
 MANAGERS = ("owner", "admin")
-STAFF = ("owner", "admin", "teacher")
-FEE_OPS = ("owner", "admin", "finance")
-WARDEN_OPS = ("owner", "admin", "warden")
-TRANSPORT_OPS = ("owner", "admin", "transport")
-TRANSPORT_STAFF = ("owner", "admin", "teacher", "transport")
-HOSTEL_STAFF = ("owner", "admin", "teacher", "warden")
+# The operations manager reads and runs daily duties alongside the staff
+# (attendance, exams, reports) but its extra powers live in OPERATIONS.
+STAFF = ("owner", "admin", "teacher", "manager")
+# The operations manager: every daily-operations duty (admissions, people,
+# batches, exams, staff leave, fee oversight, hostel, transport, campaigns) but
+# NOT settings/branding/terms governance, the trust/control plane, billing or
+# plan requests — those stay MANAGERS/OWNER. See the OPERATIONS rows in
+# ENDPOINT_AUDIENCE.
+OPERATIONS = MANAGERS + ("manager",)
+FEE_OPS = ("owner", "admin", "finance", "manager")
+WARDEN_OPS = ("owner", "admin", "warden", "manager")
+TRANSPORT_OPS = ("owner", "admin", "transport", "manager")
+TRANSPORT_STAFF = ("owner", "admin", "teacher", "transport", "manager")
+HOSTEL_STAFF = ("owner", "admin", "teacher", "warden", "manager")
 HOSTEL_BLOCKS = HOSTEL_STAFF + ("finance",)  # finance reads blocks for hostel fees only
 SERVICE_ROLES = ("finance", "warden", "transport")
-CAMP_ID_CREATORS = ("owner", "admin", "teacher", "parent")
+CAMP_ID_CREATORS = ("owner", "admin", "manager", "teacher", "parent")
 OWNER = ("owner",)
 
-ALL_ROLES = ("owner", "admin", "teacher", "parent", "student", "finance", "warden", "transport")
+ALL_ROLES = ("owner", "admin", "manager", "teacher", "parent", "student", "finance", "warden", "transport")
 
 AUDIENCES = {
     "OWNER": OWNER,
     "MANAGERS": MANAGERS,
+    "OPERATIONS": OPERATIONS,
     "STAFF": STAFF,
     "FEE_OPS": FEE_OPS,
     "WARDEN_OPS": WARDEN_OPS,
@@ -54,27 +63,27 @@ AUDIENCES = {
 ENDPOINT_AUDIENCE = {
     ("GET", "/"): "ANY_MEMBER",  # institutions.overview
     ("PATCH", "/"): "MANAGERS",  # institutions.update
-    ("POST", "/invitations"): "MANAGERS",  # institutions.invite
+    ("POST", "/invitations"): "OPERATIONS",  # institutions.invite
     ("POST", "/accounts"): "CAMP_ID_CREATORS",  # institutions.create_camp_account
     ("GET", "/students"): "CAMP_ID_CREATORS",  # institutions.list_students
     ("POST", "/students/{member_id}/reset-password"): "CAMP_ID_CREATORS",  # institutions.reset_student_password
-    ("POST", "/parents/{parent_member_id}/children"): "MANAGERS",  # institutions.link_parent_child
-    ("DELETE", "/parents/{parent_member_id}/children/{student_member_id}"): "MANAGERS",  # institutions.unlink_parent_child
-    ("DELETE", "/invitations/{invite_id}"): "MANAGERS",  # institutions.revoke_invite
-    ("PATCH", "/members/{member_id}"): "MANAGERS",  # institutions.member_update
-    ("POST", "/batches"): "MANAGERS",  # institutions.batch_create
-    ("POST", "/batches/{batch_id}/members"): "MANAGERS",  # institutions.batch_members
-    ("DELETE", "/batches/{batch_id}/members/{member_id}"): "MANAGERS",  # institutions.remove_batch_member
+    ("POST", "/parents/{parent_member_id}/children"): "OPERATIONS",  # institutions.link_parent_child
+    ("DELETE", "/parents/{parent_member_id}/children/{student_member_id}"): "OPERATIONS",  # institutions.unlink_parent_child
+    ("DELETE", "/invitations/{invite_id}"): "OPERATIONS",  # institutions.revoke_invite
+    ("PATCH", "/members/{member_id}"): "OPERATIONS",  # institutions.member_update
+    ("POST", "/batches"): "OPERATIONS",  # institutions.batch_create
+    ("POST", "/batches/{batch_id}/members"): "OPERATIONS",  # institutions.batch_members
+    ("DELETE", "/batches/{batch_id}/members/{member_id}"): "OPERATIONS",  # institutions.remove_batch_member
     ("GET", "/available-courses"): "STAFF",  # institutions.available
     ("POST", "/courses"): "STAFF",  # institutions.connect
-    ("POST", "/batches/{batch_id}/assignments"): "MANAGERS",  # institutions.assign
+    ("POST", "/batches/{batch_id}/assignments"): "OPERATIONS",  # institutions.assign
     ("GET", "/attendance.csv"): "STAFF",  # campus_action_center.attendance_csv
     ("GET", "/report.csv"): "STAFF",  # institutions.export_report
     ("POST", "/plan-requests"): "OWNER",  # institutions.request_plan
-    ("POST", "/people/import"): "MANAGERS",  # campus_operations.bulk_invites
-    ("POST", "/invitations/{invite_id}/send-email"): "MANAGERS",  # campus_operations.send_invitation
+    ("POST", "/people/import"): "OPERATIONS",  # campus_operations.bulk_invites
+    ("POST", "/invitations/{invite_id}/send-email"): "OPERATIONS",  # campus_operations.send_invitation
     ("GET", "/academics"): "ANY_MEMBER",  # campus_operations.academics
-    ("POST", "/terms"): "MANAGERS",  # campus_operations.term
+    ("POST", "/terms"): "OPERATIONS",  # campus_operations.term
     ("PUT", "/attendance"): "STAFF",  # campus_operations.attendance
     ("POST", "/assessments"): "STAFF",  # campus_operations.assessment
     ("PUT", "/assessments/{assessment_id}/scores"): "STAFF",  # campus_operations.scores
@@ -83,7 +92,7 @@ ENDPOINT_AUDIENCE = {
     ("GET", "/resources"): "ANY_MEMBER",  # campus_operations.resources
     ("POST", "/resources"): "STAFF",  # campus_operations.upload_resource
     ("GET", "/resources/{resource_id}/download"): "ANY_MEMBER",  # campus_operations.download_resource
-    ("DELETE", "/resources/{resource_id}"): "MANAGERS",  # campus_operations.remove_resource
+    ("DELETE", "/resources/{resource_id}"): "OPERATIONS",  # campus_operations.remove_resource
     ("GET", "/branding"): "ANY_MEMBER",  # campus_operations.branding
     ("PUT", "/branding"): "MANAGERS",  # campus_operations.save_branding
     ("PUT", "/branding/image"): "MANAGERS",  # campus_operations.banner_image
@@ -107,29 +116,29 @@ ENDPOINT_AUDIENCE = {
     ("PATCH", "/privacy/requests/{request_id}"): "MANAGERS",  # campus_control_plane.update_privacy_request
     ("PUT", "/privacy/consent"): "MANAGERS",  # campus_control_plane.update_consent
     ("GET", "/integrations/oneroster/export"): "STAFF",  # campus_control_plane.export_oneroster
-    ("GET", "/admissions/summary"): "MANAGERS",  # admissions.summary
-    ("GET", "/admissions/programs"): "MANAGERS",  # admissions.programs
-    ("POST", "/admissions/programs"): "MANAGERS",  # admissions.program_create
-    ("PATCH", "/admissions/programs/{program_id}"): "MANAGERS",  # admissions.program_update
-    ("GET", "/admissions/intakes"): "MANAGERS",  # admissions.intakes
-    ("POST", "/admissions/intakes"): "MANAGERS",  # admissions.intake_create
-    ("PATCH", "/admissions/intakes/{intake_id}"): "MANAGERS",  # admissions.intake_update
-    ("GET", "/admissions/applications"): "MANAGERS",  # admissions.applications
-    ("POST", "/admissions/applications"): "MANAGERS",  # admissions.application_create
-    ("GET", "/admissions/applications/{application_id}"): "MANAGERS",  # admissions.application_detail
-    ("PATCH", "/admissions/applications/{application_id}"): "MANAGERS",  # admissions.application_update
-    ("PATCH", "/admissions/applications/{application_id}/stage"): "MANAGERS",  # admissions.application_stage
-    ("POST", "/admissions/applications/{application_id}/documents"): "MANAGERS",  # admissions.document_create
-    ("PATCH", "/admissions/applications/{application_id}/documents/{document_id}"): "MANAGERS",  # admissions.document_update
-    ("POST", "/admissions/applications/{application_id}/notes"): "MANAGERS",  # admissions.note_create
-    ("POST", "/admissions/applications/{application_id}/tasks"): "MANAGERS",  # admissions.task_create
-    ("PATCH", "/admissions/applications/{application_id}/tasks/{task_id}"): "MANAGERS",  # admissions.task_update
-    ("PUT", "/admissions/applications/{application_id}/offer"): "MANAGERS",  # admissions.offer_update
-    ("GET", "/admissions/applications/{application_id}/offer.pdf"): "MANAGERS",  # admissions.offer_letter
-    ("POST", "/admissions/applications/{application_id}/convert"): "MANAGERS",  # admissions.application_convert
-    ("GET", "/admissions/learners"): "MANAGERS",  # admissions.learners
+    ("GET", "/admissions/summary"): "OPERATIONS",  # admissions.summary
+    ("GET", "/admissions/programs"): "OPERATIONS",  # admissions.programs
+    ("POST", "/admissions/programs"): "OPERATIONS",  # admissions.program_create
+    ("PATCH", "/admissions/programs/{program_id}"): "OPERATIONS",  # admissions.program_update
+    ("GET", "/admissions/intakes"): "OPERATIONS",  # admissions.intakes
+    ("POST", "/admissions/intakes"): "OPERATIONS",  # admissions.intake_create
+    ("PATCH", "/admissions/intakes/{intake_id}"): "OPERATIONS",  # admissions.intake_update
+    ("GET", "/admissions/applications"): "OPERATIONS",  # admissions.applications
+    ("POST", "/admissions/applications"): "OPERATIONS",  # admissions.application_create
+    ("GET", "/admissions/applications/{application_id}"): "OPERATIONS",  # admissions.application_detail
+    ("PATCH", "/admissions/applications/{application_id}"): "OPERATIONS",  # admissions.application_update
+    ("PATCH", "/admissions/applications/{application_id}/stage"): "OPERATIONS",  # admissions.application_stage
+    ("POST", "/admissions/applications/{application_id}/documents"): "OPERATIONS",  # admissions.document_create
+    ("PATCH", "/admissions/applications/{application_id}/documents/{document_id}"): "OPERATIONS",  # admissions.document_update
+    ("POST", "/admissions/applications/{application_id}/notes"): "OPERATIONS",  # admissions.note_create
+    ("POST", "/admissions/applications/{application_id}/tasks"): "OPERATIONS",  # admissions.task_create
+    ("PATCH", "/admissions/applications/{application_id}/tasks/{task_id}"): "OPERATIONS",  # admissions.task_update
+    ("PUT", "/admissions/applications/{application_id}/offer"): "OPERATIONS",  # admissions.offer_update
+    ("GET", "/admissions/applications/{application_id}/offer.pdf"): "OPERATIONS",  # admissions.offer_letter
+    ("POST", "/admissions/applications/{application_id}/convert"): "OPERATIONS",  # admissions.application_convert
+    ("GET", "/admissions/learners"): "OPERATIONS",  # admissions.learners
     ("GET", "/admissions/learners/{member_id}"): "ANY_MEMBER",  # admissions.learner_detail
-    ("PATCH", "/admissions/learners/{member_id}/lifecycle"): "MANAGERS",  # admissions.learner_lifecycle
+    ("PATCH", "/admissions/learners/{member_id}/lifecycle"): "OPERATIONS",  # admissions.learner_lifecycle
     ("GET", "/fees/plans"): "FEE_OPS",  # tuition.list_fee_plans
     ("POST", "/fees/plans"): "FEE_OPS",  # tuition.create_fee_plan
     ("POST", "/fees/plans/{plan_id}/publish"): "FEE_OPS",  # tuition.publish_fee_plan
@@ -150,8 +159,8 @@ ENDPOINT_AUDIENCE = {
     ("PUT", "/learning-courses/{course_id}/publish"): "STAFF",  # campus_learning.publish
     ("PUT", "/learning-courses/{course_id}/lessons/{lesson_id}/complete"): "ANY_MEMBER",  # campus_learning.complete
     ("GET", "/learning-courses/{course_id}/progress"): "STAFF",  # campus_learning.progress
-    ("GET", "/pilot/onboarding"): "MANAGERS",  # campus_pilot.onboarding
-    ("PATCH", "/pilot/onboarding"): "MANAGERS",  # campus_pilot.onboarding_update
+    ("GET", "/pilot/onboarding"): "OPERATIONS",  # campus_pilot.onboarding
+    ("PATCH", "/pilot/onboarding"): "OPERATIONS",  # campus_pilot.onboarding_update
     ("GET", "/pilot/events"): "ANY_MEMBER",  # campus_pilot.events
     ("POST", "/pilot/events"): "STAFF",  # campus_pilot.event_create
     ("DELETE", "/pilot/events/{event_id}"): "STAFF",  # campus_pilot.event_delete
@@ -163,21 +172,21 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/pilot/goals"): "STAFF",  # campus_pilot.goal_create
     ("PATCH", "/pilot/goals/{goal_id}"): "STAFF",  # campus_pilot.goal_update
     ("GET", "/pilot/grading-policy"): "ANY_MEMBER",  # campus_pilot.grading_policy
-    ("PUT", "/pilot/grading-policy"): "MANAGERS",  # campus_pilot.grading_policy_save
+    ("PUT", "/pilot/grading-policy"): "OPERATIONS",  # campus_pilot.grading_policy_save
     ("GET", "/pilot/report-cards/{member_id:int}"): "ANY_MEMBER",  # campus_pilot.report_card
     ("PUT", "/pilot/report-cards/{member_id:int}/comment"): "STAFF",  # campus_pilot.report_comment
     ("GET", "/pilot/report-cards/{member_id:int}.pdf"): "ANY_MEMBER",  # campus_pilot.report_card_pdf
     ("GET", "/pilot/whatsapp/status"): "ANY_MEMBER",  # campus_pilot.whatsapp_status
     ("POST", "/pilot/whatsapp/opt-in"): "ANY_MEMBER",  # campus_pilot.whatsapp_opt_in
     ("DELETE", "/pilot/whatsapp/opt-in"): "ANY_MEMBER",  # campus_pilot.whatsapp_opt_out
-    ("GET", "/pilot/whatsapp/contacts"): "MANAGERS",  # campus_pilot.whatsapp_contacts
-    ("GET", "/pilot/whatsapp/campaigns"): "MANAGERS",  # campus_pilot.whatsapp_campaigns
-    ("POST", "/pilot/whatsapp/campaigns"): "MANAGERS",  # campus_pilot.whatsapp_campaign_create
+    ("GET", "/pilot/whatsapp/contacts"): "OPERATIONS",  # campus_pilot.whatsapp_contacts
+    ("GET", "/pilot/whatsapp/campaigns"): "OPERATIONS",  # campus_pilot.whatsapp_campaigns
+    ("POST", "/pilot/whatsapp/campaigns"): "OPERATIONS",  # campus_pilot.whatsapp_campaign_create
     ("GET", "/exams"): "ANY_MEMBER",  # campus_exams.exams
     ("POST", "/exams"): "STAFF",  # campus_exams.exam_create
     ("PATCH", "/exams/{exam_id}"): "STAFF",  # campus_exams.exam_update
-    ("POST", "/exams/{exam_id}/publish"): "MANAGERS",  # campus_exams.exam_publish
-    ("POST", "/exams/{exam_id}/unpublish"): "MANAGERS",  # campus_exams.exam_unpublish
+    ("POST", "/exams/{exam_id}/publish"): "OPERATIONS",  # campus_exams.exam_publish
+    ("POST", "/exams/{exam_id}/unpublish"): "OPERATIONS",  # campus_exams.exam_unpublish
     ("POST", "/exams/{exam_id}/papers"): "STAFF",  # campus_exams.paper_create
     ("PATCH", "/exams/{exam_id}/papers/{paper_id}"): "STAFF",  # campus_exams.paper_update
     ("DELETE", "/exams/{exam_id}/papers/{paper_id}"): "STAFF",  # campus_exams.paper_delete
@@ -212,18 +221,18 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/fees/online-orders/{order_id}/verify"): "PARTICIPANT",  # tuition_collection.verify_online_order
     ("POST", "/fees/online-orders/{order_id}/reconcile"): "PARTICIPANT",  # tuition_collection.reconcile_online_order
     ("GET", "/staff/leave/types"): "STAFF",  # campus_staff.leave_types
-    ("PUT", "/staff/leave/types"): "MANAGERS",  # campus_staff.leave_types_put
+    ("PUT", "/staff/leave/types"): "OPERATIONS",  # campus_staff.leave_types_put
     ("GET", "/staff/leave/balances"): "STAFF",  # campus_staff.leave_balances
-    ("GET", "/staff/leave/report"): "MANAGERS",  # campus_staff.leave_report
+    ("GET", "/staff/leave/report"): "OPERATIONS",  # campus_staff.leave_report
     ("GET", "/staff/leave"): "STAFF",  # campus_staff.leave_list
     ("POST", "/staff/leave"): "STAFF",  # campus_staff.leave_create
-    ("POST", "/staff/leave/{leave_id}/approve"): "MANAGERS",  # campus_staff.leave_approve
-    ("POST", "/staff/leave/{leave_id}/reject"): "MANAGERS",  # campus_staff.leave_reject
+    ("POST", "/staff/leave/{leave_id}/approve"): "OPERATIONS",  # campus_staff.leave_approve
+    ("POST", "/staff/leave/{leave_id}/reject"): "OPERATIONS",  # campus_staff.leave_reject
     ("POST", "/staff/leave/{leave_id}/cancel"): "STAFF",  # campus_staff.leave_cancel
     ("GET", "/staff/substitutions"): "STAFF",  # campus_staff.substitutions
-    ("GET", "/staff/substitutions/{sub_id}/candidates"): "MANAGERS",  # campus_staff.substitution_candidates
-    ("POST", "/staff/substitutions/{sub_id}/assign"): "MANAGERS",  # campus_staff.substitution_assign
-    ("POST", "/staff/substitutions/{sub_id}/unassign"): "MANAGERS",  # campus_staff.substitution_unassign
+    ("GET", "/staff/substitutions/{sub_id}/candidates"): "OPERATIONS",  # campus_staff.substitution_candidates
+    ("POST", "/staff/substitutions/{sub_id}/assign"): "OPERATIONS",  # campus_staff.substitution_assign
+    ("POST", "/staff/substitutions/{sub_id}/unassign"): "OPERATIONS",  # campus_staff.substitution_unassign
     ("GET", "/transport/routes"): "TRANSPORT_STAFF",  # campus_transport.routes
     ("POST", "/transport/routes"): "TRANSPORT_OPS",  # campus_transport.route_create
     ("PATCH", "/transport/routes/{route_id}"): "TRANSPORT_OPS",  # campus_transport.route_update

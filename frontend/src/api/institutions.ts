@@ -1,6 +1,6 @@
 import { api } from "./axios";
 
-export type InstitutionRole = "owner" | "admin" | "teacher" | "student" | "finance" | "warden" | "transport";
+export type InstitutionRole = "owner" | "admin" | "manager" | "teacher" | "parent" | "student" | "finance" | "warden" | "transport";
 export interface Institution {
   id: number;
   name: string;
@@ -107,8 +107,8 @@ export interface CampAccountResult {
   user_id: number;
   email: string;
   display_name: string;
-  account_role: "camp_admin" | "camp_teacher" | "camp_parent" | "camp_student" | "camp_finance" | "camp_warden" | "camp_transport";
-  institution_role: "admin" | "teacher" | "parent" | "student" | "finance" | "warden" | "transport";
+  account_role: "camp_admin" | "camp_manager" | "camp_teacher" | "camp_parent" | "camp_student" | "camp_finance" | "camp_warden" | "camp_transport";
+  institution_role: "admin" | "manager" | "teacher" | "parent" | "student" | "finance" | "warden" | "transport";
   /** Shown once to the manager; never retrievable again. */
   temporary_password: string;
 }
@@ -155,7 +155,7 @@ export const institutionApi = {
   ) => api.post(`${root}/${id}/invitations`, data),
   createAccount: async (
     id: number,
-    data: { full_name: string; email: string; role: "admin" | "teacher" | "parent" | "student" | "finance" | "warden" | "transport"; department: string },
+    data: { full_name: string; email: string; role: "admin" | "manager" | "teacher" | "parent" | "student" | "finance" | "warden" | "transport"; department: string },
   ) => (await api.post<CampAccountResult>(`${root}/${id}/accounts`, data)).data,
   // Students a Camp-Teacher or Camp-Parent may manage (parent: own children).
   students: async (id: number) =>

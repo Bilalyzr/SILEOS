@@ -93,7 +93,7 @@ def batch_students(db, batch_id):
 def bulk_invites(
     institution_id: int, data: BulkInvite, db: Session = Depends(get_db), user=Current
 ):
-    inst, actor = svc.scope(db, institution_id, user, svc.MANAGERS, lock=data.commit)
+    inst, actor = svc.scope(db, institution_id, user, svc.OPERATIONS, lock=data.commit)
     svc.verified(user)
     reader = csv.DictReader(io.StringIO(data.csv.lstrip("\ufeff")))
     if (
@@ -214,7 +214,7 @@ def send_invitation(
     db: Session = Depends(get_db),
     user=Current,
 ):
-    _, actor = svc.scope(db, institution_id, user, svc.MANAGERS, lock=True)
+    _, actor = svc.scope(db, institution_id, user, svc.OPERATIONS, lock=True)
     svc.verified(user)
     row = (
         db.query(InstitutionInvite)
@@ -324,7 +324,7 @@ def academics(
 def term(
     institution_id: int, data: TermCreate, db: Session = Depends(get_db), user=Current
 ):
-    svc.scope(db, institution_id, user, svc.MANAGERS, lock=True)
+    svc.scope(db, institution_id, user, svc.OPERATIONS, lock=True)
     if db.query(CampusTerm).filter_by(institution_id=institution_id).count() >= 100:
         raise HTTPException(409, "Term limit reached.")
     row = CampusTerm(institution_id=institution_id, **data.model_dump())
@@ -613,7 +613,7 @@ def download_resource(
 def remove_resource(
     institution_id: int, resource_id: int, db: Session = Depends(get_db), user=Current
 ):
-    svc.scope(db, institution_id, user, svc.MANAGERS, lock=True)
+    svc.scope(db, institution_id, user, svc.OPERATIONS, lock=True)
     row = (
         db.query(CampusResource)
         .filter_by(id=resource_id, institution_id=institution_id)

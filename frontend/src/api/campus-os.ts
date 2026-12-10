@@ -19,6 +19,7 @@ function loadDemo() {
 export type CampusOsRole =
   | "owner"
   | "admin"
+  | "manager"
   | "teacher"
   | "student"
   | "parent"

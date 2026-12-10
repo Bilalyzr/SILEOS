@@ -367,7 +367,7 @@ def _block_of_pass(db, row):
 def _require_pass_decider(db, actor, row):
     """Owner and admin decide any pass. A warden decides passes of its own block
     (decision W2). A teacher decides only where the block has no warden (W3)."""
-    if actor.role in institution_svc.MANAGERS:
+    if actor.role in institution_svc.OPERATIONS:
         return
     block = _block_of_pass(db, row)
     if actor.role == "warden" and block is not None and block.warden_member_id == actor.id:

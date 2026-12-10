@@ -13,7 +13,7 @@ describe("Camp roles", () => {
     expect(campRoleLabel("camp_superadmin")).toBe("Campus Superadmin");
   });
   it("treats Camp accounts as Campus-only and routes them to Campus, never the LMS", () => {
-    for (const role of ["camp_admin", "camp_teacher", "camp_parent", "camp_student", "camp_superadmin"]) {
+    for (const role of ["camp_admin", "camp_teacher", "camp_parent", "camp_student", "camp_finance", "camp_warden", "camp_transport", "camp_manager", "camp_superadmin"]) {
       expect(isCampOnlyRole(role)).toBe(true)
       expect(isNonStudentRole(role)).toBe(true)
       expect(roleHomePath(role)).toBe("/institutions")

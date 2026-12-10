@@ -171,7 +171,7 @@ def _claim_whatsapp_campaign(db, campaign, institution_id, data, header_url):
 @router.get("/{institution_id}/pilot/onboarding")
 def onboarding(institution_id: int, db: Session = Depends(get_db), user=Current):
     institution, actor = institution_svc.scope(
-        db, institution_id, user, institution_svc.MANAGERS
+        db, institution_id, user, institution_svc.OPERATIONS
     )
     return pilot_svc.onboarding(db, institution, actor)
 
@@ -184,7 +184,7 @@ def onboarding_update(
     user=Current,
 ):
     institution, actor = institution_svc.scope(
-        db, institution_id, user, institution_svc.MANAGERS, lock=True
+        db, institution_id, user, institution_svc.OPERATIONS, lock=True
     )
     row = db.get(CampusOnboardingState, institution_id)
     if not row:
@@ -255,7 +255,7 @@ def event_delete(
     )
     if not row:
         raise HTTPException(404, "Calendar event not found.")
-    if actor.role not in institution_svc.MANAGERS and row.created_by != user.id:
+    if actor.role not in institution_svc.OPERATIONS and row.created_by != user.id:
         raise HTTPException(
             403, "Only the author or a campus manager can remove this event."
         )
@@ -637,7 +637,7 @@ def grading_policy_save(
     db: Session = Depends(get_db),
     user=Current,
 ):
-    institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution_svc.scope(db, institution_id, user, institution_svc.OPERATIONS, lock=True)
     row = db.get(CampusGradePolicy, institution_id)
     if not row:
         row = CampusGradePolicy(institution_id=institution_id)
@@ -749,7 +749,7 @@ def whatsapp_opt_out(institution_id: int, db: Session = Depends(get_db), user=Cu
 
 @router.get("/{institution_id}/pilot/whatsapp/contacts")
 def whatsapp_contacts(institution_id: int, db: Session = Depends(get_db), user=Current):
-    institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS)
+    institution_svc.scope(db, institution_id, user, institution_svc.OPERATIONS)
     rows = (
         db.query(InstitutionMember, User, WhatsAppContact)
         .join(User, User.id == InstitutionMember.user_id)
@@ -780,7 +780,7 @@ def whatsapp_contacts(institution_id: int, db: Session = Depends(get_db), user=C
 def whatsapp_campaigns(
     institution_id: int, db: Session = Depends(get_db), user=Current
 ):
-    institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS)
+    institution_svc.scope(db, institution_id, user, institution_svc.OPERATIONS)
     return [
         _campaign_dict(db, row)
         for row in db.query(CampusWhatsAppCampaign)
@@ -798,7 +798,7 @@ def whatsapp_campaign_create(
     db: Session = Depends(get_db),
     user=Current,
 ):
-    institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution_svc.scope(db, institution_id, user, institution_svc.OPERATIONS, lock=True)
     status = whatsapp_svc.configuration_status()
     if not status["configured"]:
         raise HTTPException(503, "WhatsApp Cloud API is not fully configured.")

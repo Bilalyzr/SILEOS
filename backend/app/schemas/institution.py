@@ -28,7 +28,7 @@ class InstitutionCreate(Command):
 
 class InviteCreate(Command):
     email: EmailStr
-    role: Literal["admin", "teacher", "student", "finance", "warden", "transport"] = "student"
+    role: Literal["admin", "manager", "teacher", "parent", "student", "finance", "warden", "transport"] = "student"
     department: str = Field(default="", max_length=100)
 
 
@@ -39,12 +39,12 @@ class CampAccountCreate(Command):
 
     full_name: str = Field(min_length=2, max_length=100)
     email: EmailStr
-    role: Literal["admin", "teacher", "parent", "student", "finance", "warden", "transport"]
+    role: Literal["admin", "manager", "teacher", "parent", "student", "finance", "warden", "transport"]
     department: str = Field(default="", max_length=100)
 
 
 class MemberUpdate(Command):
-    role: Literal["admin", "teacher", "student", "finance", "warden", "transport"]
+    role: Literal["admin", "manager", "teacher", "parent", "student", "finance", "warden", "transport"]
     department: str = Field(default="", max_length=100)
     status: Literal["active", "suspended"] = "active"
 

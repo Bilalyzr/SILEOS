@@ -21,9 +21,17 @@ const CREATOR_OPTIONS: Record<string, { value: string; label: string }[]> = {
     { value: "teacher", label: "Camp-Teacher" },
     { value: "parent", label: "Camp-Parent" },
     ...SERVICE_OPTIONS,
+    { value: "manager", label: "Camp-Manager" },
     { value: "admin", label: "Camp-Admin" },
   ],
   admin: [
+    { value: "student", label: "Camp-Student" },
+    { value: "teacher", label: "Camp-Teacher" },
+    { value: "parent", label: "Camp-Parent" },
+    ...SERVICE_OPTIONS,
+    { value: "manager", label: "Camp-Manager" },
+  ],
+  manager: [
     { value: "student", label: "Camp-Student" },
     { value: "teacher", label: "Camp-Teacher" },
     { value: "parent", label: "Camp-Parent" },
@@ -49,7 +57,7 @@ export function CampAccountDialog({
   /** Only the owner may create a Camp-Admin (legacy prop, folded into actorRole). */
   isOwner?: boolean;
   /** The acting member's institution role; drives the role options. */
-  actorRole?: "owner" | "admin" | "teacher" | "parent" | "student" | "finance" | "warden" | "transport";
+  actorRole?: "owner" | "admin" | "manager" | "teacher" | "parent" | "student" | "finance" | "warden" | "transport";
   close: () => void;
   changed: () => Promise<void>;
 }) {

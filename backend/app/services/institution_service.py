@@ -27,6 +27,7 @@ from app.services.campus_permissions import (  # noqa: F401  (re-exported for th
     FEE_OPS,
     HOSTEL_STAFF,
     MANAGERS,
+    OPERATIONS,
     SERVICE_ROLES,
     STAFF,
     TRANSPORT_OPS,
@@ -63,6 +64,7 @@ CAMP_ACCOUNT_ROLES = {
     "finance": "camp_finance",
     "warden": "camp_warden",
     "transport": "camp_transport",
+    "manager": "camp_manager",
 }
 # Every Campus-only account role (superadmin plus the minted account roles).
 # Tests use it to tell Campus accounts from LMS accounts.
@@ -75,8 +77,9 @@ CAMP_ONLY_ROLES = (
 # The first Camp-Admin minted in an institution without a human owner becomes
 # that institution's Owner (see create_camp_account).
 CAMP_ID_HIERARCHY = {
-    "owner": ("admin", "teacher", "parent", "student", "finance", "warden", "transport"),
-    "admin": ("teacher", "parent", "student", "finance", "warden", "transport"),
+    "owner": ("admin", "manager", "teacher", "parent", "student", "finance", "warden", "transport"),
+    "admin": ("manager", "teacher", "parent", "student", "finance", "warden", "transport"),
+    "manager": ("teacher", "parent", "student", "finance", "warden", "transport"),
     "teacher": ("student",),
     "parent": ("student",),
 }
@@ -277,7 +280,7 @@ def list_mine(db, user):
 
 def invite(db, institution_id, user, data, commit=True):
     verified(user)
-    inst, member = scope(db, institution_id, user, MANAGERS, lock=True)
+    inst, member = scope(db, institution_id, user, OPERATIONS, lock=True)
     if data.role == "admin" and member.role != "owner":
         raise HTTPException(
             403, "Only the institution owner can invite an administrator."
@@ -500,9 +503,9 @@ def reset_student_password(db, institution_id, actor, member_id):
 
 
 def link_parent_child(db, institution_id, actor, parent_member_id, student_member_id):
-    """Link an existing Camp-Student to a Camp-Parent (managers only)."""
+    """Link an existing Camp-Student to a Camp-Parent (operations roles)."""
     verified(actor)
-    inst, _member = scope(db, institution_id, actor, MANAGERS, lock=True)
+    inst, _member = scope(db, institution_id, actor, OPERATIONS, lock=True)
     from app.models.campus_operations import ParentStudent
 
     parent_member = (
@@ -544,9 +547,9 @@ def link_parent_child(db, institution_id, actor, parent_member_id, student_membe
 
 
 def unlink_parent_child(db, institution_id, actor, parent_member_id, student_member_id):
-    """Remove a Camp-Parent ↔ Camp-Student link (managers only)."""
+    """Remove a Camp-Parent ↔ Camp-Student link (operations roles)."""
     verified(actor)
-    inst, _member = scope(db, institution_id, actor, MANAGERS, lock=True)
+    inst, _member = scope(db, institution_id, actor, OPERATIONS, lock=True)
     from app.models.campus_operations import ParentStudent
 
     parent_member = (
@@ -651,7 +654,7 @@ def accept_invite(db, invite_id, user):
 
 
 def update_member(db, institution_id, member_id, user, data):
-    inst, actor = scope(db, institution_id, user, MANAGERS, lock=True)
+    inst, actor = scope(db, institution_id, user, OPERATIONS, lock=True)
     member = (
         db.query(InstitutionMember)
         .filter_by(id=member_id, institution_id=institution_id)
@@ -687,7 +690,7 @@ def update_member(db, institution_id, member_id, user, data):
 
 
 def create_batch(db, institution_id, user, data):
-    inst, _ = scope(db, institution_id, user, MANAGERS, lock=True)
+    inst, _ = scope(db, institution_id, user, OPERATIONS, lock=True)
     capacity(db, inst, "batches")
     row = InstitutionBatch(institution_id=institution_id, **data.model_dump())
     db.add(row)
@@ -708,7 +711,7 @@ def batch_scope(db, institution_id, batch_id):
 
 
 def add_batch_members(db, institution_id, batch_id, user, ids):
-    scope(db, institution_id, user, MANAGERS, lock=True)
+    scope(db, institution_id, user, OPERATIONS, lock=True)
     batch = batch_scope(db, institution_id, batch_id)
     ids = set(ids)
     members = (
@@ -774,7 +777,7 @@ def connect_course(db, institution_id, user, course_id):
 
 
 def assign_course(db, institution_id, batch_id, user, data):
-    scope(db, institution_id, user, MANAGERS, lock=True)
+    scope(db, institution_id, user, OPERATIONS, lock=True)
     batch = batch_scope(db, institution_id, batch_id)
     linked = (
         db.query(InstitutionCourse)
@@ -881,7 +884,7 @@ def report_rows(db, institution_id, user):
 
 def overview(db, institution_id, user):
     inst, actor = scope(db, institution_id, user)
-    staff, manager = actor.role in STAFF, actor.role in MANAGERS
+    staff, manager = actor.role in STAFF, actor.role in OPERATIONS
     members_q = (
         db.query(InstitutionMember, User)
         .join(User, User.id == InstitutionMember.user_id)

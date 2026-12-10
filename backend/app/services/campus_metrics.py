@@ -55,11 +55,11 @@ def dashboard(db, institution_id, user, role=None, days=30, student_user_id=None
         raise HTTPException(422, "Choose a period of 7, 30, 90 or 365 days.")
     institution, actor = svc.scope(db, institution_id, user)
     own = actor.role
-    if role and own not in svc.MANAGERS and role != own:
+    if role and own not in svc.OPERATIONS and role != own:
         raise HTTPException(403, "You can open your own dashboard only.")
     if own in svc.SERVICE_ROLES:
         kind = own
-    elif own in svc.MANAGERS:
+    elif own in svc.OPERATIONS:
         kind = role or "manager"
     elif own in ("teacher", "student", "parent"):
         kind = own
@@ -72,7 +72,7 @@ def dashboard(db, institution_id, user, role=None, days=30, student_user_id=None
         "manager": _manager, "teacher": _teacher, "student": _learner, "parent": _guardian,
     }[kind]
     body = build(db, institution, actor, user, days=days, student_user_id=student_user_id)
-    return {"role": kind, "preview": kind in svc.SERVICE_ROLES and own in svc.MANAGERS, "days": days, **body}
+    return {"role": kind, "preview": kind in svc.SERVICE_ROLES and own in svc.OPERATIONS, "days": days, **body}
 
 
 # ------------------------------------------------------------- shared KPIs
@@ -611,7 +611,7 @@ def attendance_csv(db, institution_id, user, start, end, batch_id=None):
         raise HTTPException(422, "The end date is before the start date.")
     if (end - start).days > 366:
         raise HTTPException(422, "Choose a range of at most 366 days.")
-    allowed = None if actor.role in svc.MANAGERS else _teacher_batches(db, institution_id, user)
+    allowed = None if actor.role in svc.OPERATIONS else _teacher_batches(db, institution_id, user)
     if batch_id is not None:
         if allowed is not None and batch_id not in allowed:
             raise HTTPException(404, "Batch not found.")

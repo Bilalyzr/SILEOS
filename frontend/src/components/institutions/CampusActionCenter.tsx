@@ -58,6 +58,11 @@ const roleBanner: Record<CampusOsRole, { eyebrow: string; title: string; descrip
     title: "See what needs attention. Move the day forward.",
     description: "Priorities from every office are arranged by urgency, owner and next action.",
   },
+  manager: {
+    eyebrow: "Today at your campus",
+    title: "Operations, ordered by what needs you next.",
+    description: "Admissions, academics, services and people priorities in one actionable view.",
+  },
   teacher: {
     eyebrow: "Your teaching day",
     title: "Your classes, learners and next actions—ready when you are.",

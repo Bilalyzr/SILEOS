@@ -132,7 +132,7 @@ def _commit(
 
 def _manager_scope(db: Session, institution_id: int, user, *, lock: bool = False):
     return institution_svc.scope(
-        db, institution_id, user, institution_svc.MANAGERS, lock=lock
+        db, institution_id, user, institution_svc.OPERATIONS, lock=lock
     )
 
 
@@ -556,7 +556,7 @@ def update_application(
             db,
             institution_id,
             changes["owner_member_id"],
-            roles=institution_svc.MANAGERS,
+            roles=institution_svc.OPERATIONS,
         )
     if "email" in changes and changes["email"] is not None:
         changes["email"] = str(changes["email"]).lower()
@@ -659,7 +659,7 @@ def add_note(db: Session, institution_id: int, application_id: int, user, data) 
 
 def _validate_assignee(db: Session, institution_id: int, member_id: int | None) -> None:
     if member_id is not None:
-        _active_member(db, institution_id, member_id, roles=institution_svc.MANAGERS)
+        _active_member(db, institution_id, member_id, roles=institution_svc.OPERATIONS)
 
 
 def add_task(db: Session, institution_id: int, application_id: int, user, data) -> dict:
@@ -1099,7 +1099,7 @@ def list_learners(db: Session, institution_id: int, user) -> list[dict]:
 
 def get_learner(db: Session, institution_id: int, member_id: int, user) -> dict:
     _, actor = institution_svc.scope(db, institution_id, user)
-    if actor.role not in institution_svc.MANAGERS and actor.id != member_id:
+    if actor.role not in institution_svc.OPERATIONS and actor.id != member_id:
         raise HTTPException(404, "Learner profile not found.")
     profile = (
         db.query(CampusLearnerProfile)

@@ -107,7 +107,7 @@ def list_types(db, institution_id, user, academic_year=None):
 
 
 def put_types(db, institution_id, user, data):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.OPERATIONS, lock=True)
     existing = {
         row.code: row
         for row in db.query(CampusLeaveType).filter_by(
@@ -182,7 +182,7 @@ def balances(db, institution_id, user, member_id=None, academic_year=None):
     institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.STAFF)
     target = actor
     if member_id and member_id != actor.id:
-        if actor.role not in institution_svc.MANAGERS:
+        if actor.role not in institution_svc.OPERATIONS:
             raise HTTPException(403, "Only managers can view another member's balances.")
         target = _staff_member(db, institution.id, member_id)
     year = academic_year or institution.academic_year
@@ -228,7 +228,7 @@ def leave_dict(db, row):
 def list_leave(db, institution_id, user, status=None, member_id=None, limit=200):
     institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.STAFF)
     query = db.query(CampusLeaveRequest).filter_by(institution_id=institution.id)
-    if actor.role not in institution_svc.MANAGERS:
+    if actor.role not in institution_svc.OPERATIONS:
         query = query.filter(CampusLeaveRequest.member_id == actor.id)
     elif member_id:
         query = query.filter(CampusLeaveRequest.member_id == member_id)
@@ -286,7 +286,7 @@ def _events_in_range(db, institution, member_id, starts_on, ends_on):
 
 
 def approve_leave(db, institution_id, user, leave_id, data):
-    institution, approver = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, approver = institution_svc.scope(db, institution_id, user, institution_svc.OPERATIONS, lock=True)
     row = _leave(db, institution, leave_id, lock=True)
     if row.status != "pending":
         raise HTTPException(409, "Only pending requests can be approved.")
@@ -328,7 +328,7 @@ def approve_leave(db, institution_id, user, leave_id, data):
 
 
 def reject_leave(db, institution_id, user, leave_id, data):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.OPERATIONS, lock=True)
     row = _leave(db, institution, leave_id, lock=True)
     if row.status != "pending":
         raise HTTPException(409, "Only pending requests can be rejected.")
@@ -344,7 +344,7 @@ def reject_leave(db, institution_id, user, leave_id, data):
 def cancel_leave(db, institution_id, user, leave_id):
     institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.STAFF, lock=True)
     row = _leave(db, institution, leave_id, lock=True)
-    manager = actor.role in institution_svc.MANAGERS
+    manager = actor.role in institution_svc.OPERATIONS
     if row.member_id != actor.id and not manager:
         raise HTTPException(404, "Leave request not found.")
     if row.status not in ("pending", "approved"):
@@ -408,7 +408,7 @@ def list_substitutions(db, institution_id, user, status=None, starts_after=None,
         .join(CampusEvent, CampusEvent.id == CampusSubstitution.event_id)
         .filter(CampusSubstitution.institution_id == institution.id)
     )
-    if actor.role not in institution_svc.MANAGERS:
+    if actor.role not in institution_svc.OPERATIONS:
         query = query.filter(
             or_(
                 CampusSubstitution.absent_member_id == actor.id,
@@ -464,7 +464,7 @@ def _busy_member_ids(db, institution, event, exclude_sub_id=None):
 
 
 def candidates(db, institution_id, user, sub_id):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.OPERATIONS)
     sub = _substitution(db, institution, sub_id)
     event = db.get(CampusEvent, sub.event_id)
     busy = _busy_member_ids(db, institution, event, exclude_sub_id=sub.id)
@@ -489,7 +489,7 @@ def candidates(db, institution_id, user, sub_id):
 
 
 def assign(db, institution_id, user, sub_id, data):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.OPERATIONS, lock=True)
     sub = _substitution(db, institution, sub_id, lock=True)
     if sub.status == "released":
         raise HTTPException(409, "This substitution was released when the leave was cancelled.")
@@ -510,7 +510,7 @@ def assign(db, institution_id, user, sub_id, data):
 
 
 def unassign(db, institution_id, user, sub_id):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.OPERATIONS, lock=True)
     sub = _substitution(db, institution, sub_id, lock=True)
     if sub.status != "assigned":
         raise HTTPException(409, "Only assigned substitutions can be unassigned.")
@@ -565,7 +565,7 @@ def open_substitutions_soon(db, institution_id, now, days=7):
 
 
 def leave_report(db, institution_id, user, academic_year=None):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.OPERATIONS)
     year = academic_year or institution.academic_year
     types = (
         db.query(CampusLeaveType)

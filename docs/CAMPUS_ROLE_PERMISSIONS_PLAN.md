@@ -14,13 +14,17 @@ Status key: **Enforced** = already checked by backend code today. **Proposed** =
 | Teacher | Membership `teacher` (account role `camp_teacher`) | Teaches and records for their own batches; creates and manages student Camp IDs. |
 | Parent | Membership `parent` (account role `camp_parent`) | Manages only its own linked children's Camp IDs. Never mirrored into the platform tenant. |
 | Student | Membership `student` (account role `camp_student`) | Sees and does only their own things. |
+| Manager | Membership `manager` (account role `camp_manager`) | Runs daily operations — admissions, people, batches, exams, staff leave, finance oversight, hostel, transport, campaigns. No Settings, Plan or Trust. |
+| Finance | Membership `finance` (account role `camp_finance`) | The fee office: fee plans, assignments, payments, cash desk, reminders, collection reports — plus hostel-fee reads. |
+| Hostel Warden | Membership `warden` (account role `camp_warden`) | Hostel blocks, rooms, allocations, out-passes and visitors for its own blocks. |
+| Transport | Membership `transport` (account role `camp_transport`) | Transport routes, stops, assignments and boarding. |
 
 Rules that hold for every role (Enforced):
 - Access is per institution. A role in one campus gives nothing in another.
 - Camp accounts (`camp_*`, `camp_superadmin`) see only the Campus dashboard, never LMS pages.
 - LMS admins/superadmins have no automatic Campus access.
 - **Only the Campus superadmin can create institutions.** No "Create institution" button for anyone else; the API answers 403.
-- Camp ID hierarchy (Enforced): Owner → Camp-Admin, Camp-Teacher, Camp-Parent, Camp-Student. Admin → Teacher, Parent, Student. Teacher → Student. Parent → Student (and the minted student is linked as its own child).
+- Camp ID hierarchy (Enforced): Owner → everything (Camp-Admin, Manager, Camp-Teacher, Camp-Parent, Camp-Student, Finance, Warden, Transport). Admin → Manager, Camp-Teacher, Camp-Parent, Camp-Student, Finance, Warden, Transport. Manager → Camp-Teacher, Camp-Parent, Camp-Student, Finance, Warden, Transport. Teacher → Student. Parent → Student (and the minted student is linked as its own child). Only the Owner mints a Camp-Admin or a Manager.
 - The first Camp-Admin minted in a campus without a human owner becomes that campus's Owner.
 
 Permission groups used below: **Owner only** = `("owner",)`. **Managers** = Owner + Admin. **Staff** = Owner + Admin + Teacher. **Camp ID creators** = Staff + Parent. **Everyone** = any member (data filtered to what that person may see).

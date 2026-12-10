@@ -228,7 +228,7 @@ def update_exam(db, institution_id, user, exam_id, data):
 
 
 def publish_exam(db, institution_id, user, exam_id):
-    institution, _ = _actor(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, _ = _actor(db, institution_id, user, institution_svc.OPERATIONS, lock=True)
     exam = _exam(db, institution, exam_id, lock=True)
     if not db.query(CampusExamPaper).filter_by(exam_id=exam.id).count():
         raise HTTPException(422, "Add at least one paper before publishing results.")
@@ -240,7 +240,7 @@ def publish_exam(db, institution_id, user, exam_id):
 
 
 def unpublish_exam(db, institution_id, user, exam_id):
-    institution, _ = _actor(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    institution, _ = _actor(db, institution_id, user, institution_svc.OPERATIONS, lock=True)
     exam = _exam(db, institution, exam_id, lock=True)
     exam.status = "scheduled"
     exam.published_at = None
