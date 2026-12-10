@@ -1,6 +1,5 @@
-import * as React from "react";
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import { describe, it, expect, afterEach } from "vitest";
+import { render, screen, cleanup } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { useAuthStore } from "@/store/auth";
 import { RbacProtectedRoute } from "../ProtectedRoute";
@@ -21,6 +20,55 @@ afterEach(() => {
   cleanup();
   setSession(undefined);
 });
+
+
+describe("Phase 4 admin boundaries", () => {
+  it("admin manages operations + campus settings but not the superadmin-only keys", () => {
+    setSession("camp_admin");
+    for (const [key, allowed] of [
+      ["people.members.view", true],
+      ["admissions.applications.view", true],
+      ["batches.batches.view", true],
+      ["staff.leave.view", true],
+      ["resources.library.view", true],
+      ["administration.campussettings.view", true],
+      ["administration.campussettings.edit", true],
+      ["staff.roles.manage", false],
+      ["administration.plan.manage", false],
+      ["administration.trust.manage", false],
+      ["administration.rolematrix.manage", false],
+      ["administration.auditlogs.view", false],
+    ] as const) {
+      cleanup();
+      render(<Probe permission={key} />);
+      expect(screen.getByTestId("can")).toHaveTextContent(String(allowed));
+    }
+  });
+  it("superadmin holds every administration key", () => {
+    setSession("camp_superadmin");
+    for (const key of [
+      "administration.plan.manage", "administration.trust.manage",
+      "administration.rolematrix.manage", "administration.auditlogs.view",
+      "administration.campussettings.edit",
+    ] as const) {
+      cleanup();
+      render(<Probe permission={key} />);
+      expect(screen.getByTestId("can")).toHaveTextContent("true");
+    }
+  });
+});
+
+function Probe({ permission }: { permission: Parameters<ReturnType<typeof usePermission>["can"]>[0] }) {
+    const { role, can, canAny, getDefaultRoute } = usePermission();
+    return (
+      <div>
+        <span data-testid="role">{role}</span>
+        <span data-testid="can">{String(can(permission))}</span>
+        <span data-testid="canAny">{String(canAny([permission, "hostel.blocks.view"]))}</span>
+        <span data-testid="home">{getDefaultRoute()}</span>
+      </div>
+    );
+  }
 
 describe("resolveLandingRoute (login redirect)", () => {
   it("lands each of the seven accounts on its exact dashboard", () => {
@@ -43,17 +91,6 @@ describe("resolveLandingRoute (login redirect)", () => {
 });
 
 describe("usePermission", () => {
-  function Probe({ permission }: { permission: Parameters<ReturnType<typeof usePermission>["can"]>[0] }) {
-    const { role, can, canAny, getDefaultRoute } = usePermission();
-    return (
-      <div>
-        <span data-testid="role">{role}</span>
-        <span data-testid="can">{String(can(permission))}</span>
-        <span data-testid="canAny">{String(canAny([permission, "hostel.blocks.view"]))}</span>
-        <span data-testid="home">{getDefaultRoute()}</span>
-      </div>
-    );
-  }
 
   it("the finance role can collect fees and nothing outside its matrix", () => {
     setSession("camp_finance");
