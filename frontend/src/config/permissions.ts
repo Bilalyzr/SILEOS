@@ -74,21 +74,36 @@ const MODULE_PAGES: Record<CampusModule, PermissionSpec> = {
   },
   courses: {
     courses: ['view', 'edit', 'publish'],
+    catalog: ['view'],
+    syllabus: ['view', 'edit'],
+    faculty: ['view', 'manage'],
+    materials: ['view', 'manage'],
+    credits: ['view', 'manage'],
   },
   academics: {
     timetable: ['view', 'manage'],
     attendance: ['view', 'mark'],
+    attendance_logs: ['view'],
     sessions: ['view', 'manage'],
+    calendar: ['view', 'manage'],
+    departments: ['view', 'manage'],
   },
   exams: {
     schedule: ['view', 'manage'],
+    seating: ['view', 'manage'],
+    invigilation: ['view'],
     grading: ['enter'],
     marks: ['view', 'enter'],
+    results: ['view', 'publish'],
+    reevaluation: ['view', 'request', 'manage'],
   },
   progress: {
     progress: ['view'],
-    mentees: ['view'],
+    analytics: ['view'],
+    growth: ['view'],
     atrisk: ['view'],
+    outcomes: ['view'],
+    reports: ['view', 'export'],
     comments: ['edit'],
   },
   resources: {
@@ -191,15 +206,28 @@ const ADMIN: readonly PermissionKey[] = (
     'staff.directory.view', 'staff.workload.view', 'staff.payroll.view',
     // Courses — full
     'courses.courses.view', 'courses.courses.edit', 'courses.courses.publish',
+    'courses.catalog.view', 'courses.syllabus.view', 'courses.syllabus.edit',
+    'courses.faculty.view', 'courses.faculty.manage',
+    'courses.materials.view', 'courses.materials.manage',
+    'courses.credits.view', 'courses.credits.manage',
     // Academics — full
     'academics.timetable.view', 'academics.timetable.manage',
     'academics.attendance.view', 'academics.attendance.mark',
+    'academics.attendance_logs.view',
     'academics.sessions.view', 'academics.sessions.manage',
+    'academics.calendar.view', 'academics.calendar.manage',
+    'academics.departments.view', 'academics.departments.manage',
     // Exams — full
     'exams.schedule.view', 'exams.schedule.manage',
+    'exams.seating.view', 'exams.seating.manage',
+    'exams.invigilation.view',
     'exams.grading.enter', 'exams.marks.view', 'exams.marks.enter',
+    'exams.results.view', 'exams.results.publish',
+    'exams.reevaluation.view', 'exams.reevaluation.manage',
     // Progress — full
-    'progress.progress.view', 'progress.mentees.view', 'progress.atrisk.view', 'progress.comments.edit',
+    'progress.progress.view', 'progress.analytics.view', 'progress.growth.view',
+    'progress.atrisk.view', 'progress.outcomes.view',
+    'progress.reports.view', 'progress.reports.export', 'progress.comments.edit',
     // Resources — full
     'resources.bookings.view', 'resources.bookings.manage',
     'resources.library.view', 'resources.library.manage',
@@ -228,13 +256,15 @@ const CAMP_TEACHER: readonly PermissionKey[] = (
   [
     // Batches/Students — view only
     'batches.batches.view', 'batches.students.view',
-    // Courses — assigned only (view + edit content, not publish)
+    // Courses — assigned only (view + edit content + materials, not publish)
     'courses.courses.view', 'courses.courses.edit',
+    'courses.materials.view', 'courses.materials.manage',
     // Academics — timetable view, attendance/sessions for own batches
     'academics.timetable.view', 'academics.attendance.view', 'academics.attendance.mark',
     'academics.sessions.view', 'academics.sessions.manage',
     // Exams — grading and schedules for own batches, no publish
     'exams.schedule.view', 'exams.grading.enter', 'exams.marks.view', 'exams.marks.enter',
+    'exams.invigilation.view',
     // Progress — mentees and at-risk view, report comments
     'progress.progress.view', 'progress.mentees.view', 'progress.atrisk.view', 'progress.comments.edit',
     // Resources — bookings and library
@@ -251,7 +281,8 @@ const CAMP_STUDENT: readonly PermissionKey[] = (
     'academics.timetable.view', 'academics.attendance.view',
     'courses.courses.view',
     'exams.schedule.view', 'exams.marks.view',
-    'progress.progress.view',
+    'exams.reevaluation.request',
+    'progress.progress.view', 'progress.growth.view',
     'finance.fees.view', 'finance.dues.context',
     'hostel.gatepass.view', 'hostel.gatepass.request',
     'transport.routes.view', 'transport.boarding.view',

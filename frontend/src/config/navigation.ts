@@ -14,7 +14,6 @@
  */
 import {
   BedDouble,
-  BellRing,
   BookOpen,
   BarChart3,
   Building2,
@@ -30,6 +29,7 @@ import {
   ShieldCheck,
   UserCheck,
   UserPlus,
+  LayoutDashboard,
   Users,
   WalletCards,
   Wrench,
@@ -121,7 +121,12 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
     label: 'Courses',
     audience: ['superadmin', 'admin', 'manager', 'camp_teacher', 'camp_student'],
     items: [
-      { key: 'courses-list', label: 'Courses', icon: BookOpen, route: R('courses'), permission: 'courses.courses.view' },
+      { key: 'courses-dashboard', label: 'Dashboard', icon: BarChart3, route: '/courses/dashboard', permission: 'courses.courses.view' },
+      { key: 'courses-catalog', label: 'Course catalog', icon: BookOpen, route: '/courses/catalog', permission: 'courses.catalog.view' },
+      { key: 'courses-syllabus', label: 'Syllabus & curriculum', icon: FolderOpen, route: '/courses/syllabus', permission: 'courses.syllabus.view' },
+      { key: 'courses-faculty', label: 'Faculty mapping', icon: UserCheck, route: '/courses/faculty', permission: 'courses.faculty.view' },
+      { key: 'courses-materials', label: 'Study materials', icon: FolderOpen, route: '/courses/materials', permission: 'courses.materials.view' },
+      { key: 'courses-credits', label: 'Credits & prerequisites', icon: Layers, route: '/courses/credits', permission: 'courses.credits.view' },
     ],
   },
   {
@@ -129,9 +134,12 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
     label: 'Academics',
     audience: ['superadmin', 'admin', 'manager', 'camp_teacher', 'camp_student'],
     items: [
-      { key: 'academics-calendar', label: 'Timetable & calendar', icon: CalendarDays, route: R('academics'), permission: 'academics.timetable.view' },
-      { key: 'academics-attendance', label: 'Attendance', icon: ClipboardList, route: R('academics'), permission: 'academics.attendance.view' },
-      { key: 'academics-sessions', label: 'Sessions', icon: GraduationCap, route: R('academics'), permission: 'academics.sessions.view' },
+      { key: 'academics-dashboard', label: 'Dashboard', icon: BarChart3, route: '/academics/dashboard', permission: 'academics.timetable.view' },
+      { key: 'academics-calendar', label: 'Academic calendar', icon: CalendarDays, route: '/academics/calendar', permission: 'academics.calendar.view' },
+      { key: 'academics-timetables', label: 'Class timetables', icon: CalendarDays, route: '/academics/timetables', permission: 'academics.timetable.manage' },
+      { key: 'academics-attendancelogs', label: 'Attendance logs', icon: ClipboardList, route: '/academics/attendance-logs', permission: 'academics.attendance_logs.view' },
+      { key: 'academics-sessionlogs', label: 'Session logs', icon: GraduationCap, route: '/academics/session-logs', permission: 'academics.sessions.view' },
+      { key: 'academics-departments', label: 'Departments & programs', icon: Layers, route: '/academics/departments', permission: 'academics.departments.view' },
     ],
   },
   {
@@ -139,8 +147,12 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
     label: 'Exams',
     audience: ['superadmin', 'admin', 'manager', 'camp_teacher', 'camp_student'],
     items: [
-      { key: 'exams-schedule', label: 'Schedule & papers', icon: ClipboardList, route: R('exams'), permission: 'exams.schedule.view' },
-      { key: 'exams-marks', label: 'Marks & grading', icon: BarChart3, route: R('exams'), permission: 'exams.marks.view' },
+      { key: 'exams-dashboard', label: 'Dashboard', icon: BarChart3, route: '/exams/dashboard', permission: 'exams.schedule.view' },
+      { key: 'exams-seating', label: 'Schedules & seating', icon: CalendarDays, route: '/exams/schedules-seating', permission: 'exams.seating.view' },
+      { key: 'exams-halltickets', label: 'Hall tickets & invigilation', icon: UserCheck, route: '/exams/hall-tickets', permission: 'exams.invigilation.view' },
+      { key: 'exams-marks', label: 'Marks & grading', icon: BarChart3, route: '/exams/marks-grading', permission: 'exams.marks.view' },
+      { key: 'exams-results', label: 'Results & report cards', icon: GraduationCap, route: '/exams/results-report-cards', permission: 'exams.results.view' },
+      { key: 'exams-reevaluation', label: 'Re-evaluation', icon: FolderOpen, route: '/exams/re-evaluation', permission: 'exams.reevaluation.view' },
     ],
   },
   {
@@ -148,8 +160,12 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
     label: 'Progress',
     audience: ['superadmin', 'admin', 'manager', 'camp_teacher', 'camp_student'],
     items: [
-      { key: 'progress-reports', label: 'Progress reports', icon: BarChart3, route: R('reports'), permission: 'progress.progress.view' },
-      { key: 'progress-mentees', label: 'Mentees & at-risk', icon: Users, route: R('reports'), permission: 'progress.mentees.view' },
+      { key: 'progress-dashboard', label: 'Dashboard', icon: BarChart3, route: '/progress/dashboard', permission: 'progress.progress.view' },
+      { key: 'progress-analytics', label: 'Performance analytics', icon: BarChart3, route: '/progress/analytics', permission: 'progress.analytics.view' },
+      { key: 'progress-growth', label: 'Term-over-term growth', icon: GraduationCap, route: '/progress/growth', permission: 'progress.growth.view' },
+      { key: 'progress-atrisk', label: 'At-risk & interventions', icon: Users, route: '/progress/at-risk', permission: 'progress.atrisk.view' },
+      { key: 'progress-outcomes', label: 'Outcome tracking', icon: FolderOpen, route: '/progress/outcome-tracking', permission: 'progress.outcomes.view' },
+      { key: 'progress-reports', label: 'Progress reports', icon: ClipboardList, route: '/progress/reports', permission: 'progress.reports.view' },
     ],
   },
   {
@@ -224,22 +240,25 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
 
 /** The Teacher Portal: a teacher's own teaching day. */
 export const TEACHER_PORTAL_BRANCH: readonly CampusNavNode[] = [
-  { key: 'teacher-today', label: 'My teaching day', icon: BellRing, route: '/teacher/dashboard', permission: 'academics.timetable.view' },
-  { key: 'teacher-courses', label: 'My courses', icon: BookOpen, route: '/teacher/dashboard', permission: 'courses.courses.view' },
-  { key: 'teacher-attendance', label: 'Attendance', icon: ClipboardList, route: '/teacher/dashboard', permission: 'academics.attendance.mark' },
-  { key: 'teacher-grading', label: 'Grading', icon: BarChart3, route: '/teacher/dashboard', permission: 'exams.grading.enter' },
-  { key: 'teacher-leave', label: 'My leave', icon: CalendarDays, route: '/teacher/dashboard', permission: 'staff.leave.view' },
+  { key: 'teacher-dashboard', label: 'Dashboard', icon: LayoutDashboard, route: '/teacher/dashboard', permission: 'academics.timetable.view' },
+  { key: 'teacher-academics', label: 'Academics', icon: CalendarDays, route: '/teacher/academics', permission: 'academics.attendance.mark' },
+  { key: 'teacher-courses', label: 'My courses', icon: BookOpen, route: '/teacher/courses', permission: 'courses.courses.view' },
+  { key: 'teacher-batches', label: 'My batches', icon: Layers, route: '/teacher/batches', permission: 'batches.students.view' },
+  { key: 'teacher-exams', label: 'Exams & marks', icon: ClipboardList, route: '/teacher/exams', permission: 'exams.marks.enter' },
+  { key: 'teacher-progress', label: 'Mentee progress', icon: BarChart3, route: '/teacher/progress', permission: 'progress.mentees.view' },
+  { key: 'teacher-resources', label: 'Bookings & library', icon: FolderOpen, route: '/teacher/resources', permission: 'resources.bookings.view' },
+  { key: 'teacher-profile', label: 'Leave & workload', icon: UserCheck, route: '/teacher/profile', permission: 'staff.leave.view' },
 ];
 
 /** The Student Portal: a student's own campus day. */
 export const STUDENT_PORTAL_BRANCH: readonly CampusNavNode[] = [
-  { key: 'student-academics', label: 'My academics', icon: GraduationCap, route: '/student/dashboard', permission: 'academics.timetable.view' },
-  { key: 'student-courses', label: 'My courses', icon: BookOpen, route: '/student/dashboard', permission: 'courses.courses.view' },
-  { key: 'student-exams', label: 'Exams & results', icon: ClipboardList, route: '/student/dashboard', permission: 'exams.schedule.view' },
-  { key: 'student-fees', label: 'My fees', icon: WalletCards, route: '/student/dashboard', permission: 'finance.fees.view' },
-  { key: 'student-hostel', label: 'My hostel', icon: BedDouble, route: '/student/dashboard', permission: 'hostel.gatepass.view' },
-  { key: 'student-transport', label: 'My transport', icon: Bus, route: '/student/dashboard', permission: 'transport.routes.view' },
-  { key: 'student-library', label: 'Library', icon: BookOpen, route: '/student/dashboard', permission: 'resources.library.view' },
+  { key: 'student-dashboard', label: 'Dashboard', icon: LayoutDashboard, route: '/student/dashboard', permission: 'academics.timetable.view' },
+  { key: 'student-academics', label: 'My academics', icon: CalendarDays, route: '/student/academics', permission: 'academics.timetable.view' },
+  { key: 'student-courses', label: 'My courses', icon: BookOpen, route: '/student/courses', permission: 'courses.courses.view' },
+  { key: 'student-exams', label: 'Exams & results', icon: ClipboardList, route: '/student/exams', permission: 'exams.schedule.view' },
+  { key: 'student-progress', label: 'My progress', icon: BarChart3, route: '/student/progress', permission: 'progress.progress.view' },
+  { key: 'student-fees', label: 'My fees', icon: WalletCards, route: '/student/fees', permission: 'finance.fees.view' },
+  { key: 'student-services', label: 'My services', icon: BedDouble, route: '/student/services', permission: 'hostel.gatepass.view' },
 ];
 
 /** Branches visible to a role: the role must hold at least one item's permission. */
