@@ -105,9 +105,9 @@ const sections: {
   { key: "today", label: "Today", icon: BellRing },
   { key: "daily", label: "Daily campus", icon: CalendarDays },
   { key: "admissions", label: "Admissions", icon: UserPlus, roles: [...OPERATIONS] },
-  { key: "finance", label: "Finance", icon: WalletCards, roles: ["owner", "admin", "manager", "finance", "student"] },
+  { key: "finance", label: "Finance", icon: WalletCards, roles: ["owner", "admin", "finance", "student"] },
   { key: "people", label: "People", icon: Users, roles: STAFF_ROLES },
-  { key: "students", label: "My students", icon: Users, roles: ["teacher", "parent", "manager"] },
+  { key: "students", label: "My students", icon: Users, roles: ["teacher", "parent"] },
   { key: "batches", label: "Batches", icon: Layers },
   { key: "courses", label: "Courses", icon: BookOpen },
   { key: "reports", label: "Progress", icon: BarChart3 },
@@ -126,15 +126,13 @@ const SERVICE_ROLE_SECTIONS: Record<string, string[]> = {
   finance: ["overview", "today", "daily", "finance", "hostel", "resources"],
   warden: ["overview", "today", "daily", "hostel", "resources"],
   transport: ["overview", "today", "daily", "transport", "resources"],
+  manager: ["overview", "today", "daily", "transport", "resources"],
 };
 export function sectionsForRole(role?: string) {
   const own = role ? SERVICE_ROLE_SECTIONS[role] : undefined;
   if (own) return sections.filter((s) => own.includes(s.key));
   // The operations manager runs every daily-operations section; Settings,
   // Plan and Trust stay with the owner/admin (2026-12-10 role structure).
-  if (role === "manager") {
-    return sections.filter((s) => !["settings", "plan", "trust"].includes(s.key));
-  }
   // A Camp-Parent gets the student-management page only — no administrative
   // sections, no campus life pages (2026-12-03 role structure).
   if (role === "parent") {
@@ -613,7 +611,7 @@ export default function InstitutionsPage() {
         {isOpen("overview") && !isServiceRole(inst.role) && (
           <>
             <CampusBrandedHero id={inst.id} />
-            {(inst.role === "owner" || inst.role === "admin" || inst.role === "manager") && (
+            {(inst.role === "owner" || inst.role === "admin") && (
               <DashboardAnalytics key={inst.id} institutionId={inst.id} title="Executive analytics" />
             )}
             <RoleDashboard institutionId={inst.id} base={base} role={inst.role} />

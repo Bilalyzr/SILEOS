@@ -70,7 +70,7 @@ describe("pages a role cannot open", () => {
     for (const key of hidden) {
       mocks.institution.overview.mockReset().mockResolvedValue(overview(role));
       mount(`/institutions/1/${key}`);
-      await screen.findByText("This section isn’t available");
+      await screen.findByText(/section isn’t available/);
       // Only the campus itself is fetched (to learn the role) and the campus list for the switcher.
       expect(mocks.institution.overview, `${role} ${key}`).toHaveBeenCalledTimes(1);
       expect(mocks.http.get, `${role} ${key}`).not.toHaveBeenCalled();
@@ -87,7 +87,7 @@ describe("pages a role cannot open", () => {
     for (const role of ROLES) {
       mocks.institution.overview.mockReset().mockResolvedValue(overview(role));
       mount("/institutions/1/no-such-page");
-      await screen.findByText("This section isn’t available");
+      await screen.findByText(/section isn’t available/);
       const tabs = screen.getByRole("navigation", { name: "Institution sections" });
       expect(tabs.querySelectorAll("a").length, role).toBe(sectionsForRole(role).length);
       cleanup();
@@ -101,6 +101,6 @@ describe("opening a campus without a page", () => {
     mount("/institutions/1");
     await waitFor(() => expect(mocks.dashboard).toHaveBeenCalled());
     expect(mocks.dashboard.mock.calls[0][0]).toBe(1);
-    expect(screen.queryByText("This section isn’t available")).toBeNull();
+    expect(screen.queryByText(/section isn’t available/)).toBeNull();
   });
 });

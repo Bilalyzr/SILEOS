@@ -47,7 +47,7 @@ function branchIcon(key: string): LucideIcon {
 }
 
 /** Sidebar items for a role, filtered by the permission matrix. */
-function itemsForRole(
+export function itemsForRole(
   role: CampusRoleKey,
   institutionId: number,
   can: (p: PermissionKey) => boolean,
@@ -146,7 +146,7 @@ export function CampusWorkspaceShell({
     return label === "Overview"
       ? [institutionName]
       : [institutionName, label];
-  }, [nav, location.pathname, institutionId, institutionName]);
+  }, [nav, location.pathname, institutionName]);
 
   const wsRole =
     effectiveRole === "superadmin"

@@ -4,12 +4,12 @@
  * access: these only decide what to show. Change both together.
  */
 export const MANAGERS = ["owner", "admin"] as const;
-export const OPERATIONS = ["owner", "admin", "manager"] as const;
-export const STAFF = ["owner", "admin", "teacher", "manager"] as const;
+export const OPERATIONS = ["owner", "admin"] as const;
+export const STAFF = ["owner", "admin", "teacher"] as const;
 export const FEE_OPS = ["owner", "admin", "finance"] as const;
 export const WARDEN_OPS = ["owner", "admin", "warden"] as const;
 export const HOSTEL_STAFF = ["owner", "admin", "teacher", "warden"] as const;
-export const CAMP_ID_CREATORS = ["owner", "admin", "manager", "teacher", "parent"] as const;
+export const CAMP_ID_CREATORS = ["owner", "admin", "teacher", "parent"] as const;
 
 type Group = readonly string[];
 const within = (group: Group) => (role: string | null | undefined) => !!role && group.includes(role);

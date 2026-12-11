@@ -28,14 +28,14 @@ STAFF = ("owner", "admin", "teacher")
 # Kept as its own name so the ENDPOINT_AUDIENCE rows stay readable. Today it is
 # the same set as MANAGERS.
 OPERATIONS = MANAGERS + ("manager",)
-FEE_OPS = ("owner", "admin", "finance", "manager")
-WARDEN_OPS = ("owner", "admin", "warden", "manager")
+FEE_OPS = ("owner", "admin", "finance")
+WARDEN_OPS = ("owner", "admin", "warden")
 TRANSPORT_OPS = ("owner", "admin", "transport", "manager")
 TRANSPORT_STAFF = ("owner", "admin", "teacher", "transport", "manager")
 HOSTEL_STAFF = ("owner", "admin", "teacher", "warden")
 HOSTEL_BLOCKS = HOSTEL_STAFF + ("finance",)  # finance reads blocks for hostel fees only
 SERVICE_ROLES = ("finance", "warden", "transport")
-ADMISSIONS_VIEW = MANAGERS + ("manager", "finance")  # managers read; finance for fee handoff
+ADMISSIONS_VIEW = MANAGERS + ("finance",)  # finance reads admissions for fee handoff
 CAMP_ID_CREATORS = ("owner", "admin", "manager", "teacher", "parent")
 OWNER = ("owner",)
 

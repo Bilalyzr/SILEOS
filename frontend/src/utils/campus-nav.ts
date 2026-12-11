@@ -164,49 +164,12 @@ const LAYOUTS: Record<string, RoleLayout> = {
     ],
     after: [{ key: "resources" }],
   },
-  // The operations manager: the manager layout minus Settings/Plan/Trust —
-  // mirrored by sectionsForRole("manager") in pages/institutions.tsx.
-  operations: {
-    top: OVERVIEW,
-    groups: [
-      {
-        label: "People",
-        icon: Users,
-        items: [
-          { key: "admissions" },
-          { key: "people" },
-          { key: "students", label: "My students" },
-          { key: "batches" },
-          { key: "staff" },
-        ],
-      },
-      {
-        label: "Academics",
-        icon: BookOpen,
-        items: [
-          { key: "courses" },
-          { key: "academics" },
-          { key: "exams" },
-          { key: "reports" },
-        ],
-      },
-      {
-        label: "Services",
-        icon: Layers,
-        items: [
-          { key: "finance" },
-          { key: "transport" },
-          { key: "hostel" },
-          { key: "resources" },
-        ],
-      },
-    ],
-  },
 };
 
 export function layoutFor(role?: string): RoleLayout {
   if (role === "owner" || role === "admin") return LAYOUTS.manager;
-  if (role === "manager") return LAYOUTS.operations;
+  // The Transport Manager gets the transport layout only.
+  if (role === "manager") return LAYOUTS.transport;
   return LAYOUTS[role || ""] || LAYOUTS.student;
 }
 

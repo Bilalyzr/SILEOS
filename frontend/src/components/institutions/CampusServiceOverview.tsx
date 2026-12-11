@@ -3,7 +3,7 @@ import { ArrowRight, BedDouble, Bus, WalletCards, BellRing } from "lucide-react"
 import type { LucideIcon } from "lucide-react";
 import { campRoleLabel } from "@/utils/camp-roles";
 
-type ServiceRole = "finance" | "warden" | "transport";
+type ServiceRole = "finance" | "warden" | "transport" | "manager";
 
 const SERVICES: Record<
   ServiceRole,
@@ -27,10 +27,16 @@ const SERVICES: Record<
     text: "Routes, stops, student assignments and today's boarding.",
     icon: Bus,
   },
+  manager: {
+    key: "transport",
+    title: "Routes & boarding",
+    text: "Routes, stops, student assignments and today's boarding.",
+    icon: Bus,
+  },
 };
 
 export function isServiceRole(role?: string): role is ServiceRole {
-  return role === "finance" || role === "warden" || role === "transport";
+  return role === "finance" || role === "warden" || role === "transport" || role === "manager";
 }
 
 /** Landing page for finance, warden and transport: their own service, not a learner overview. */

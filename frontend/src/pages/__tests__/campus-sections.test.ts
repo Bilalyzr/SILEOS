@@ -33,13 +33,10 @@ describe("campus sidebar by institution role", () => {
       expect(k).not.toContain(hidden);
     }
   });
-  it("the operations manager runs everything except Settings, Plan and Trust", () => {
+  it("the Transport Manager sees only the transport workspace and shared pages", () => {
     const k = keys("manager");
-    expect(k).toEqual(expect.arrayContaining([
-      "overview", "admissions", "finance", "people", "students", "batches",
-      "staff", "transport", "hostel", "exams",
-    ]));
-    for (const hidden of ["settings", "plan", "trust"]) {
+    expect(k).toEqual(expect.arrayContaining(["overview", "transport", "resources"]));
+    for (const hidden of ["admissions", "finance", "people", "students", "batches", "staff", "hostel", "exams", "settings", "plan", "trust"]) {
       expect(k).not.toContain(hidden);
     }
   });

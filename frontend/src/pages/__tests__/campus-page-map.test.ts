@@ -8,7 +8,7 @@ import { sectionsForRole } from "../institutions";
  * builds the tab bar and the sidebar, so the document cannot drift from the app.
  * Regenerate with:  UPDATE_PAGE_MAP=1 npx vitest run src/pages/__tests__/campus-page-map.test.ts
  */
-const ROLES = ["owner", "admin", "teacher", "parent", "student", "finance", "warden", "transport"];
+const ROLES = ["owner", "admin", "teacher", "parent", "student", "finance", "warden", "transport", "manager"];
 const FILE = resolve(__dirname, "../../../../docs/CAMPUS_OS_PAGE_MAP.md");
 
 function table() {

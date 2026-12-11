@@ -61,6 +61,9 @@ def dashboard(db, institution_id, user, role=None, days=30, student_user_id=None
         kind = own
     elif own in svc.OPERATIONS:
         kind = role or "manager"
+    elif own == "manager":
+        # The Transport Manager sees the transport dashboard only.
+        kind = "transport"
     elif own in ("teacher", "student", "parent"):
         kind = own
     else:
