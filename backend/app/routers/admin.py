@@ -1203,6 +1203,27 @@ def _forbid_superadmin_target(user: User, current_user: User) -> None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot modify a superadmin account")
 
 
+def _forbid_last_campus_superadmin(user: User) -> None:
+    """Campus OS guardrail: the last active `camp_superadmin` account can
+    never be demoted, deactivated or deleted (STEP 2 RBAC guardrails)."""
+    if user.role != "camp_superadmin":
+        return
+    db = SessionLocal()
+    try:
+        active = (
+            db.query(User)
+            .filter(User.role == "camp_superadmin", User.is_active.is_(True))
+            .count()
+        )
+    finally:
+        db.close()
+    if active <= 1:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The last active Campus Superadmin cannot be removed or demoted.",
+        )
+
+
 @router.put("/users/{user_id}/status")
 async def update_user_status(
     user_id: int,
@@ -1224,8 +1245,11 @@ async def update_user_status(
             detail="User not found"
         )
     _forbid_superadmin_target(user, current_user)
-
-    if not new_status:
+    # Campus OS guardrail: never demote the last active camp_superadmin.
+    _forbid_last_campus_superadmin(user)
+    # Campus OS guardrail: never deactivate the last active camp_superadmin.
+    if new_status and new_status != "active":
+        _forbid_last_campus_superadmin(user)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="status query parameter is required"
@@ -1277,6 +1301,7 @@ async def update_user_role(
             detail="User not found"
         )
     _forbid_superadmin_target(user, current_user)
+    _forbid_last_campus_superadmin(user)
 
     if role not in ["student", "instructor", "admin"]:
         raise HTTPException(
@@ -1523,6 +1548,7 @@ async def delete_user(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found"
         )
+    _forbid_last_campus_superadmin(user)
     _forbid_superadmin_target(user, current_user)
 
     # Prevent deleting yourself

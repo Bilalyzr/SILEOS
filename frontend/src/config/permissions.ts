@@ -371,6 +371,68 @@ export const hasFullModule = (role: CampusRoleKey, module: CampusModule): boolea
     ALL_PERMISSIONS.filter((key) => key.startsWith(`${module}.`)),
   );
 
+
+// ---------------------------------------------------------------------------
+// Hierarchical resolution (sashalms-style engine)
+// ---------------------------------------------------------------------------
+
+/**
+ * Action implication: holding a stronger action at the same module.page
+ * implicitly grants the weaker ones (manage ⊇ everything, edit ⊇ view…).
+ */
+const ACTION_IMPLIES: Record<string, readonly string[]> = {
+  manage: ["view", "create", "edit", "approve", "delete", "export"],
+  edit: ["view", "create"],
+  create: ["view"],
+  approve: ["view"],
+  delete: ["view"],
+  export: ["view"],
+  assign: ["view"],
+  collect: ["view"],
+  verify: ["view", "approve"],
+  mint: ["view"],
+  reset: ["view"],
+  mark: ["view", "edit"],
+  request: ["view"],
+  badge: [],
+  context: ["view"],
+  convert: ["view", "edit"],
+  publish: ["view"],
+};
+
+/** True when `granted` implies the requested `action` at the same page. */
+const actionImplies = (grantedAction: string, requestedAction: string): boolean => {
+  if (grantedAction === requestedAction) return true;
+  return (ACTION_IMPLIES[grantedAction] ?? []).includes(requestedAction);
+};
+
+/**
+ * Hierarchical check: `hasPermission(role, "finance")` asks for the whole
+ * module, `"finance.fees"` for the page, `"finance.fees.collect"` for the
+ * exact action. A granted stronger key satisfies weaker asks.
+ */
+export const hasHierarchicalPermission = (
+  role: CampusRoleKey,
+  key: string,
+): boolean => {
+  const grants = ROLE_PERMISSIONS[role] ?? [];
+  const segments = key.split(".");
+  if (segments.length === 1) {
+    return grants.some((g) => g.startsWith(`${segments[0]}.`));
+  }
+  if (segments.length === 2) {
+    return grants.some((g) => g.startsWith(`${segments[0]}.${segments[1]}.`));
+  }
+  if (grants.includes(key as PermissionKey)) return true;
+  // same page, stronger action implies the weaker one
+  const [module, page, action] = segments;
+  return grants.some((g) => {
+    if (!g.startsWith(`${module}.${page}.`)) return false;
+    const grantedAction = g.split(".")[2] ?? "";
+    return actionImplies(grantedAction, action);
+  });
+};
+
 /** Sanity helper for tests: the matrix covers only defined keys. */
 export const matrixIsValid = (): boolean =>
   Object.values(ROLE_PERMISSIONS).every((keys) =>

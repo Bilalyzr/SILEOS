@@ -13,7 +13,7 @@ import {
 } from "@/config/roles";
 import {
   hasAnyPermission,
-  hasPermission,
+  hasHierarchicalPermission,
   type PermissionKey,
 } from "@/config/permissions";
 
@@ -45,7 +45,8 @@ export function usePermission(): UsePermissionResult {
 
   return {
     role,
-    can: (permission) => hasPermission(role, permission),
+    // Hierarchical: "module", "module.page" and "module.page.action" all resolve.
+    can: (permission) => hasHierarchicalPermission(role, permission),
     canAny: (permissions) => hasAnyPermission(role, permissions),
     getDefaultRoute: () => CAMPUS_LANDING_ROUTE[role] ?? "/institutions",
   };

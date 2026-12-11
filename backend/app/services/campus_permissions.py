@@ -27,7 +27,9 @@ MANAGERS = ("owner", "admin")
 STAFF = ("owner", "admin", "teacher")
 # Kept as its own name so the ENDPOINT_AUDIENCE rows stay readable. Today it is
 # the same set as MANAGERS.
-OPERATIONS = MANAGERS + ("manager",)
+# The manager membership role runs transport only (TRANSPORT_OPS/STAFF);
+# daily-operations audiences stay MANAGERS.
+OPERATIONS = MANAGERS
 FEE_OPS = ("owner", "admin", "finance")
 WARDEN_OPS = ("owner", "admin", "warden")
 TRANSPORT_OPS = ("owner", "admin", "transport", "manager")
@@ -36,7 +38,7 @@ HOSTEL_STAFF = ("owner", "admin", "teacher", "warden")
 HOSTEL_BLOCKS = HOSTEL_STAFF + ("finance",)  # finance reads blocks for hostel fees only
 SERVICE_ROLES = ("finance", "warden", "transport")
 ADMISSIONS_VIEW = MANAGERS + ("finance",)  # finance reads admissions for fee handoff
-CAMP_ID_CREATORS = ("owner", "admin", "manager", "teacher", "parent")
+CAMP_ID_CREATORS = ("owner", "admin", "teacher", "parent")
 OWNER = ("owner",)
 
 ALL_ROLES = ("owner", "admin", "manager", "teacher", "parent", "student", "finance", "warden", "transport")
