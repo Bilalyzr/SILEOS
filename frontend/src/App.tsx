@@ -142,7 +142,13 @@ import {
 } from "@/components/routing/protected-route";
 import { CampusRoute } from "@/components/routing/campus-route";
 import { RbacProtectedRoute } from "@/auth/rbac/ProtectedRoute"
-import { FinanceDashboard, HostelDashboard, TransportDashboard, TeacherPortal, StudentPortal } from "@/pages/campus/CampusRoleDashboard";
+// Phase 6 perf: the five role dashboards are lazy — non-active role
+// dashboards never bloat the initial bundle.
+const FinanceDashboard = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.FinanceDashboard })));
+const HostelDashboard = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.HostelDashboard })));
+const TransportDashboard = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.TransportDashboard })));
+const TeacherPortal = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.TeacherPortal })));
+const StudentPortal = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.StudentPortal })));
 import { ProfileCompletionGuard } from "@/components/auth/ProfileCompletionGuard";
 import { MainLayout } from "@/components/layout/main-layout";
 import {

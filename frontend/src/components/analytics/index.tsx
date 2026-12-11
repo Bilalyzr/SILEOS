@@ -5,6 +5,7 @@
  * there is no data — never a blank box or a crash.
  */
 import * as React from "react";
+import { ChartTooltip, tickFormatterFor, formatCompact } from "./ChartTooltip";
 import {
   Area,
   AreaChart,
@@ -21,6 +22,10 @@ import {
   YAxis,
 } from "recharts";
 import { TrendingDown, TrendingUp } from "lucide-react";
+
+const TICK = { fontSize: 12, fill: "#64748b" };
+const INR = tickFormatterFor("inr");
+const COMPACT = tickFormatterFor("compact");
 
 // Campus palette tokens
 export const CHART_COLORS = {
@@ -160,8 +165,21 @@ export function ChartCard({
 }
 
 // ---------------------------------------------------------------------------
-// Charts
+// Charts (visual discipline: no axis lines, subtle dashed horizontal grid,
+// 12px muted compact ticks, monotone curves, soft bars, thin donuts)
 // ---------------------------------------------------------------------------
+
+function CleanAxes({ unit }: { unit?: "inr" | "compact" | "percent" | undefined }) {
+  const fmt = unit === "inr" ? INR : unit === "percent" ? tickFormatterFor("percent") : COMPACT;
+  return (
+    <>
+      <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="#454c58" strokeOpacity={0.15} />
+      <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ ...TICK }} tickFormatter={(v: string) => String(v)} />
+      <YAxis axisLine={false} tickLine={false} tick={{ ...TICK }} tickFormatter={(v: number) => fmt(v)} width={52} />
+      <Tooltip content={<ChartTooltip />} cursor={{ fill: "#454c5810" }} />
+    </>
+  );
+}
 
 export interface SeriesPoint {
   label: string;
@@ -169,7 +187,7 @@ export interface SeriesPoint {
 }
 
 /** Time-series area chart. */
-export function TrendAreaChart({
+export const TrendAreaChart = React.memo(function TrendAreaChart({
   data,
   dataKey = "value",
   color = CHART_COLORS.accent,
@@ -184,21 +202,27 @@ export function TrendAreaChart({
     <AreaChart data={data as unknown[]} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
       <defs>
         <linearGradient id={`grad-${label}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="5%" stopColor={color} stopOpacity={0.35} />
-          <stop offset="95%" stopColor={color} stopOpacity={0.05} />
+          <stop offset="5%" stopColor={color} stopOpacity={0.16} />
+          <stop offset="95%" stopColor={color} stopOpacity={0} />
         </linearGradient>
       </defs>
-      <CartesianGrid strokeDasharray="3 3" stroke="#454c5820" />
-      <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#454c58" }} tickLine={false} axisLine={false} />
-      <YAxis tick={{ fontSize: 11, fill: "#454c58" }} tickLine={false} axisLine={false} width={36} />
-      <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #454c5833", fontSize: 12 }} />
-      <Area type="monotone" dataKey={dataKey} name={label} stroke={color} strokeWidth={2} fill={`url(#grad-${label})`} />
+      <CleanAxes />
+      <Area
+        type="monotone"
+        dataKey={dataKey}
+        name={label}
+        stroke={color}
+        strokeWidth={2}
+        dot={false}
+        activeDot={{ r: 5 }}
+        fill={`url(#grad-${label})`}
+      />
     </AreaChart>
   );
-}
+});
 
 /** Two-series comparison bars. */
-export function ComparisonBarChart({
+export const ComparisonBarChart = React.memo(function ComparisonBarChart({
   data,
   keyA = "a",
   keyB = "b",
@@ -217,42 +241,71 @@ export function ComparisonBarChart({
 }) {
   return (
     <BarChart data={data as unknown[]} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-      <CartesianGrid strokeDasharray="3 3" stroke="#454c5820" />
-      <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#454c58" }} tickLine={false} axisLine={false} />
-      <YAxis tick={{ fontSize: 11, fill: "#454c58" }} tickLine={false} axisLine={false} width={36} />
-      <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #454c5833", fontSize: 12 }} />
+      <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="#454c58" strokeOpacity={0.15} />
+      <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#64748b" }} />
+      <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#64748b" }} tickFormatter={COMPACT} width={44} />
+      <Tooltip content={<ChartTooltip />} cursor={{ fill: "#454c5810" }} />
       <Legend wrapperStyle={{ fontSize: 11 }} />
-      <Bar dataKey={keyA} name={labelA} fill={colorA} radius={[4, 4, 0, 0]} />
-      <Bar dataKey={keyB} name={labelB} fill={colorB} radius={[4, 4, 0, 0]} />
+      <Bar dataKey={keyA} name={labelA} fill={colorA} radius={[6, 6, 0, 0]} maxBarSize={34} />
+      <Bar dataKey={keyB} name={labelB} fill={colorB} radius={[6, 6, 0, 0]} maxBarSize={34} />
     </BarChart>
   );
-}
+});
 
 /** Distribution donut with legend. */
-export function DistributionDonutChart({
+export const DistributionDonutChart = React.memo(function DistributionDonutChart({
   data,
   colors = CHART_COLORS.series,
-  innerRadius = "55%",
+  innerRadius = "68%",
 }: {
   data: readonly SeriesPoint[];
   colors?: readonly string[];
   innerRadius?: string | number;
 }) {
+  const total = data.reduce((sum, d) => sum + d.value, 0);
   return (
     <PieChart>
-      <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #454c5833", fontSize: 12 }} />
-      <Legend wrapperStyle={{ fontSize: 11 }} />
-      <Pie data={data as unknown[]} dataKey="value" nameKey="label" innerRadius={innerRadius} outerRadius="80%" paddingAngle={2}>
+      <Tooltip content={<ChartTooltip formatter={COMPACT} />} />
+      <Pie
+        data={data as unknown[]}
+        dataKey="value"
+        nameKey="label"
+        innerRadius={innerRadius}
+        outerRadius="88%"
+        paddingAngle={3}
+        cornerRadius={4}
+        stroke="none"
+        label={false}
+      >
         {data.map((entry, i) => (
           <Cell key={`${entry.label}-${i}`} fill={colors[i % colors.length]} />
         ))}
       </Pie>
+      <text
+        x="50%"
+        y="50%"
+        textAnchor="middle"
+        dominantBaseline="central"
+        style={{ fontSize: 22, fontWeight: 650, fill: "#111827", fontVariantNumeric: "tabular-nums" }}
+      >
+        {formatCompact(total)}
+      </text>
+      <Legend
+        verticalAlign="bottom"
+        height={36}
+        formatter={(value: string) => {
+          const entry = data.find((d) => d.label === value);
+          const pct = total > 0 ? Math.round(((entry?.value ?? 0) / total) * 100) : 0;
+          return `${value} — ${entry?.value ?? 0} (${pct}%)`;
+        }}
+        wrapperStyle={{ fontSize: 11 }}
+      />
     </PieChart>
   );
-}
+});
 
 /** Horizontal funnel: stages rendered as descending bars. */
-export function FunnelBarChart({
+export const FunnelBarChart = React.memo(function FunnelBarChart({
   data,
   color = CHART_COLORS.accent,
 }: {
@@ -261,11 +314,11 @@ export function FunnelBarChart({
 }) {
   return (
     <BarChart data={data as unknown[]} layout="vertical" margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
-      <CartesianGrid strokeDasharray="3 3" stroke="#454c5820" horizontal={false} />
-      <XAxis type="number" tick={{ fontSize: 11, fill: "#454c58" }} tickLine={false} axisLine={false} />
-      <YAxis type="category" dataKey="label" tick={{ fontSize: 11, fill: "#454c58" }} tickLine={false} axisLine={false} width={110} />
-      <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #454c5833", fontSize: 12 }} />
-      <Bar dataKey="value" fill={color} radius={[0, 6, 6, 0]} />
+      <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="#454c58" strokeOpacity={0.15} />
+      <XAxis type="number" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#64748b" }} tickFormatter={COMPACT} />
+      <YAxis type="category" dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#64748b" }} width={110} />
+      <Tooltip content={<ChartTooltip formatter={COMPACT} />} cursor={{ fill: "#454c5810" }} />
+      <Bar dataKey="value" fill={color} radius={[0, 6, 6, 0]} maxBarSize={34} />
     </BarChart>
   );
-}
+});
