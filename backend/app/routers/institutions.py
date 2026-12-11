@@ -148,6 +148,32 @@ def create_camp_account(
     return svc.create_camp_account(db, institution_id, user, data)
 
 
+@router.get("/{institution_id}/audit")
+def audit_trail(
+    institution_id: int, db: Session = Depends(get_db), user=CurrentUser
+):
+    """Access audit trail: recent role/access mutations (operations roles)."""
+    _, actor = svc.scope(db, institution_id, user, svc.OPERATIONS)
+    rows = (
+        db.query(InstitutionAudit, User)
+        .join(User, InstitutionAudit.actor_id == User.id)
+        .filter(InstitutionAudit.institution_id == institution_id)
+        .order_by(InstitutionAudit.id.desc())
+        .limit(50)
+        .all()
+    )
+    return [
+        {
+            "id": audit_row.id,
+            "actor": actor_row.display_name or actor_row.user_email,
+            "action": audit_row.action,
+            "detail": audit_row.detail,
+            "at": svc.utc(audit_row.created_at) if audit_row.created_at else None,
+        }
+        for audit_row, actor_row in rows
+    ]
+
+
 @router.get("/{institution_id}/students")
 def list_students(
     institution_id: int, db: Session = Depends(get_db), user=CurrentUser

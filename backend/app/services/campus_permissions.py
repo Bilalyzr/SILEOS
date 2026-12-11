@@ -66,7 +66,8 @@ ENDPOINT_AUDIENCE = {
     ("PATCH", "/"): "MANAGERS",  # institutions.update
     ("POST", "/invitations"): "OPERATIONS",  # institutions.invite
     ("POST", "/accounts"): "CAMP_ID_CREATORS",  # institutions.create_camp_account
-    ("GET", "/students"): "CAMP_ID_CREATORS",  # institutions.list_students
+    ("GET", "/students"): "CAMP_ID_CREATORS",
+    ("GET", "/audit"): "OPERATIONS",  # institutions.list_students
     ("POST", "/students/{member_id}/reset-password"): "CAMP_ID_CREATORS",  # institutions.reset_student_password
     ("POST", "/parents/{parent_member_id}/children"): "OPERATIONS",  # institutions.link_parent_child
     ("DELETE", "/parents/{parent_member_id}/children/{student_member_id}"): "OPERATIONS",  # institutions.unlink_parent_child
