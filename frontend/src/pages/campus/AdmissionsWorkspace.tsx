@@ -5,11 +5,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { usePermission } from "@/auth/rbac/usePermission";
 import { PermissionGate } from "@/auth/rbac/PermissionGate";
-import { WorkspaceFrame, useWorkspace } from "./workspace-helpers";
+import { WorkspaceFrame, useWorkspace, ModuleDashboardFrame } from "./workspace-helpers";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { admissionsWorkspace } from "@/api/campus-admin";
-import { ChartCard, FunnelBarChart, KpiCard } from "@/components/analytics";
+import { ChartCard, FunnelBarChart } from "@/components/analytics";
+import { AnalyticsGrid, KpiStrip, ColSpan } from "@/components/analytics/DashboardCanvas";
 import { Button } from "@/components/ui/button";
 import type { Row } from "./AdminShared";
 import { PendingNotice } from "./AdminShared";
@@ -78,23 +79,26 @@ export function AdmissionsDashboard() {
     { label: "Enrolled", value: Number(counts.enrolled ?? 0) },
   ].filter((s) => s.value > 0);
   return (
-    <WorkspaceFrame role={role} ws={ws} loading={summary.isLoading} permission={permission}
+    <ModuleDashboardFrame role={role} ws={ws} loading={summary.isLoading} permission={permission}
       title="Admissions dashboard" subtitle="Applications, programs and enrollment at a glance.">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
+      <KpiStrip
+        loading={summary.isLoading}
+        items={[
           { label: "Applications", value: counts.applications ?? 0 },
           { label: "Admitted", value: counts.admitted ?? 0 },
           { label: "Enrolled", value: counts.enrolled ?? 0 },
           { label: "Programs", value: Number(data.programs ?? 0) },
-        ].map((k) => (
-          <KpiCard key={k.label} label={k.label} value={k.value} loading={summary.isLoading} />
-        ))}
-      </div>
-      <ChartCard title="Admissions funnel" loading={summary.isLoading} empty={funnel.length === 0}
-        emptyMessage="No admission activity yet." height={200}>
-        <FunnelBarChart data={funnel} />
-      </ChartCard>
-    </WorkspaceFrame>
+        ]}
+      />
+      <AnalyticsGrid>
+        <ColSpan span={12}>
+          <ChartCard title="Admissions funnel" loading={summary.isLoading} empty={funnel.length === 0}
+            emptyMessage="No admission activity yet.">
+            <FunnelBarChart data={funnel} />
+          </ChartCard>
+        </ColSpan>
+      </AnalyticsGrid>
+    </ModuleDashboardFrame>
   );
 }
 

@@ -87,3 +87,41 @@ export function PendingBackendNotice({ apiMarker }: { apiMarker: string }) {
     </p>
   );
 }
+
+
+/**
+ * Module dashboard frame (Phase: dashboard rebuild) — the shell + sashaTheme
+ * page frame used by every module /dashboard page. Chart/KPI bands are
+ * composed by the page itself using DashboardCanvas bands.
+ */
+export function ModuleDashboardFrame({
+  role,
+  ws,
+  loading,
+  permission,
+  title,
+  subtitle,
+  children,
+}: {
+  role: CampusRoleKey;
+  ws: WorkspaceContext | null;
+  loading: boolean;
+  permission: PermissionKey;
+  title: string;
+  subtitle?: string;
+  children: React.ReactNode;
+}) {
+  if (loading || !ws) return <InfinityTrace label={`Opening ${title}`} fullscreen />;
+  if (!hasPermission(role, permission)) {
+    return <AccessDenied permission={permission} />;
+  }
+  return (
+    <CampusWorkspaceShell role={role} institutionId={ws.institutionId} institutionName={ws.institutionName}>
+      <div className="px-5 py-5">
+        <WorkspacePageLayout title={title} subtitle={subtitle}>
+          {children}
+        </WorkspacePageLayout>
+      </div>
+    </CampusWorkspaceShell>
+  );
+}

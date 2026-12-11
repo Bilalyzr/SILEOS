@@ -14,6 +14,7 @@ const groups = (role: string) =>
 describe("campus sidebar per role", () => {
   it("every allowed page appears exactly once, none extra", () => {
     for (const role of ["owner", "admin", "manager", "teacher", "parent", "student", "finance", "warden", "transport"]) {
+      // manager (Transport Manager) sees the transport workspace only.
       const to = flat(role).map((l) => l.to.split("/").pop());
       expect(to.sort()).toEqual(sectionsForRole(role).map((s) => s.key).sort());
     }
@@ -27,7 +28,7 @@ describe("campus sidebar per role", () => {
     expect(groups("finance")).toEqual(["Finance"]);
     expect(groups("warden")).toEqual(["Hostel"]);
     expect(groups("transport")).toEqual(["Transport"]);
-    expect(groups("manager")).toEqual(["People", "Academics", "Services"]);
+    expect(groups("manager")).toEqual(["Transport"]);
   });
   it("students get 'My ...' labels and no admin pages", () => {
     const labels = flat("student").map((l) => l.label);

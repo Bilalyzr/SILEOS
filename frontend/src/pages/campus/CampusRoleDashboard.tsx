@@ -1,95 +1,191 @@
 /**
- * The per-role Campus dashboards (Phase 2). One parameterized page, five
- * exported wrappers — Finance / Hostel / Transport workspaces, the Teacher
- * Portal and the Student Portal. Each renders inside the role-adaptive shell
- * (CampusWorkspaceShell), shows the role's Today action centre and
- * permission-gated quick links into its workspace sections.
+ * The per-role Campus dashboards (Phase 2 routes, Phase 6 canvas rebuild).
+ * Each of the five service/portal accounts renders ONE DashboardCanvas:
+ *   Band 1  header + uniform 4-KPI row
+ *   Band 2  max 3 charts (trend + comparisons from the role analytics)
+ *   Band 3  compact action strips → the dedicated workspace pages
+ * Strictly self-scoped: the backend /dashboard endpoint narrows every call.
  */
-import { Link, useNavigate } from "react-router-dom";
+import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { institutionApi } from "@/api/institutions";
-import type { CampusOsRole } from "@/api/campus-os";
-import { CampusActionCenter } from "@/components/institutions/CampusActionCenter";
 import { CampusWorkspaceShell } from "@/components/layout/CampusWorkspaceShell";
-import { WorkspacePageLayout } from "@/components/shared/WorkspacePageLayout";
 import { AccessDenied } from "@/auth/rbac/AccessDenied";
 import { usePermission } from "@/auth/rbac/usePermission";
+import {
+  ActionStripCard,
+  AnalyticsGrid,
+  CanvasHeader,
+  ChartTile,
+  ColSpan,
+  KpiStrip,
+  type CanvasKpi,
+} from "@/components/analytics/DashboardCanvas";
+import { TrendAreaChart, FunnelBarChart, type TimeRange } from "@/components/analytics";
 import { hasPermission, type PermissionKey } from "@/config/permissions";
 import { WORKSPACE_BRANCHES } from "@/config/navigation";
-import { DashboardAnalytics } from "@/components/analytics/DashboardAnalytics";
 import type { CampusRoleKey } from "@/config/roles";
 import { InfinityTrace } from "@/components/loading/InfinityTrace";
 
 type DashKey = "finance" | "hostel" | "transport" | "teacher" | "student";
 
 interface DashConfig {
-  /** Role handed to CampusActionCenter for the per-role Today view. */
-  osRole: CampusOsRole;
+  /** Role handed to the backend analytics endpoint. */
+  analyticsRole: string;
   /** The permission this dashboard requires (and the account holds). */
   permission: PermissionKey;
   title: string;
   subtitle: string;
   branch: string;
+  /** KPI strip definition (tile-key fragments + display labels). */
+  kpis: { match: string[]; label: string }[];
+  /** Action strip: title + the workspace page it links to. */
+  strip: { title: string; to: string };
 }
 
 const CONFIG: Record<DashKey, DashConfig> = {
   finance: {
-    osRole: "finance",
+    analyticsRole: "finance",
     permission: "finance.fees.view",
     title: "Finance workspace",
-    subtitle: "Fee plans, assignments, cash desk, reminders and collection reports.",
+    subtitle: "Fee collection, dues and payment operations for your campus.",
     branch: "finance",
+    kpis: [
+      { match: ["collection"], label: "Collection rate" },
+      { match: ["outstanding"], label: "Outstanding" },
+      { match: ["receipts", "received"], label: "Received today" },
+      { match: ["cash"], label: "Cash to verify" },
+    ],
+    strip: { title: "Largest overdue balances", to: "/finance/dues" },
   },
   hostel: {
-    osRole: "warden",
+    analyticsRole: "warden",
     permission: "hostel.blocks.view",
     title: "Hostel workspace",
-    subtitle: "Blocks, rooms and allocations, out-passes and the visitor register.",
+    subtitle: "Occupancy, out-passes and resident operations.",
     branch: "hostel",
+    kpis: [
+      { match: ["occupancy", "blocks"], label: "Occupancy" },
+      { match: ["passes"], label: "Passes" },
+      { match: ["visitors"], label: "Visitors" },
+      { match: ["rooms"], label: "Rooms" },
+    ],
+    strip: { title: "Pending gate passes", to: "/hostel/gate-passes" },
   },
   transport: {
-    osRole: "transport",
+    analyticsRole: "transport",
     permission: "transport.routes.view",
     title: "Transport workspace",
-    subtitle: "Routes, stops, student assignments and daily boarding.",
+    subtitle: "Routes, boarding and fleet operations.",
     branch: "transport",
+    kpis: [
+      { match: ["routes"], label: "Routes" },
+      { match: ["boarded", "boarding"], label: "Boarded today" },
+      { match: ["without", "missing"], label: "Without boarding" },
+      { match: ["students"], label: "Students" },
+    ],
+    strip: { title: "Routes without boarding today", to: "/transport/trip-logs" },
   },
   teacher: {
-    osRole: "teacher",
+    analyticsRole: "teacher",
     permission: "courses.courses.view",
     title: "Teacher portal",
-    subtitle: "Your teaching day: batches, attendance, grading and your leave.",
+    subtitle: "Your teaching day: batches, attendance, grading and progress.",
     branch: "staff",
+    kpis: [
+      { match: ["classes", "sessions"], label: "Classes" },
+      { match: ["attendance"], label: "Attendance" },
+      { match: ["grading", "marks"], label: "Grading" },
+      { match: ["students", "mentees"], label: "Students" },
+    ],
+    strip: { title: "Today's schedule", to: "/teacher/academics" },
   },
   student: {
-    osRole: "student",
+    analyticsRole: "student",
     permission: "academics.timetable.view",
     title: "Student portal",
-    subtitle: "Your academics, results, fees, hostel and transport in one place.",
+    subtitle: "Your day: classes, tasks, results and services.",
     branch: "batches",
+    kpis: [
+      { match: ["attendance"], label: "My attendance" },
+      { match: ["tasks", "actions"], label: "Open tasks" },
+      { match: ["exams"], label: "Upcoming exams" },
+      { match: ["notices"], label: "New notices" },
+    ],
+    strip: { title: "Today's schedule", to: "/student/academics" },
   },
 };
 
 const ROLE_TO_DASH: Record<string, DashKey> = {
   finance: "finance",
   hostel: "hostel",
-  manager: "transport", // the Manager account runs the Transport workspace
+  manager: "transport",
   camp_teacher: "teacher",
+  teacher: "teacher",
   camp_student: "student",
+  student: "student",
 };
+
+interface Tile {
+  key: string;
+  label: string;
+  value: string;
+  detail?: string;
+  tone?: string;
+}
+interface Trend {
+  key: string;
+  title: string;
+  unit?: string;
+  points?: { label: string; value: number }[];
+}
+interface Bar {
+  key: string;
+  title: string;
+  items?: { label: string; value: number }[];
+}
+interface QueueTable {
+  key: string;
+  title: string;
+  columns: string[];
+  rows: unknown[][];
+  href?: string;
+  empty?: string;
+}
+interface Payload {
+  tiles?: Tile[];
+  trends?: Trend[];
+  bars?: Bar[];
+  tables?: QueueTable[];
+}
+
+/** Match a tile to its KPI slot by key fragments. */
+function pickTile(tiles: Tile[], match: string[]): Tile | null {
+  for (const frag of match) {
+    const tile = tiles.find((t) => t.key.toLowerCase().includes(frag));
+    if (tile) return tile;
+  }
+  return null;
+}
 
 export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
   const cfg = CONFIG[dash];
   const { role } = usePermission();
-  const navigate = useNavigate();
+  const [rangeRaw, setRangeRaw] = React.useState<"7D" | "30D" | "Term">("30D");
+  const days = rangeRaw === "7D" ? 7 : rangeRaw === "30D" ? 30 : 90;
+  // YTD maps onto Term for the analytics endpoint (90-day window).
+  const setRange = (r: TimeRange) => setRangeRaw(r === "YTD" ? "Term" : r);
 
-  // Resolve the account's institution (first active membership).
   const list = useQuery({ queryKey: ["institutions"], queryFn: institutionApi.list });
   const iid = list.data?.[0]?.id;
 
-  const overview = useQuery({
-    queryKey: ["institution-overview", iid],
-    queryFn: () => institutionApi.overview(iid as number),
+  const analytics = useQuery({
+    queryKey: ["role-dashboard", iid, cfg.analyticsRole, days],
+    queryFn: async () => {
+      const params = new URLSearchParams({ days: String(days) });
+      const res = await apiGet(`/institutions/${iid}/dashboard?${params.toString()}`);
+      return res as Payload;
+    },
     enabled: !!iid,
   });
 
@@ -98,9 +194,7 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
   }
   if (!iid) {
     return (
-      <AccessDenied
-        message="This account is not a member of a campus yet. Ask your Campus admin to create your ID."
-      />
+      <AccessDenied message="This account is not a member of a campus yet. Ask your Campus admin to create your ID." />
     );
   }
   // Strict: the dashboard's own permission, plus the role must map to it.
@@ -111,71 +205,104 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
     return <AccessDenied permission={cfg.permission} />;
   }
 
+  const data = analytics.data ?? {};
+  const tiles = data.tiles ?? [];
+  const trends = (data.trends ?? []).slice(0, 2);
+  const bars = (data.bars ?? []).slice(0, 1);
+  const queue = (data.tables ?? [])[0];
+
+  const kpis: CanvasKpi[] = cfg.kpis.map(({ match, label }) => {
+    const tile = pickTile(tiles, match);
+    return tile
+      ? {
+          label,
+          value: tile.value,
+          delta: tile.detail,
+          deltaTone: tile.tone === "green" ? "good" : tile.tone === "amber" ? "neutral" : "neutral",
+        }
+      : { label, value: "—" };
+  });
+
   const branch = WORKSPACE_BRANCHES.find((b) => b.key === cfg.branch);
   const quickLinks = (branch?.items ?? []).filter((item) =>
     hasPermission(role as CampusRoleKey, item.permission),
   );
 
+  const stripRows = (queue?.rows ?? []).slice(0, 5).map((cells, i) => {
+    const cols = Array.isArray(cells) ? cells : [];
+    return {
+      id: i,
+      primary: String(cols[0] ?? "—"),
+      secondary: cols.slice(1, -1).map(String).join(" · ") || undefined,
+      status: cols.length > 1 ? <span className="text-xs text-ink-500">{String(cols[cols.length - 1])}</span> : undefined,
+    };
+  });
+
   return (
     <CampusWorkspaceShell
       role={role}
       institutionId={iid}
-      institutionName={overview.data?.institution.name ?? "Campus"}
+      institutionName={list.data?.[0]?.name ?? "Campus"}
     >
-      <WorkspacePageLayout
-        title={cfg.title}
-        subtitle={cfg.subtitle}
-        actions={
-          quickLinks.length > 0 && dash !== "student" && dash !== "teacher" ? (
-            quickLinks.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() =>
-                  navigate(item.route.replace(":institutionId", String(iid)))
-                }
-                className="rounded-pill border border-ink-900/15 bg-limestone-50 px-4 py-2 text-sm font-medium text-ink-900 transition-colors hover:bg-limestone-100"
+      <div className="space-y-6 px-5 py-5">
+        <CanvasHeader
+          title={cfg.title}
+          subtitle={cfg.subtitle}
+          range={rangeRaw}
+          onRangeChange={setRange}
+          cta={{ label: "Open my campus", to: `/institutions/${iid}/overview` }}
+        />
+        <KpiStrip items={kpis} loading={analytics.isLoading} />
+        <AnalyticsGrid>
+          {trends.map((trend) => (
+            <ColSpan key={trend.key} span={trends.length === 1 ? 8 : 8}>
+              <ChartTile
+                title={trend.title}
+                loading={analytics.isLoading}
+                empty={(trend.points ?? []).length === 0 || (trend.points ?? []).every((p) => p.value === 0)}
+                emptyMessage="No activity in this period yet."
               >
-                {item.label}
-              </button>
-            ))
-          ) : (
-            <Link
-              to={`/institutions/${iid}/overview`}
-              className="rounded-pill border border-ink-900/15 bg-limestone-50 px-4 py-2 text-sm font-medium text-ink-900 transition-colors hover:bg-limestone-100"
-            >
-              Open my campus
-            </Link>
-          )
-        }
-      >
-        {overview.isLoading || !overview.data ? (
-          <InfinityTrace label="Loading your workspace" />
-        ) : (
-          <>
-            <section className="campus-panel rounded-xl border border-ink-900/10 bg-white p-4">
-              <CampusActionCenter data={overview.data} role={cfg.osRole} />
-            </section>
-            <DashboardAnalytics institutionId={iid} role={cfg.osRole} title={cfg.title} />
-            {quickLinks.length > 0 ? (
-              <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {quickLinks.map((item) => (
-                  <Link
-                    key={item.key}
-                    to={item.route.replace(":institutionId", String(iid))}
-                    className="rounded-xl border border-ink-900/10 bg-limestone-50 px-4 py-3 text-sm font-medium text-ink-900 transition-colors hover:border-ink-900/30"
-                  >
-                    {item.label}
-                    <span className="block text-xs font-normal text-ink-500">Open in workspace</span>
-                  </Link>
-                ))}
-              </section>
-            ) : null}
-          </>
-        )}
-      </WorkspacePageLayout>
+                <TrendAreaChart data={trend.points ?? []} color="#ff751f" label={trend.unit ?? "Value"} />
+              </ChartTile>
+            </ColSpan>
+          ))}
+          {bars.map((bar) => (
+            <ColSpan key={bar.key} span={trends.length === 1 ? 12 : 4}>
+              <ChartTile
+                title={bar.title}
+                loading={analytics.isLoading}
+                empty={(bar.items ?? []).length === 0}
+                emptyMessage="No data for this period yet."
+              >
+                <FunnelBarChart data={bar.items ?? []} color="#20345b" />
+              </ChartTile>
+            </ColSpan>
+          ))}
+        </AnalyticsGrid>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <ActionStripCard
+            title={cfg.strip.title}
+            items={stripRows}
+            viewAllTo={cfg.strip.to}
+            emptyMessage="Nothing pending in this queue."
+          />
+          {quickLinks.length > 0 ? (
+            <ActionStripCard
+              title="Quick actions"
+              items={quickLinks.slice(0, 5).map((item) => ({ id: item.key, primary: item.label }))}
+              emptyMessage="No quick actions."
+            />
+          ) : null}
+        </div>
+      </div>
     </CampusWorkspaceShell>
   );
+}
+
+async function apiGet(path: string): Promise<unknown> {
+  const { api } = await import("@/api/axios");
+  const res = await api.get(path);
+  return res.data;
 }
 
 export const FinanceDashboard = () => <CampusRoleDashboard dash="finance" />;
