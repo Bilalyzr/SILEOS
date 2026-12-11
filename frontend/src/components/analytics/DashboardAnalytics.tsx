@@ -1,23 +1,28 @@
 /**
- * DashboardAnalytics (Phase 6): renders the backend's per-role analytics
- * payload — GET /institutions/{id}/dashboard?role=&days= — as KPI cards,
- * trend charts with the 7D/30D/Term/YTD selector, comparison funnels and
- * actionable queue tables. Every role dashboard (and the executive view)
- * renders this with its own role, so all seven accounts get live charts from
- * real data.
+ * DashboardAnalytics (Phase: dashboard rebuild) — renders the backend's
+ * per-role analytics payload — GET /institutions/{id}/dashboard?role=&days= —
+ * through the locked DashboardCanvas bands:
+ *
+ *   Band 1  uniform 4-KPI strip (first four analytics tiles)
+ *   Band 2  max 3 charts: first trend as the 8-col primary area, remaining
+ *           trends/bars/funnels as 4-col comparisons
+ *   Band 3  actionable queue tables as compact top-5 strips
+ *
+ * Used by every role dashboard (finance/hostel/transport via CampusRoleDashboard,
+ * teacher/student portals) and the executive overview for owner/admin.
  */
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ChartCard,
-  FunnelBarChart,
-  KpiCard,
-  TrendAreaChart,
-  TIME_RANGES,
-  RANGE_DAYS,
-  type TimeRange,
-} from "./index";
-import { DataTable } from "@/components/shared/DataTable";
+  AnalyticsGrid,
+  ActionStripCard,
+  ChartTile,
+  ColSpan,
+  KpiStrip,
+  type CanvasKpi,
+} from "./DashboardCanvas";
+import { TrendAreaChart, FunnelBarChart } from "./index";
+import { TIME_RANGES, RANGE_DAYS, type TimeRange } from "./index";
 import { api } from "@/api/axios";
 
 interface Tile {
@@ -49,6 +54,7 @@ interface QueueTable {
   title: string;
   columns: string[];
   rows: unknown[][];
+  href?: string;
   empty?: string;
 }
 interface DashboardPayload {
@@ -59,10 +65,10 @@ interface DashboardPayload {
   tables?: QueueTable[];
 }
 
-const TONE_ICON: Record<string, string> = {
-  green: "●",
-  amber: "▲",
-  neutral: "",
+const TONE_TONE: Record<string, "good" | "bad" | "neutral"> = {
+  green: "good",
+  amber: "neutral",
+  neutral: "neutral",
 };
 
 export function DashboardAnalytics({
@@ -75,7 +81,7 @@ export function DashboardAnalytics({
   role?: string;
   title?: string;
 }) {
-  const [range, setRange] = React.useState<TimeRange>("30D");
+  const [range] = React.useState<TimeRange>("30D");
   const days = RANGE_DAYS[range];
 
   const query = useQuery({
@@ -91,119 +97,94 @@ export function DashboardAnalytics({
 
   const data = query.data ?? {};
   const tiles = data.tiles ?? [];
-  const trends = data.trends ?? [];
-  const bars = data.bars ?? [];
-  const funnels = data.funnels ?? [];
+  const trends = React.useMemo(() => (data.trends ?? []).slice(0, 2), [data.trends]);
+  const bars = React.useMemo(() => (data.bars ?? []).slice(0, 1), [data.bars]);
+  const funnels = React.useMemo(() => (data.funnels ?? []).slice(0, 1), [data.funnels]);
   const tables = data.tables ?? [];
 
-  return (
-    <section className="space-y-4" data-testid="dashboard-analytics" aria-label={title}>
-      {/* KPI cards */}
-      {tiles.length > 0 ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {tiles.map((tile) => (
-            <KpiCard
-              key={tile.key}
-              label={tile.label}
-              value={tile.value}
-              loading={query.isLoading}
-              delta={tile.detail}
-              deltaTone={tile.tone === "green" ? "good" : tile.tone === "amber" ? "neutral" : "neutral"}
-              icon={TONE_ICON[tile.tone ?? ""] || undefined}
-            />
-          ))}
-        </div>
-      ) : null}
+  // KPI strip: first four analytics tiles.
+  const kpis: CanvasKpi[] = tiles.slice(0, 4).map((tile) => ({
+    label: tile.label,
+    value: tile.value,
+    delta: tile.detail,
+    deltaTone: TONE_TONE[tile.tone ?? "neutral"] ?? "neutral",
+  }));
 
-      {/* Trend charts with range selector */}
-      {trends.length > 0 ? (
-        <div className="grid gap-3 lg:grid-cols-2">
-          {trends.map((trend) => {
-            const points = trend.points ?? [];
+  return (
+    <section className="space-y-6" data-testid="dashboard-analytics" aria-label={title}>
+      {/* Band 1 — KPI strip */}
+      <KpiStrip items={kpis} loading={query.isLoading} />
+
+      {/* Band 2 — charts: first trend 8-col, next comparison 4-col, extras stacked */}
+      <AnalyticsGrid>
+        {trends.map((trend, idx) => (
+          <ColSpan key={trend.key} span={idx === 0 ? 8 : 4}>
+            <ChartTile
+              title={trend.title}
+              loading={query.isLoading}
+              empty={(trend.points ?? []).length === 0}
+              emptyMessage="No activity in this period yet."
+            >
+              <TrendAreaChart
+                data={trend.points ?? []}
+                color={idx === 0 ? "#f97316" : "#20345b"}
+                label={trend.unit ?? "Value"}
+              />
+            </ChartTile>
+          </ColSpan>
+        ))}
+        {bars.map((bar) => (
+          <ColSpan key={bar.key} span={trends.length === 0 ? 12 : 4}>
+            <ChartTile
+              title={bar.title}
+              loading={query.isLoading}
+              empty={(bar.items ?? []).length === 0}
+              emptyMessage="No data for this period yet."
+            >
+              <FunnelBarChart data={bar.items ?? []} color="#20345b" />
+            </ChartTile>
+          </ColSpan>
+        ))}
+        {funnels.map((funnel) => (
+          <ColSpan key={funnel.key} span={trends.length === 0 ? 12 : 4}>
+            <ChartTile
+              title={funnel.title}
+              loading={query.isLoading}
+              empty={(funnel.items ?? []).length === 0}
+              emptyMessage="No data for this period yet."
+            >
+              <FunnelBarChart data={funnel.items ?? []} color="#f97316" />
+            </ChartTile>
+          </ColSpan>
+        ))}
+      </AnalyticsGrid>
+
+      {/* Band 3 — actionable queues as compact top-5 strips */}
+      {tables.length > 0 ? (
+        <div className="grid gap-6 lg:grid-cols-2">
+          {tables.map((table) => {
+            const rows = (table.rows ?? []).slice(0, 5).map((cells, i) => {
+              const cols = Array.isArray(cells) ? cells : [];
+              return {
+                id: i,
+                primary: String(cols[0] ?? "—"),
+                secondary: cols.slice(1).map(String).join(" · ") || undefined,
+              };
+            });
             return (
-              <ChartCard
-                key={trend.key}
-                title={trend.title}
-                rangeSelector
-                range={range}
-                onRangeChange={setRange}
-                loading={query.isLoading}
-                empty={points.length === 0 || points.every((p) => p.value === 0)}
-                emptyMessage="No activity in this period yet."
-              >
-                <TrendAreaChart
-                  data={points}
-                  label={trend.unit ?? "Value"}
-                  color={CHART_COLOR_FOR(trend.key)}
-                />
-              </ChartCard>
+              <ActionStripCard
+                key={table.key}
+                title={table.title}
+                items={rows}
+                emptyMessage={table.empty ?? "Nothing pending."}
+              />
             );
           })}
         </div>
       ) : null}
-
-      {/* Comparison / distribution charts */}
-      {(bars.length > 0 || funnels.length > 0) && (
-        <div className="grid gap-3 lg:grid-cols-2">
-          {bars.map((bar) => (
-            <ChartCard
-              key={bar.key}
-              title={bar.title}
-              subtitle={bar.unit}
-              loading={query.isLoading}
-              empty={(bar.items ?? []).length === 0}
-              emptyMessage="No data yet."
-            >
-              <FunnelBarChart data={bar.items ?? []} />
-            </ChartCard>
-          ))}
-          {funnels.map((funnel) => (
-            <ChartCard
-              key={funnel.key}
-              title={funnel.title}
-              loading={query.isLoading}
-              empty={(funnel.items ?? []).length === 0}
-              emptyMessage="No data yet."
-            >
-              <FunnelBarChart data={funnel.items ?? []} />
-            </ChartCard>
-          ))}
-        </div>
-      )}
-
-      {/* Actionable queues */}
-      {tables.map((table) => (
-        <div key={table.key} className="rounded-xl border border-ink-900/10 bg-limestone-50 p-4">
-          <h3 className="mb-2 text-sm font-semibold text-ink-900">{table.title}</h3>
-          <DataTable
-            rows={(table.rows ?? []).map((cells, i) => ({
-              id: i,
-              cells,
-            }))}
-            loading={query.isLoading}
-            rowKey={(r: { id: number }) => r.id}
-            emptyTitle={table.empty ?? "Nothing pending"}
-            columns={
-              table.columns.map((col, idx) => ({
-                key: `c${idx}`,
-                header: col,
-                render: (r: { cells: unknown[] }) => String(r.cells[idx] ?? ""),
-              })) as never
-            }
-          />
-        </div>
-      ))}
     </section>
   );
 }
 
-function CHART_COLOR_FOR(key: string): string {
-  if (key.includes("collect") || key.includes("fee")) return "#ff751f";
-  if (key.includes("attendance")) return "#3d8b5f";
-  if (key.includes("cost") || key.includes("due")) return "#c0392b";
-  return "#454c58";
-}
-
-// TIME_RANGES re-export keeps the selector import surface stable for pages
-// that want to drive the range externally later.
+/** Selector re-export for pages that compose their own header band. */
 export { TIME_RANGES };
