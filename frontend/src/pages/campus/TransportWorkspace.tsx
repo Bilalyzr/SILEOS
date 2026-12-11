@@ -43,6 +43,7 @@ export function TransportRoutes() {
         rowKey={(r) => r.id}
         searchKeys={["name", "fee_zone"]}
         searchPlaceholder="Search route…"
+        exportCsv={{ filename: `routes-${ws?.institutionId ?? "campus"}` }}
         emptyTitle="No routes"
         columns={[
           { key: "name", header: "Route" },
@@ -86,6 +87,7 @@ export function TransportVehicles() {
       <DataTable<Row>
         rows={query.data ?? []}
         rowKey={(r) => Number(r.id)}
+        exportCsv={{ filename: `fleet-${ws?.institutionId ?? "campus"}` }}
         emptyTitle="No vehicles"
         emptyDescription="Awaiting the fleet backend endpoint."
         columns={[
@@ -129,6 +131,14 @@ export function TransportDrivers() {
       <DataTable<Row>
         rows={query.data ?? []}
         rowKey={(r) => Number(r.id)}
+        filters={[
+          {
+            key: "route", label: "Route",
+            options: Array.from(new Set((query.data ?? []).map((r) => String(r.route ?? "")).filter(Boolean))).map((rt) => ({ label: rt, value: rt })),
+            predicate: (row, value) => String(row.route ?? "") === value,
+          },
+        ]}
+        exportCsv={{ filename: `drivers-${ws?.institutionId ?? "campus"}` }}
         emptyTitle="No drivers"
         emptyDescription="Awaiting the drivers backend endpoint."
         columns={[
@@ -172,6 +182,23 @@ export function TransportAllocation() {
       <DataTable<Row>
         rows={query.data ?? []}
         rowKey={(r) => Number(r.id)}
+        filters={[
+          {
+            key: "route", label: "Route",
+            options: Array.from(new Set((query.data ?? []).map((r) => String(r.route ?? "")).filter(Boolean))).map((rt) => ({ label: rt, value: rt })),
+            predicate: (row, value) => String(row.route ?? "") === value,
+          },
+          {
+            key: "pass_status", label: "Pass",
+            options: [
+              { label: "Active", value: "active" },
+              { label: "Pending", value: "pending" },
+              { label: "Expired", value: "expired" },
+            ],
+            predicate: (row, value) => String(row.pass_status ?? "").toLowerCase().includes(value),
+          },
+        ]}
+        exportCsv={{ filename: `bus-passes-${ws?.institutionId ?? "campus"}` }}
         emptyTitle="No allocations"
         emptyDescription="Awaiting the allocation backend endpoint."
         columns={[
@@ -207,6 +234,14 @@ export function TransportTripLogs() {
       <DataTable<Row>
         rows={query.data ?? []}
         rowKey={(r) => Number(r.id)}
+        filters={[
+          {
+            key: "route", label: "Route",
+            options: Array.from(new Set((query.data ?? []).map((r) => String(r.route ?? "")).filter(Boolean))).map((rt) => ({ label: rt, value: rt })),
+            predicate: (row, value) => String(row.route ?? "") === value,
+          },
+        ]}
+        exportCsv={{ filename: `trip-logs-${ws?.institutionId ?? "campus"}` }}
         emptyTitle="No trip logs"
         emptyDescription="Awaiting the trip-log backend endpoint."
         columns={[

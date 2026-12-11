@@ -278,6 +278,32 @@ def list_mine(db, user):
     ]
 
 
+def assert_admin_delegate_cap(db, institution_id, exclude_member_id=None):
+    """Answers (2026-12-11): a campus runs on Owner + one delegate Camp-Admin.
+    A second active admin membership is refused with 409."""
+    q = db.query(InstitutionMember).filter_by(
+        institution_id=institution_id, role="admin", status="active"
+    )
+    if exclude_member_id:
+        q = q.filter(InstitutionMember.id != exclude_member_id)
+    if q.first():
+        raise HTTPException(
+            409,
+            "This campus already has its delegate Camp-Admin (Owner + one delegate).",
+        )
+    # A pending admin invitation holds the delegate seat until accepted,
+    # declined or revoked — otherwise the owner could promise the seat twice.
+    if (
+        db.query(InstitutionInvite)
+        .filter_by(institution_id=institution_id, role="admin", status="pending")
+        .first()
+    ):
+        raise HTTPException(
+            409,
+            "A pending Camp-Admin invitation already holds the delegate seat.",
+        )
+
+
 def invite(db, institution_id, user, data, commit=True):
     verified(user)
     inst, member = scope(db, institution_id, user, OPERATIONS, lock=True)
@@ -285,6 +311,8 @@ def invite(db, institution_id, user, data, commit=True):
         raise HTTPException(
             403, "Only the institution owner can invite an administrator."
         )
+    if data.role == "admin":
+        assert_admin_delegate_cap(db, institution_id)
     email = str(data.email).lower()
     existing_member = (
         db.query(InstitutionMember)
@@ -375,6 +403,10 @@ def create_camp_account(db, institution_id, actor, data):
             # The first Camp-Admin minted in an institution without a human
             # owner (i.e. created by the Campus superadmin) becomes the Owner.
             member_role = "owner"
+        else:
+            # Owner + one delegate (Answers 2026-12-11): a second active
+            # delegate Camp-Admin is refused.
+            assert_admin_delegate_cap(db, inst.id)
     db.add(
         InstitutionMember(
             institution_id=inst.id,
@@ -666,6 +698,8 @@ def update_member(db, institution_id, member_id, user, data):
         raise HTTPException(403, "Owner and self access cannot be changed here.")
     if actor.role != "owner" and (member.role == "admin" or data.role == "admin"):
         raise HTTPException(403, "Only the owner can manage administrators.")
+    if data.role == "admin" and member.role != "admin":
+        assert_admin_delegate_cap(db, institution_id, exclude_member_id=member.id)
     if member.status != "active" and data.status == "active":
         capacity(db, inst, "members")
     for key, value in data.model_dump().items():

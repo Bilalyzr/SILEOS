@@ -15,6 +15,7 @@ import { CampusBilling } from "@/components/institutions/CampusBilling";
 import { CampusActionCenter } from "@/components/institutions/CampusActionCenter";
 import { AccessDenied } from "@/auth/rbac/AccessDenied";
 import { DashboardAnalytics } from "@/components/analytics/DashboardAnalytics";
+import { PlatformRollup } from "@/components/campus/PlatformRollup";
 import { SECTION_PERMISSIONS } from "@/config/navigation";
 import { CampusAdmissions } from "@/components/institutions/CampusAdmissions";
 import { CampusFinance } from "@/components/institutions/CampusFinance";
@@ -612,7 +613,10 @@ export default function InstitutionsPage() {
           <>
             <CampusBrandedHero id={inst.id} />
             {(inst.role === "owner" || inst.role === "admin") && (
-              <DashboardAnalytics key={inst.id} institutionId={inst.id} title="Executive analytics" />
+              <>
+                <PlatformRollup />
+                <DashboardAnalytics key={inst.id} institutionId={inst.id} title="Executive analytics" />
+              </>
             )}
             <RoleDashboard institutionId={inst.id} base={base} role={inst.role} />
             <div className="campus-stats">

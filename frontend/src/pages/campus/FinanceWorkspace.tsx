@@ -38,6 +38,18 @@ export function FinanceCollection() {
         rowKey={(r) => r.id}
         searchKeys={["student_name", "student_email", "plan"]}
         searchPlaceholder="Search student, plan…"
+        filters={[
+          {
+            key: "status", label: "Status",
+            options: [
+              { label: "Paid", value: "paid" },
+              { label: "Partial", value: "partial" },
+              { label: "Pending", value: "pending" },
+            ],
+            predicate: (row, value) => String(row.status ?? "").toLowerCase().includes(value),
+          },
+        ]}
+        exportCsv={{ filename: `fee-accounts-${ws?.institutionId ?? "campus"}` }}
         emptyTitle="No fee accounts"
         columns={[
           { key: "student_name", header: "Student" },
@@ -122,6 +134,7 @@ export function FinanceDues() {
             predicate: (row, value) => String(row.bucket ?? "").includes(value),
           },
         ]}
+        exportCsv={{ filename: `pending-dues-${ws?.institutionId ?? "campus"}` }}
         emptyTitle="No outstanding dues"
         columns={[
           { key: "bucket", header: "Ageing bucket" },
@@ -163,6 +176,18 @@ export function FinanceScholarships() {
       <DataTable<Row>
         rows={query.data ?? []}
         rowKey={(r) => Number(r.id)}
+        filters={[
+          {
+            key: "status", label: "Status",
+            options: [
+              { label: "Pending", value: "pending" },
+              { label: "Approved", value: "approved" },
+              { label: "Rejected", value: "rejected" },
+            ],
+            predicate: (row, value) => String(row.status ?? "").toLowerCase().includes(value),
+          },
+        ]}
+        exportCsv={{ filename: `scholarships-${ws?.institutionId ?? "campus"}` }}
         emptyTitle="No scholarship records"
         emptyDescription="Awaiting the scholarships backend endpoint."
         columns={[
@@ -206,6 +231,18 @@ export function FinanceExpenses() {
       <DataTable<Row>
         rows={query.data ?? []}
         rowKey={(r) => Number(r.id)}
+        filters={[
+          {
+            key: "status", label: "Status",
+            options: [
+              { label: "Pending", value: "pending" },
+              { label: "Paid", value: "paid" },
+              { label: "Approved", value: "approved" },
+            ],
+            predicate: (row, value) => String(row.status ?? "").toLowerCase().includes(value),
+          },
+        ]}
+        exportCsv={{ filename: `expenses-${ws?.institutionId ?? "campus"}` }}
         emptyTitle="No expense records"
         emptyDescription="Awaiting the expenses backend endpoint."
         columns={[

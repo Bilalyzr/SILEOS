@@ -100,6 +100,7 @@ const AdministrationPlanUsage = lazyPage(() => import("@/pages/campus/ResourcesA
 const AdministrationTrustIntegrations = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationTrustIntegrations })));
 const AdministrationRoleMatrix = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationRoleMatrix })));
 const AdministrationAuditLogs = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationAuditLogs })));
+const ImpersonationAuditPage = lazyPage(() => import("@/pages/campus/ImpersonationAudit").then((m) => ({ default: m.ImpersonationAudit })));
 const BusinessServicesPage = lazyPage(() => import("@/pages/business-services"));
 // 2026-09-27 release: Adaptive Math Pilot + Connected CBSE Workspace
 const MathPilotPage = lazyPage(() => import("@/pages/student/math-pilot"));
@@ -1471,6 +1472,7 @@ function App() {
                         <Route path="/administration/trust-integrations" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.trust.manage"><AdministrationTrustIntegrations /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/role-matrix" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.rolematrix.manage"><AdministrationRoleMatrix /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/audit-logs" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.auditlogs.view"><AdministrationAuditLogs /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration/impersonation-audit" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.impersonation.view"><ImpersonationAuditPage /></RbacProtectedRoute></CampusRoute>} />
                         <Route
                           path="/institutions"
                           element={<CampusRoute><InstitutionsPage /></CampusRoute>}

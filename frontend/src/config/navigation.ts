@@ -24,6 +24,7 @@ import {
   FolderOpen,
   Megaphone,
   GraduationCap,
+  Eye,
   Layers,
   ScrollText,
   ShieldCheck,
@@ -234,6 +235,7 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
       { key: 'admin-trust', label: 'Trust & integrations', icon: ShieldCheck, route: '/administration/trust-integrations', permission: 'administration.trust.manage' },
       { key: 'admin-rolematrix', label: 'Role matrix', icon: Users, route: '/administration/role-matrix', permission: 'administration.rolematrix.manage' },
       { key: 'admin-auditlogs', label: 'Audit logs', icon: ScrollText, route: '/administration/audit-logs', permission: 'administration.auditlogs.view' },
+      { key: 'admin-impersonation', label: 'Impersonation audit', icon: Eye, route: '/administration/impersonation-audit', permission: 'administration.impersonation.view' },
     ],
   },
 ];

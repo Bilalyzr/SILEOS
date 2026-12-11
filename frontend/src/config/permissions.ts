@@ -149,6 +149,7 @@ const MODULE_PAGES: Record<CampusModule, PermissionSpec> = {
     trust: ['view', 'manage'],
     rolematrix: ['view', 'manage'],
     auditlogs: ['view'],
+    impersonation: ['view'],
     campussettings: ['view', 'edit'],
   },
 };

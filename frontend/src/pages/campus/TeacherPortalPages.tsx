@@ -78,6 +78,7 @@ export function TeacherCourses() {
         rowKey={(r) => Number(r.id)}
         searchKeys={["title", "name"]}
         searchPlaceholder="Search courses…"
+        exportCsv={{ filename: `my-courses-${ws?.institutionId ?? "campus"}` }}
         emptyTitle="No assigned courses"
         columns={[
           { key: "title", header: "Course", render: (r) => String(r.title ?? r.name ?? "—") },
@@ -113,6 +114,17 @@ export function TeacherBatches() {
         rowKey={(r) => Number(r.id)}
         searchKeys={["name", "email"]}
         searchPlaceholder="Search students…"
+        filters={[
+          {
+            key: "status", label: "Status",
+            options: [
+              { label: "Active", value: "active" },
+              { label: "Suspended", value: "suspended" },
+            ],
+            predicate: (row, value) => String(row.status ?? "").toLowerCase().includes(value),
+          },
+        ]}
+        exportCsv={{ filename: `my-students-${ws?.institutionId ?? "campus"}` }}
         emptyTitle="No students"
         columns={[
           { key: "name", header: "Student" },
@@ -147,6 +159,18 @@ export function TeacherExams() {
         rowKey={(r) => Number(r.id)}
         searchKeys={["title", "name"]}
         searchPlaceholder="Search exams…"
+        filters={[
+          {
+            key: "status", label: "Status",
+            options: [
+              { label: "Draft", value: "draft" },
+              { label: "Published", value: "published" },
+              { label: "Completed", value: "completed" },
+            ],
+            predicate: (row, value) => String(row.status ?? "").toLowerCase().includes(value),
+          },
+        ]}
+        exportCsv={{ filename: `exams-marks-${ws?.institutionId ?? "campus"}` }}
         emptyTitle="No exams"
         columns={[
           { key: "title", header: "Exam", render: (r) => String(r.title ?? r.name ?? "—") },

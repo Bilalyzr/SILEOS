@@ -111,6 +111,23 @@ export function HostelResidents() {
       <DataTable<Row>
         rows={query.data ?? []}
         rowKey={(r) => Number(r.member_id)}
+        filters={[
+          {
+            key: "block", label: "Block",
+            options: Array.from(new Set((query.data ?? []).map((r) => String(r.block ?? "")).filter(Boolean))).map((b) => ({ label: b, value: b })),
+            predicate: (row, value) => String(row.block ?? "") === value,
+          },
+          {
+            key: "fee_status", label: "Hostel fee",
+            options: [
+              { label: "Paid", value: "paid" },
+              { label: "Pending", value: "pending" },
+              { label: "Partial", value: "partial" },
+            ],
+            predicate: (row, value) => String(row.fee_status ?? "").toLowerCase().includes(value),
+          },
+        ]}
+        exportCsv={{ filename: `residents-${ws?.institutionId ?? "campus"}` }}
         emptyTitle="No residents"
         emptyDescription="Awaiting the residents backend endpoint."
         columns={[
@@ -192,6 +209,18 @@ export function HostelGatePasses() {
         rowKey={(r) => r.id}
         searchKeys={["student", "kind"]}
         searchPlaceholder="Search student…"
+        filters={[
+          {
+            key: "status", label: "Status",
+            options: [
+              { label: "Pending", value: "pending" },
+              { label: "Approved", value: "approved" },
+              { label: "Rejected", value: "rejected" },
+            ],
+            predicate: (row, value) => String(row.status ?? "").toLowerCase().includes(value),
+          },
+        ]}
+        exportCsv={{ filename: `gate-passes-${ws?.institutionId ?? "campus"}` }}
         emptyTitle="No gate passes"
         columns={[
           { key: "student", header: "Student" },

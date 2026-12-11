@@ -57,6 +57,25 @@ function ApplicationsTable({ institutionId }: { institutionId: number }) {
       rowKey={(r) => Number(r.id)}
       searchKeys={["name", "program", "stage"]}
       searchPlaceholder="Search applications…"
+      filters={[
+        {
+          key: "stage", label: "Stage",
+          options: [
+            { label: "Submitted", value: "submitted" },
+            { label: "Verified", value: "verified" },
+            { label: "Approved", value: "approved" },
+            { label: "Rejected", value: "rejected" },
+          ],
+          predicate: (row, value) =>
+            String(row.stage ?? row.status ?? "").toLowerCase().includes(value),
+        },
+        {
+          key: "program", label: "Program",
+          options: Array.from(new Set((query.data ?? []).map((r) => String(r.program ?? "")).filter(Boolean))).map((p) => ({ label: p, value: p })),
+          predicate: (row, value) => String(row.program ?? "") === value,
+        },
+      ]}
+      exportCsv={{ filename: `applications-${institutionId}` }}
       emptyTitle="No applications"
       columns={columns}
     />
@@ -115,6 +134,19 @@ export function AdmissionsInquiries() {
       actions={<PendingNotice apiMarker="admissionsWorkspace.inquiries" />}>
       <DataTable<Row>
         rows={query.data ?? []} rowKey={(r) => Number(r.id)}
+        filters={[
+          {
+            key: "status", label: "Status",
+            options: [
+              { label: "New", value: "new" },
+              { label: "Contacted", value: "contacted" },
+              { label: "Converted", value: "converted" },
+              { label: "Closed", value: "closed" },
+            ],
+            predicate: (row, value) => String(row.status ?? "").toLowerCase().includes(value),
+          },
+        ]}
+        exportCsv={{ filename: `inquiries-${ws?.institutionId ?? "campus"}` }}
         emptyTitle="No inquiries" emptyDescription="Awaiting the inquiries backend endpoint."
         columns={[
           { key: "contact", header: "Contact" },

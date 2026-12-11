@@ -4,10 +4,11 @@
  * declarative {key, header, render?}.
  */
 import * as React from "react";
-import { Search } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import { Pagination } from "@/components/ui/pagination";
 import { SkeletonRow } from "@/components/dashboard/primitives";
 import { CampusOsEmpty } from "@/components/institutions/CampusOsPrimitives";
+import { toCsv, downloadCsv } from "./ExportCsvButton";
 
 export interface DataTableColumn<T> {
   key: string;
@@ -45,6 +46,10 @@ export interface DataTableProps<T> {
   loading?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
+  /** Renders an Export CSV button for the currently filtered rows. */
+  exportCsv?: { filename: string };
+  /** Extra toolbar actions rendered after filters (e.g. custom exports). */
+  toolbarExtra?: React.ReactNode;
   /** Stable row id. */
   rowKey: (row: T) => React.Key;
   onRowClick?: (row: T) => void;
@@ -60,6 +65,8 @@ export function DataTable<T>({
   loading = false,
   emptyTitle = "Nothing here yet",
   emptyDescription,
+  exportCsv,
+  toolbarExtra,
   rowKey,
   onRowClick,
 }: DataTableProps<T>) {
@@ -72,6 +79,8 @@ export function DataTable<T>({
   }, [query, rows, ...filters.map((f) => filterValues[f.key])]);
 
   const visibleColumns = columns.filter((c) => !c.hide);
+  /** undefined → search across all visible column keys; [] → no search box. */
+  const hasSearch = searchKeys === undefined ? visibleColumns.length > 0 : searchKeys.length > 0;
 
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -95,11 +104,23 @@ export function DataTable<T>({
   const safePage = Math.min(page, totalPages);
   const pageRows = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
+  /** CSV of the currently filtered rows — matches exactly what is on screen. */
+  const exportFiltered = () => {
+    const headers = visibleColumns.map((c) => c.header);
+    const body = filtered.map((row) =>
+      visibleColumns.map((c) => {
+        if (c.render && c.searchValue) return c.searchValue(row);
+        return (row as Record<string, unknown>)[c.key];
+      }),
+    );
+    downloadCsv(exportCsv?.filename ?? "export", toCsv(headers, body));
+  };
+
   return (
     <div className="space-y-3" data-testid="data-table">
-      {(searchKeys !== null || filters.length > 0) && (
+      {(hasSearch || filters.length > 0 || exportCsv || toolbarExtra) && (
         <div className="flex flex-wrap items-center gap-2">
-          {searchKeys !== null && (
+          {hasSearch && (
             <label className="relative block flex-1 min-w-52">
               <span className="sr-only">Search</span>
               <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
@@ -130,6 +151,19 @@ export function DataTable<T>({
               </select>
             </label>
           ))}
+          {exportCsv ? (
+            <button
+              type="button"
+              onClick={exportFiltered}
+              disabled={filtered.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-pill border border-ink-900/15 bg-limestone-50 px-3 py-2 text-sm text-ink-900 transition-colors hover:bg-ink-900/5 disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label={`Export CSV (${filtered.length} rows)`}
+            >
+              <Download size={14} />
+              Export CSV
+            </button>
+          ) : null}
+          {toolbarExtra}
         </div>
       )}
 

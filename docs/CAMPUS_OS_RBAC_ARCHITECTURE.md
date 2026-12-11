@@ -2,6 +2,39 @@
 
 Status: 2026-12-10. Describes the code as it is, with the open issues listed in section 7.
 
+## Answers implementation (2026-12-11)
+
+The 35-question Answers doc was applied:
+
+- **Filters + CSV exports everywhere they matter** — every workspace list
+  (fee accounts, dues, scholarships, expenses, inquiries, applications,
+  gate passes, residents, bus passes, trip logs, routes, drivers, fleet,
+  students, teacher courses/students/exams, People & Access) gained a
+  status/route/program filter where useful and an Export CSV button that
+  exports exactly the filtered view (`DataTable exportCsv`, `ExportCsvButton`).
+- **Impersonation, exactly like sashalms** — `POST /institutions/platform/impersonate/{id}`
+  mints the shared 30-minute, non-refreshable token. camp_superadmin may open
+  any campus account except another admin-tier account; camp_admin only
+  strictly-lower accounts inside their own campus. No written reason required.
+  Anti-chaining rides on `_impersonated_by`; exit reuses the idempotent
+  `POST /admin/impersonate/end`. The UI: View-as button in People & Access
+  (confirm-gated), red session banner in the campus shell, sessionStorage
+  stash/restore via the shared auth store (`startCampusImpersonation`).
+- **Impersonation audit** — platform-level only (`admin_impersonation_logs`),
+  never in a campus audit trail. `GET /institutions/platform/impersonation-logs`
+  (camp_superadmin-only) lazily closes stale sessions at token expiry and
+  supports all/open/stale/closed filters + CSV export at
+  `/administration/impersonation-audit`.
+- **Superadmin platform rollup** — `GET /institutions/platform/rollup` feeds the
+  extra KPI band (campuses/members/students/staff/pending invites) shown only to
+  the camp_superadmin on the executive overview (`PlatformRollup`).
+- **Owner + one delegate** — `assert_admin_delegate_cap` refuses a second active
+  admin membership or a second pending admin invitation per campus (invite,
+  promotion and Camp-ID minting paths).
+- **Finance approve on scholarships** — `finance.scholarships.manage` already in
+  the finance set; the Approve action is gated by it (backend endpoint pending).
+
+
 ## 1. The seven roles
 
 One canonical key per login account (`CampusRoleKey`, `frontend/src/config/roles.ts`).

@@ -1,6 +1,8 @@
 """Membership-scoped institution APIs. No platform-role bypass."""
 import csv
 import io
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
@@ -22,12 +24,14 @@ from app.schemas.institution import (
     ParentChildLink,
 )
 from app.models.institution import (
+    InstitutionAudit,
     InstitutionInvite,
     InstitutionBatchMember,
+    InstitutionMember,
     InstitutionPlanRequest,
     Institution,
 )
-from app.models.user import User
+from app.models.user import AdminImpersonationLog, User
 
 router = APIRouter()
 CurrentUser = Depends(AuthService.get_current_active_user)
@@ -86,6 +90,237 @@ def review_request(
     )
     svc.save(db)
     return {"status": row.status}
+
+
+# ---------------------------------------------------------------------------
+# Campus impersonation (Answers doc 2026-12-11: exactly like sashalms)
+#
+#   - camp_superadmin may open ANY campus account except another
+#     camp_superadmin (same hard block as the LMS superadmin router).
+#   - camp_admin may open only strictly-lower accounts INSIDE THEIR OWN
+#     campus (owner + delegate cannot open each other).
+#   - 30-minute, non-refreshable token; no written reason required.
+#   - Sessions are recorded ONLY in the platform-level
+#     admin_impersonation_logs table (never in a campus audit trail).
+#   - Exit reuses the shared POST /admin/impersonate/end (idempotent).
+# ---------------------------------------------------------------------------
+CAMP_IMPERSONATORS = ("camp_superadmin", "camp_admin")
+_CAMP_IMPERSONATION_TARGETS_FORBIDDEN = ("camp_superadmin", "camp_admin")
+
+
+@router.get("/platform/rollup")
+def platform_rollup(db: Session = Depends(get_db), user=CurrentUser):
+    """Platform-wide multi-campus rollup (Answers: the Superadmin gets extra
+    KPIs scoped to their platform-wide access). Camp-superadmin only."""
+    if user.role not in svc.PLATFORM_ADMIN_ROLES:
+        raise HTTPException(403, "Campus superadmin access required.")
+
+    from sqlalchemy import func
+
+    active = InstitutionMember.status == "active"
+    campuses = db.query(func.count(Institution.id)).scalar() or 0
+    members = db.query(func.count(InstitutionMember.id)).filter(active).scalar() or 0
+    students = (
+        db.query(func.count(InstitutionMember.id))
+        .filter(active, InstitutionMember.role == "student")
+        .scalar()
+        or 0
+    )
+    staff = (
+        db.query(func.count(InstitutionMember.id))
+        .filter(
+            active,
+            InstitutionMember.role.in_(("teacher", "finance", "warden", "transport", "manager")),
+        )
+        .scalar()
+        or 0
+    )
+    pending_invites = (
+        db.query(func.count(InstitutionInvite.id))
+        .filter(InstitutionInvite.status == "pending")
+        .scalar()
+        or 0
+    )
+    return {
+        "campuses": campuses,
+        "members": members,
+        "students": students,
+        "staff": staff,
+        "pending_invites": pending_invites,
+    }
+
+
+@router.get("/platform/impersonation-logs")
+def campus_impersonation_logs(
+    status: str = "all",
+    limit: int = 200,
+    db: Session = Depends(get_db),
+    user=CurrentUser,
+):
+    """Platform-level impersonation audit — camp_superadmin only.
+
+    Lazily closes stale open sessions (their 30-minute token is dead) so
+    "open" always means a session that could still be live. `status`
+    filters: all | open | stale | closed.
+    """
+    if user.role not in svc.PLATFORM_ADMIN_ROLES:
+        raise HTTPException(403, "Campus superadmin access required.")
+
+    from app.core.security import IMPERSONATION_TOKEN_EXPIRE_MINUTES
+
+    cutoff = svc.utc(datetime.now(timezone.utc)) - timedelta(
+        minutes=IMPERSONATION_TOKEN_EXPIRE_MINUTES
+    )
+    stale_rows = (
+        db.query(AdminImpersonationLog)
+        .filter(
+            AdminImpersonationLog.ended_at.is_(None),
+            AdminImpersonationLog.started_at < cutoff,
+        )
+        .all()
+    )
+    for row in stale_rows:
+        row.ended_at = svc.utc(row.started_at) + timedelta(
+            minutes=IMPERSONATION_TOKEN_EXPIRE_MINUTES
+        )
+    if stale_rows:
+        svc.save(db)
+
+    rows = (
+        db.query(AdminImpersonationLog)
+        .order_by(AdminImpersonationLog.id.desc())
+        .limit(500)
+        .all()
+    )
+    user_ids = {r.admin_user_id for r in rows} | {r.target_user_id for r in rows}
+    users = {
+        u.id: u for u in db.query(User).filter(User.id.in_(user_ids or {0})).all()
+    }
+    campus_by_user: dict = {}
+    for member, inst in (
+        db.query(InstitutionMember, Institution)
+        .join(Institution, Institution.id == InstitutionMember.institution_id)
+        .filter(InstitutionMember.user_id.in_(user_ids or {0}))
+        .all()
+    ):
+        campus_by_user.setdefault(member.user_id, inst.name)
+
+    out = []
+    for row in rows:
+        admin = users.get(row.admin_user_id)
+        target = users.get(row.target_user_id)
+        started = svc.utc(row.started_at)
+        ended = svc.utc(row.ended_at) if row.ended_at else None
+        if ended is None:
+            row_status = "open"
+        elif (ended - started).total_seconds() >= (IMPERSONATION_TOKEN_EXPIRE_MINUTES - 1) * 60:
+            row_status = "stale"  # lazily closed at token expiry
+        else:
+            row_status = "closed"
+        if status != "all" and row_status != status:
+            continue
+        out.append(
+            {
+                "id": row.id,
+                "actor_role": row.actor_role or "admin",
+                "admin_email": admin.user_email if admin else str(row.admin_user_id),
+                "admin_name": (admin.display_name if admin else "") or "",
+                "target_email": target.user_email if target else str(row.target_user_id),
+                "target_name": (target.display_name if target else "") or "",
+                "target_role": target.role if target else "",
+                "target_campus": campus_by_user.get(row.target_user_id, "—"),
+                "started_at": started.isoformat(),
+                "ended_at": ended.isoformat() if ended else None,
+                "duration_min": (
+                    round((ended - started).total_seconds() / 60, 1) if ended else None
+                ),
+                "status": row_status,
+                "reason": row.reason,
+            }
+        )
+        if len(out) >= max(1, min(limit, 500)):
+            break
+    return out
+
+
+@router.post("/platform/impersonate/{target_user_id}")
+def campus_impersonate(
+    target_user_id: int,
+    payload: Optional[Dict[str, Any]] = None,
+    db: Session = Depends(get_db),
+    user=CurrentUser,
+):
+    """Open a 30-minute session as a campus account (camp_superadmin or
+    camp_admin). No reason required. Anti-chaining is enforced the same
+    way as the LMS routers (a session cannot start another session)."""
+    if user.role not in CAMP_IMPERSONATORS:
+        raise HTTPException(
+            403, "Only the Campus superadmin or a Campus admin can open sessions."
+        )
+    if getattr(user, "_impersonated_by", None) is not None:
+        raise HTTPException(
+            403, "Impersonation sessions cannot start another impersonation."
+        )
+    target = db.query(User).filter(User.id == target_user_id).first()
+    if not target or not target.is_active:
+        raise HTTPException(404, "Target user not found.")
+    if target.id == user.id:
+        raise HTTPException(400, "You cannot open a session on your own account.")
+    # Hard block on admin-tier targets (mirrors the LMS invariant). The UI
+    # keeps this path out of reach; the API refuses cleanly — the site must
+    # never wedge because of it.
+    if target.role in _CAMP_IMPERSONATION_TARGETS_FORBIDDEN:
+        raise HTTPException(403, "Campus admin accounts cannot be impersonated.")
+    if user.role == "camp_admin":
+        administered = {
+            m.institution_id
+            for m in db.query(InstitutionMember)
+            .filter(
+                InstitutionMember.user_id == user.id,
+                InstitutionMember.role.in_(("owner", "admin")),
+                InstitutionMember.status == "active",
+            )
+            .all()
+        }
+        target_campuses = {
+            m.institution_id
+            for m in db.query(InstitutionMember)
+            .filter(
+                InstitutionMember.user_id == target.id,
+                InstitutionMember.status == "active",
+            )
+            .all()
+        }
+        if not administered & target_campuses:
+            raise HTTPException(
+                403, "You can only open sessions inside your own campus."
+            )
+
+    from app.core.security import create_impersonation_token
+
+    log_row = AdminImpersonationLog(
+        admin_user_id=user.id,
+        target_user_id=target.id,
+        started_at=datetime.now(timezone.utc),
+        actor_role=user.role,
+        reason=(payload or {}).get("reason") if isinstance(payload, dict) else None,
+    )
+    db.add(log_row)
+    svc.save(db)
+
+    token = create_impersonation_token(target_user_id=target.id, admin_id=user.id)
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "expires_in": 30 * 60,
+        "target": {
+            "id": target.id,
+            "display_name": target.display_name,
+            "role": target.role,
+            "email": target.user_email,
+        },
+        "log_id": log_row.id,
+    }
 
 
 @router.get("")

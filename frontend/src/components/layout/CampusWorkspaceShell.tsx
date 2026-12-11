@@ -18,6 +18,8 @@ import { Building2, LayoutDashboard } from "lucide-react";
 import type { SidebarItem } from "@/components/dashboard/DashboardSidebar";
 import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import { BedDouble, Bus, Wallet, type LucideIcon } from "lucide-react";
+import { CampusImpersonationBanner } from "@/components/campus/CampusImpersonationBanner";
+import { isImpersonating } from "@/store/auth";
 import { hasPermission, type PermissionKey } from "@/config/permissions";
 import {
   TEACHER_PORTAL_BRANCH,
@@ -165,6 +167,8 @@ export function CampusWorkspaceShell({
 
   return (
     <div data-role-preview={isDev && preview ? preview : undefined}>
+      <CampusImpersonationBanner />
+      {isImpersonating() ? <div aria-hidden className="h-10" /> : null}
       {isDev ? (
         <div className="flex items-center gap-2 border-b border-ink-900/10 bg-limestone-100 px-4 py-1.5 text-xs text-ink-600">
           <span className="font-mono uppercase tracking-wider">Preview as</span>

@@ -108,12 +108,21 @@ def test_non_members_get_404(rule, world, client, as_user):
     assert call(client, method, f"{ROOT}/{iid}{path}", body).status_code == 404
 
 
-def test_only_owner_can_create_camp_admin(world, client, as_user):
+def test_only_owner_can_create_camp_admin(world, client, as_user, db):
     iid, users = world
     body = {"full_name": "New Admin", "email": "newadmin@college.edu", "role": "admin"}
     as_user(users["admin"])
     refused = client.post(f"{ROOT}/{iid}/accounts", json=body)
     assert refused.status_code == 403
+    # Owner + one delegate (2026-12-11): while the delegate seat is held,
+    # even the owner cannot mint a second Camp-Admin.
+    as_user(users["owner"])
+    held = client.post(f"{ROOT}/{iid}/accounts", json=body)
+    assert held.status_code == 409, held.text
+    db.query(InstitutionMember).filter_by(
+        institution_id=iid, role="admin"
+    ).update({"status": "suspended"})
+    db.commit()
     as_user(users["owner"])
     assert client.post(f"{ROOT}/{iid}/accounts", json=body).status_code == 201
 
@@ -140,10 +149,18 @@ def test_platform_plan_queue_is_camp_superadmin_only(world, client, as_user, mak
     assert client.get(f"{ROOT}/platform/plan-requests").status_code == 200
 
 
-def test_camp_superadmin_has_owner_powers_everywhere(world, client, as_user, make_user):
+def test_camp_superadmin_has_owner_powers_everywhere(world, client, as_user, make_user, db):
     iid, _ = world
     as_user(make_user(role="camp_superadmin", email="platform2@perm.edu"))
     body = {"full_name": "Platform Made", "email": "pm@college.edu", "role": "admin"}
+    # The delegate seat is already held in this campus (Owner + one delegate);
+    # free it and the platform admin still mints with owner-level power.
+    held = client.post(f"{ROOT}/{iid}/accounts", json=body)
+    assert held.status_code == 409, held.text
+    db.query(InstitutionMember).filter_by(
+        institution_id=iid, role="admin"
+    ).update({"status": "suspended"})
+    db.commit()
     assert client.post(f"{ROOT}/{iid}/accounts", json=body).status_code == 201
 
 

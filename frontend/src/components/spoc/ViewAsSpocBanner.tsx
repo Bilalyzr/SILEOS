@@ -13,7 +13,7 @@ export const ViewAsSpocBanner: React.FC = () => {
   const getTargetName = useAuthStore((s) => s.getTargetName)
   const endImpersonation = useAuthStore((s) => s.endImpersonation)
 
-  const [impersonationType, setImpersonationType] = useState<'instructor' | 'company' | 'student' | 'spoc' | 'admin' | null>(null)
+  const [impersonationType, setImpersonationType] = useState<'instructor' | 'company' | 'student' | 'spoc' | 'admin' | 'campus' | null>(null)
   const [targetName, setTargetName] = useState<string | null>(null)
   const [adminEmail, setAdminEmail] = useState<string | null>(null)
   const [exiting, setExiting] = useState(false)

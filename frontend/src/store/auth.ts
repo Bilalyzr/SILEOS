@@ -30,6 +30,7 @@ interface ImpersonationTarget {
   id: number
   display_name: string
   role?: string
+  email?: string
 }
 
 // Module-level single-flight guard for token refresh. When several authed
@@ -83,7 +84,10 @@ interface AuthState {
   // above; the stash + restore path is identical, only the type label and
   // synthetic role differ. Used from the SuperAdmin admins dashboard.
   startAdminImpersonation: (adminId: number, adminName: string, adminEmail: string, impersonationToken: string) => Promise<void>
-  getImpersonationType: () => 'instructor' | 'company' | 'student' | 'spoc' | 'admin' | null
+  // Campus OS (Answers 2026-12-11): same stash/restore as the LMS flows,
+  // labelled 'campus' so the campus banner handles the exit redirect.
+  startCampusImpersonation: (target: ImpersonationTarget, impersonationToken: string) => Promise<void>
+  getImpersonationType: () => 'instructor' | 'company' | 'student' | 'spoc' | 'admin' | 'campus' | null
   getTargetName: () => string | null
   endImpersonation: () => boolean
   isImpersonating: () => boolean
@@ -471,6 +475,56 @@ export const useAuthStore = create<AuthState>()(
         })
 
         // Immediately fetch the real user data with the impersonation token
+        try {
+          const { authAPI } = await import('@/api/auth')
+          const response = await authAPI.getCurrentUser(impersonationToken)
+          set({
+            user: response.user,
+            profile: response.profile,
+            instructorProfile: response.instructorProfile,
+          })
+        } catch (error) {
+          console.error('Failed to fetch impersonated user data:', error)
+        }
+      },
+
+      // startCampusImpersonation: identical stash/restore to the LMS flows;
+      // the synthetic user carries the target's camp_* role so the Campus OS
+      // RBAC engine (usePermission → hasHierarchicalPermission) scopes every
+      // page to the impersonated account automatically.
+      startCampusImpersonation: async (target, impersonationToken) => {
+        const state = get()
+        try {
+          if (state.accessToken) sessionStorage.setItem(ADMIN_STASH_KEYS.access, state.accessToken)
+          if (state.refreshToken) sessionStorage.setItem(ADMIN_STASH_KEYS.refresh, state.refreshToken)
+          if (state.user) sessionStorage.setItem(ADMIN_STASH_KEYS.user, JSON.stringify(state.user))
+          if (state.profile) sessionStorage.setItem(ADMIN_STASH_KEYS.profile, JSON.stringify(state.profile))
+          sessionStorage.setItem(ADMIN_STASH_KEYS.impersonationType, 'campus')
+          sessionStorage.setItem(ADMIN_STASH_KEYS.targetName, target.display_name)
+        } catch (e) {
+          console.error('Failed to stash admin session for campus impersonation:', e)
+        }
+
+        const impersonatedUser = {
+          ...(state.user || ({} as any)),
+          id: target.id,
+          display_name: target.display_name,
+          user_email: (target as any).email || '',
+          email: (target as any).email || '',
+          role: (target.role || 'student') as any,
+        } as unknown as User
+
+        set({
+          user: impersonatedUser,
+          profile: null,
+          instructorProfile: null,
+          accessToken: impersonationToken,
+          refreshToken: null,
+          isAuthenticated: true,
+        })
+
+        // Pull the target's real profile with the impersonation token so the
+        // Campus workspace shell resolves their institution + role cleanly.
         try {
           const { authAPI } = await import('@/api/auth')
           const response = await authAPI.getCurrentUser(impersonationToken)
