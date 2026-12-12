@@ -27,6 +27,7 @@ interface Node {
   size: number;
 }
 
+const SHARED_SHAPE_MIX = 0;
 const ORANGE = "253,186,116";
 const TEAL = "45,212,191";
 
@@ -80,7 +81,9 @@ export function GatewayCanvas({
     let raf = 0;
     let last = performance.now();
     let glowLevel = 0;
-    let shapeMix = modeRef.current === "signup" ? 1 : 0;
+    // Both sign-in and create account hold the ∞ learning path (shapeMix 0).
+    // Set SHARED_SHAPE_MIX to 1 to bring back the Knowledge Triad rose on create account.
+    let shapeMix = SHARED_SHAPE_MIX;
     const mouse = { x: -9999, y: -9999, on: false };
 
     // Pre-rendered soft glow sprite (cheap bloom)
@@ -100,11 +103,13 @@ export function GatewayCanvas({
     // the right), upper middle on narrow screens.
     const frame = () => {
       const wide = W >= 1024;
-      const cx = wide ? W * 0.36 : W * 0.5;
+      const cx = wide ? W * 0.34 : W * 0.5;
       // Narrow screens: the shape floats in the band between the top bar
       // and the headline, clear of the form.
-      const cy = wide ? H * 0.52 : Math.min(H * 0.17, 150);
-      const scale = wide ? Math.min(W * 0.3, H * 0.42) : Math.min(W * 0.4, 150);
+      // Wide: the headline and legend sit bottom-left, so the shape lives in
+      // the upper part of the left column, clear of the text.
+      const cy = wide ? H * 0.38 : Math.min(H * 0.17, 150);
+      const scale = wide ? Math.min(W * 0.26, H * 0.34) : Math.min(W * 0.4, 150);
       return { cx, cy, scale };
     };
 
@@ -117,8 +122,10 @@ export function GatewayCanvas({
       return [cx + (x + n.jx) * scale, cy + (y + n.jy) * scale];
     };
 
+    const nodeCount = () => (W >= 1024 ? 110 : W >= 640 ? 76 : 48);
+
     const build = () => {
-      const count = W >= 1024 ? 110 : W >= 640 ? 76 : 48;
+      const count = nodeCount();
       nodes = Array.from({ length: count }, (_, i) => {
         const n: Node = {
           t: (i + Math.random() * 0.6) / count,
@@ -147,11 +154,15 @@ export function GatewayCanvas({
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      build();
+      // Keep the live network on a resize and let the nodes glide to their new
+      // homes. Rebuilding scatters them, and the page height changes while the
+      // panel animates between sign in and create account, which made the
+      // background restart on every tab switch.
+      if (reduce || nodes.length !== nodeCount()) build();
     };
 
     const draw = (now: number, dt: number) => {
-      const target = modeRef.current === "signup" ? 1 : 0;
+      const target = SHARED_SHAPE_MIX;
       shapeMix += (target - shapeMix) * Math.min(1, dt / 520);
       if (reduce) shapeMix = target;
       glowLevel += (focusRef.current - glowLevel) * Math.min(1, dt / 260);

@@ -575,7 +575,7 @@ export const CoursesPage = () => {
 
             {/* Course Grid / List */}
             {isLoadingCourses ? (
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                 {Array.from({ length: 6 }).map((_, i) => (
                   <div
                     key={i}
@@ -595,7 +595,7 @@ export const CoursesPage = () => {
               <div
                 className={
                   viewMode === "grid"
-                    ? "grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3"
+                    ? "grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
                     : "space-y-6"
                 }
               >

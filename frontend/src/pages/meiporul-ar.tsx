@@ -457,40 +457,40 @@ export function MeiporulARPage() {
             role="dialog"
             aria-modal="true"
             aria-label={selected.title}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-3 sm:p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-sm sm:p-4"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
           >
             {/* Shared preview panel — one component renders every model, so
-                this white-to-soft-orange theme is global by construction. */}
+                this navy-header theme is global by construction. */}
             <motion.div
-              initial={{ opacity: 0, y: 24, scale: 0.97 }}
+              initial={{ opacity: 0, y: 28, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 14, scale: 0.98 }}
-              transition={{ duration: 0.22, ease: "easeOut" }}
-              className="w-full max-w-4xl overflow-hidden rounded-2xl border border-[#EAE3DD] bg-white shadow-[0_24px_64px_rgba(51,51,51,0.14)]"
+              exit={{ opacity: 0, y: 18, scale: 0.97 }}
+              transition={{ type: "spring", stiffness: 340, damping: 30 }}
+              className="w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-300/30 bg-white shadow-[0_24px_64px_rgba(15,26,46,0.5)]"
             >
-              <div className="border-b border-[#EAE3DD] bg-gradient-to-b from-white to-[#FFE8D6]">
+              <div className="bg-gradient-to-br from-[#17233A] via-[#1e2d48] to-[#2c4166]">
                 {/* Column-reverse on mobile: controls sit above the text and
                     the title keeps the full row width instead of wrapping
                     into a sliver beside the buttons. */}
                 <div className="flex flex-col-reverse items-start justify-between gap-4 p-6 sm:flex-row">
                   <motion.div
                     key={`head-${selected.id}`}
-                    initial={{ opacity: 0, x: 14 }}
+                    initial={{ opacity: 0, x: 18 }}
                     animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.22, ease: "easeOut" }}
+                    transition={{ duration: 0.25, ease: "easeOut" }}
                     className="min-w-0"
                   >
-                    <span className="font-mono text-label uppercase tracking-widest text-[#E99552]">
+                    <span className="font-mono text-label uppercase tracking-widest text-[#fdba74]">
                       {selected.category}
                     </span>
-                    <h2 className="mt-1 font-display text-2xl font-normal text-[#333333]">
+                    <h2 className="mt-1 font-display text-2xl font-normal text-white">
                       {selected.title}
                     </h2>
-                    <p className="mt-1 text-sm text-[#666666]">
+                    <p className="mt-1 text-sm text-slate-300">
                       {selected.description}
                     </p>
                   </motion.div>
@@ -499,7 +499,7 @@ export function MeiporulARPage() {
                       type="button"
                       aria-label="Previous model"
                       onClick={() => stepModel(-1)}
-                      className="grid size-9 place-items-center rounded-pill border border-[#EAE3DD] bg-white text-[#E99552] transition-colors duration-200 hover:border-[#E99552] hover:bg-[#FFF9F4] active:scale-95"
+                      className="grid size-9 place-items-center rounded-pill border border-white/30 bg-white/10 text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-white hover:text-[#17233A] hover:shadow-[0_6px_16px_rgba(15,26,46,0.35)] active:scale-95"
                     >
                       <ChevronLeft size={16} />
                     </button>
@@ -507,7 +507,7 @@ export function MeiporulARPage() {
                       type="button"
                       aria-label="Next model"
                       onClick={() => stepModel(1)}
-                      className="grid size-9 place-items-center rounded-pill border border-[#EAE3DD] bg-white text-[#E99552] transition-colors duration-200 hover:border-[#E99552] hover:bg-[#FFF9F4] active:scale-95"
+                      className="grid size-9 place-items-center rounded-pill border border-white/30 bg-white/10 text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-white hover:text-[#17233A] hover:shadow-[0_6px_16px_rgba(15,26,46,0.35)] active:scale-95"
                     >
                       <ChevronRight size={16} />
                     </button>
@@ -515,7 +515,7 @@ export function MeiporulARPage() {
                       type="button"
                       aria-label="Close"
                       onClick={() => setSelectedIndex(null)}
-                      className="inline-flex items-center gap-1 rounded-pill border border-[#EAE3DD] bg-white px-3 py-1.5 font-mono text-xs uppercase text-[#E99552] transition-colors duration-200 hover:border-[#E99552] hover:bg-[#FFF9F4] active:scale-95"
+                      className="inline-flex items-center gap-1 rounded-pill border border-white/30 bg-white/10 px-3 py-1.5 font-mono text-xs uppercase text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-white hover:text-[#17233A] hover:shadow-[0_6px_16px_rgba(15,26,46,0.35)] active:scale-95"
                     >
                       <X size={14} /> Close
                     </button>
@@ -524,10 +524,10 @@ export function MeiporulARPage() {
               </div>
 
               {selected.status !== "locked" && viewerStatus === "ready" && (
-                <div className="flex justify-end border-t border-[#EAE3DD] bg-[#FFF9F4] px-6 py-3">
+                <div className="flex justify-end border-t border-slate-200 bg-gradient-to-r from-[#f4f6fa] to-white px-6 py-3">
                   <a
                     href={`/api/v1/three-d/models/${selected.id}/file`}
-                    className="inline-flex items-center gap-2 rounded-pill bg-[#E99552] px-4 py-2 font-mono text-xs uppercase text-white transition-colors duration-200 hover:bg-[#d98743] active:scale-95"
+                    className="inline-flex items-center gap-2 rounded-pill bg-[#FF7A00] px-4 py-2 font-mono text-xs uppercase text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#e66a00] hover:shadow-[0_8px_20px_rgba(23,35,58,0.25)] active:scale-95"
                     download
                   >
                     <Download size={14} /> Download model (.glb)
@@ -537,11 +537,11 @@ export function MeiporulARPage() {
               {selected.status === "locked" ? (
                 <motion.div
                   key={`body-${selected.id}`}
-                  initial={{ opacity: 0, x: 14 }}
+                  initial={{ opacity: 0, x: 18 }}
                   animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.22, ease: "easeOut" }}
+                  transition={{ duration: 0.25, ease: "easeOut" }}
                   className="overflow-y-auto p-6"
-                  style={{ maxHeight: 560 }}
+                  style={{ maxHeight: 480 }}
                 >
                   <LockedModelPreview
                     modelId={selected.id}
@@ -553,9 +553,9 @@ export function MeiporulARPage() {
               ) : viewerStatus === "ready" ? (
                 <motion.div
                   key={`viewer-${selected.id}`}
-                  initial={{ opacity: 0, x: 14 }}
+                  initial={{ opacity: 0, x: 18 }}
                   animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.22, ease: "easeOut" }}
+                  transition={{ duration: 0.25, ease: "easeOut" }}
                 >
                   <model-viewer
                     src={
@@ -573,27 +573,27 @@ export function MeiporulARPage() {
                     exposure="1.15"
                     // Sizing must be inline: React drops className on this
                     // custom element, and model-viewer defaults to 300x150.
-                    // clamp() keeps it responsive (320px phones → 500px desktop).
+                    // clamp() keeps it responsive (280px phones → 400px desktop), capped at 52vh.
                     style={{
                       width: "100%",
-                      height: "clamp(320px, 42vw, 500px)",
-                      background: "radial-gradient(circle at 50% 35%, #fdfdfd, #e6e4e1)",
+                      height: "min(clamp(280px, 36vw, 400px), 52vh)",
+                      background: "radial-gradient(circle at 50% 35%, #8a93a0, #454c58)",
                     }}
                   />
                 </motion.div>
               ) : viewerStatus === "error" ? (
                 <div className="flex h-[320px] flex-col items-center justify-center gap-3 bg-white px-6 text-center sm:h-[420px] lg:h-[500px]">
-                  <AlertTriangle className="size-10 text-[#E99552]" />
-                  <p className="font-display text-2xl text-[#333333]">
+                  <AlertTriangle className="size-10 text-[#FF7A00]" />
+                  <p className="font-display text-2xl text-[#2b1608]">
                     The 3D viewer couldn&apos;t load
                   </p>
-                  <p className="max-w-md text-sm text-[#666666]">
+                  <p className="max-w-md text-sm text-[#7a5a3a]">
                     You can still download the .glb mesh file and inspect it in
                     any 3D or AR viewer.
                   </p>
                   <a
                     href={`/api/v1/three-d/models/${selected.id}/file`}
-                    className="mt-2 inline-flex items-center gap-2 rounded-pill bg-[#E99552] px-5 py-2.5 font-mono text-xs uppercase text-white transition-colors duration-200 hover:bg-[#d98743] active:scale-95"
+                    className="mt-2 inline-flex items-center gap-2 rounded-pill bg-[#FF7A00] px-5 py-2.5 font-mono text-xs uppercase text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#e66a00] hover:shadow-[0_8px_20px_rgba(23,35,58,0.25)] active:scale-95"
                     download
                   >
                     <Download size={14} /> Download model (.glb)
@@ -601,8 +601,8 @@ export function MeiporulARPage() {
                 </div>
               ) : (
                 <div className="flex h-[320px] w-full flex-col items-center justify-center gap-4 bg-white sm:h-[420px] lg:h-[500px]">
-                  <div className="size-10 animate-spin rounded-pill border-2 border-[#E99552] border-t-transparent" />
-                  <p className="font-mono text-xs uppercase text-[#666666]">
+                  <div className="size-10 animate-spin rounded-pill border-2 border-[#FF7A00] border-t-transparent" />
+                  <p className="font-mono text-xs uppercase text-[#8a5a2b]">
                     Loading 3D viewer…
                   </p>
                 </div>

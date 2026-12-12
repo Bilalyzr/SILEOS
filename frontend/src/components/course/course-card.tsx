@@ -137,12 +137,12 @@ export const CourseCard: React.FC<CourseCardProps> = ({
     <Link to={`/courses/${courseRef}`} className="group block h-full">
       <Card
         className={cn(
-          "relative flex h-full flex-col overflow-hidden rounded-2xl glass-panel transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_18px_44px_rgba(249,115,22,0.18)] hover:border-orange-200",
+          "relative mx-auto flex h-full w-full max-w-sm flex-col overflow-hidden rounded-2xl glass-panel transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_18px_44px_rgba(249,115,22,0.18)] hover:border-orange-200",
           className
         )}
       >
         <div className="relative">
-          <div className="aspect-video overflow-hidden" style={{ aspectRatio: "16 / 9" }}>
+          <div className="overflow-hidden" style={{ aspectRatio: "2 / 1" }}>
             <img
               src={thumbSrc}
               alt={course.post_title}
@@ -158,7 +158,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           </div>
 
           {/* Gradient scrim for badge/label legibility */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-secondary-900/60 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-secondary-900/60 to-transparent" />
 
           {/* Video overlay */}
           {course.course_intro_video && (
@@ -205,9 +205,9 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           )}
         </div>
 
-        <CardContent className="flex flex-1 flex-col p-5">
+        <CardContent className="flex flex-1 flex-col p-4">
           {/* Instructor + rating */}
-          <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-2 min-w-0">
               <Avatar size="sm">
                 <AvatarImage src={getMediaUrl(course.instructor?.avatar || course.instructor?.profile?.profile_photo)} />
@@ -227,7 +227,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 
           {/* Workshops / Hours / College (below Taught By) */}
           {((course.num_offline_workshops ?? 0) > 0 || (course.num_hours ?? 0) > 0 || course.institution) && (
-            <div className="flex flex-col gap-1 mb-3 text-sm text-neutral-700 bg-primary-50/60 rounded-xl p-2.5">
+            <div className="flex flex-col gap-0.5 mb-2 text-sm text-neutral-700 bg-primary-50/60 rounded-xl p-2">
               {(course.num_offline_workshops ?? 0) > 0 && (
                 <div className="flex items-center gap-1.5">
                   <BookOpen className="w-3.5 h-3.5 text-primary-600 flex-shrink-0" />
@@ -253,12 +253,12 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           )}
 
           {/* Title */}
-          <h3 className="font-heading font-bold text-lg leading-snug mb-2 line-clamp-2 text-secondary-900 group-hover:text-primary-600 transition-colors">
+          <h3 className="font-heading font-bold text-base leading-snug mb-1.5 line-clamp-2 text-secondary-900 group-hover:text-primary-600 transition-colors">
             {course.post_title}
           </h3>
 
           {/* Description */}
-          <p className="text-sm text-neutral-600 mb-4 line-clamp-2">
+          <p className="text-sm text-neutral-600 mb-3 line-clamp-2">
             {course.post_excerpt || (course.post_content || "").replace(/<[^>]*>/g, "").slice(0, 100)}
           </p>
 
@@ -292,7 +292,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           )}
         </CardContent>
 
-        <CardFooter className="px-5 pb-5 pt-0">
+        <CardFooter className="px-4 pb-4 pt-0">
           <div className="flex items-center justify-between w-full">
             {!course.is_enrolled && (
               <div className="flex flex-col leading-none">
@@ -301,7 +301,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
                     {formatPrice(course.course_price)}
                   </span>
                 )}
-                <span className="text-xl font-extrabold text-secondary-900">
+                <span className="text-lg font-extrabold text-secondary-900">
                   {formatPrice(displayPrice)}
                 </span>
               </div>
