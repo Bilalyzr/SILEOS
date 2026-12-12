@@ -1,3 +1,4 @@
+import type { ReportFormat } from "./report-format";
 import { api } from "./axios";
 
 const root = (id: number) => `/institutions/${id}/staff`;
@@ -121,10 +122,10 @@ export const staffApi = {
     (await api.post<Substitution>(`${root(id)}/substitutions/${subId}/unassign`)).data,
   report: async (id: number, academicYear?: string) =>
     (await api.get<LeaveReport>(`${root(id)}/leave/report`, { params: { academic_year: academicYear } })).data,
-  reportCsv: async (id: number, academicYear?: string) =>
+  reportCsv: async (id: number, academicYear?: string, format: ReportFormat = "csv") =>
     (
       await api.get<Blob>(`${root(id)}/leave/report`, {
-        params: { academic_year: academicYear, format: "csv" },
+        params: { academic_year: academicYear, format },
         responseType: "blob",
       })
     ).data,

@@ -13,7 +13,7 @@ import {
 import { CampusOsError, CampusOsLoading, CampusOsMetric, CampusOsPanel as Panel } from "./CampusOsPrimitives";
 import { isManager } from "@/utils/campus-roles";
 import { useUrlFilters } from "@/hooks/use-url-filters";
-import { periodLabel } from "@/utils/campus-range";
+import { dashboardRange, localIso, periodLabel } from "@/utils/campus-range";
 import { CampusFilterBar, type FilterControl } from "./CampusFilterBar";
 import { CampusSavedViews } from "./CampusSavedViews";
 
@@ -145,19 +145,26 @@ const PREVIEWS: { key: PreviewRole | "own"; label: string }[] = [
  * The signed-in member's own dashboard (see campus_metrics.py). Owner and admin can
  * preview the finance, hostel and transport ones; a guardian can switch child.
  */
-const DEFAULTS = { period: "30", view: "own", child: "", compare: "" };
+const DEFAULTS = { period: "30", view: "own", child: "", compare: "", from: "", to: "" };
+const RANGE_PERIODS = ["this_month", "last_month", "custom"];
 
 export function RoleDashboard({ institutionId, base, role }: { institutionId: number; base: string; role?: string }) {
   const filters = useUrlFilters(DEFAULTS);
   const manager = isManager(role);
   // Anything the URL says that this role or the server would not accept falls back to the default.
-  const days = (PERIODS as readonly number[]).includes(Number(filters.values.period)) ? Number(filters.values.period) : 30;
+  const period = (PERIODS as readonly number[]).includes(Number(filters.values.period)) || RANGE_PERIODS.includes(filters.values.period) ? filters.values.period : "30";
+  const range = dashboardRange(period, filters.values.from, filters.values.to);
+  const days = (PERIODS as readonly number[]).includes(Number(period)) ? Number(period) : 30;
+  const customIncomplete = period === "custom" && !range;
   const preview: PreviewRole | "own" = manager && PREVIEWS.some((item) => item.key === filters.values.view) ? (filters.values.view as PreviewRole | "own") : "own";
   const childId = Number(filters.values.child) || undefined;
   const comparing = filters.values.compare === "previous";
   const query = useQuery({
-    queryKey: ["campus-dashboard", institutionId, preview, days, childId ?? "first", comparing],
-    queryFn: () => campusDashboardApi.get(institutionId, { role: preview === "own" ? undefined : preview, days, studentUserId: childId, compare: comparing }),
+    queryKey: ["campus-dashboard", institutionId, preview, days, range?.start ?? "", range?.end ?? "", childId ?? "first", comparing],
+    queryFn: () => campusDashboardApi.get(institutionId, { role: preview === "own" ? undefined : preview, days, studentUserId: childId, compare: comparing, start: range?.start, end: range?.end }),
+    // A half-filled custom range asks nothing yet; the page keeps showing the last answer.
+    enabled: !customIncomplete,
+    placeholderData: (previous) => previous,
   });
   const data = query.data;
   const controls = useMemo<FilterControl[]>(() => {
@@ -170,14 +177,28 @@ export function RoleDashboard({ institutionId, base, role }: { institutionId: nu
         options: data.children.map((c, index) => ({ value: index === 0 ? "" : String(c.user_id), label: c.name })),
       });
     }
-    list.push({ kind: "select", key: "period", label: "Period", options: PERIODS.map((d) => ({ value: String(d), label: periodLabel(d) })) });
+    list.push({
+      kind: "select",
+      key: "period",
+      label: "Period",
+      options: [
+        ...PERIODS.map((d) => ({ value: String(d), label: periodLabel(d) })),
+        { value: "this_month", label: "This month" },
+        { value: "last_month", label: "Last month" },
+        { value: "custom", label: "Custom range…" },
+      ],
+    });
+    if (period === "custom") {
+      const today = localIso(new Date());
+      list.push({ kind: "date", key: "from", label: "From", max: today }, { kind: "date", key: "to", label: "To", max: today });
+    }
     // Only the manager and finance dashboards have a trend to compare.
     if (data?.trends?.length) {
       list.push({ kind: "select", key: "compare", label: "Compare", options: [{ value: "", label: "No comparison" }, { value: "previous", label: "Previous period" }] });
     }
     return list;
-  }, [data?.children, data?.trends?.length]);
-  const values = { ...filters.values, compare: comparing ? "previous" : "", period: String(days), child: childId && data?.children?.[0]?.user_id !== childId ? String(childId) : "" };
+  }, [data?.children, data?.trends?.length, period]);
+  const values = { ...filters.values, compare: comparing ? "previous" : "", period, child: childId && data?.children?.[0]?.user_id !== childId ? String(childId) : "" };
   return (
     <div className="campus-os-dashboard" aria-label="Dashboard">
       {manager && (
@@ -196,11 +217,12 @@ export function RoleDashboard({ institutionId, base, role }: { institutionId: nu
           ))}
         </div>
       )}
-      <CampusFilterBar controls={controls} values={values} defaults={DEFAULTS} onChange={(patch) => filters.set(patch)} onClear={() => filters.set({ period: DEFAULTS.period, child: "", compare: "" })}
+      <CampusFilterBar controls={controls} values={values} defaults={DEFAULTS} onChange={(patch) => filters.set(patch)} onClear={() => filters.set({ period: DEFAULTS.period, child: "", compare: "", from: "", to: "" })}
         actions={<CampusSavedViews institutionId={institutionId} page="overview" values={values} defaults={DEFAULTS} skip={["view", "child"]} onApply={(patch) => filters.set(patch)} canShare={role === "owner" || role === "admin"} />}
       />
       {query.isLoading && <CampusOsLoading label="Loading your dashboard" />}
-      {(query.isError || (!query.isLoading && !data)) && <CampusOsError message="The dashboard couldn’t be loaded." retry={() => void query.refetch()} />}
+      {customIncomplete && <p className="campus-muted" role="status">Choose both dates to see this range.</p>}
+      {(query.isError || (!query.isLoading && !data && !customIncomplete)) && <CampusOsError message="The dashboard couldn’t be loaded." retry={() => void query.refetch()} />}
       {data?.empty && <p className="campus-muted">{data.empty}</p>}
       {!!data?.alerts?.length && (
         <section className="campus-os-alerts" aria-label="Needs your attention">

@@ -73,6 +73,7 @@ import {
 import { campRoleLabel, isCampOnlyRole } from "@/utils/camp-roles";
 import { CampAccountDialog } from "@/components/institutions/CampAccountDialog";
 import { CampStudentsPanel } from "@/components/institutions/CampStudentsPanel";
+import { CampusPeopleFilters } from "@/components/institutions/CampusPeopleFilters";
 import { InstitutionPlanQueue } from "@/components/institutions/InstitutionPlanQueue";
 import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import type { Role } from "@/components/dashboard/DashboardSidebar";
@@ -223,7 +224,6 @@ export default function InstitutionsPage() {
   const cache = useQueryClient();
   const [dialog, setDialog] = useState<InstitutionDialogState | null>(null);
   const [campDialog, setCampDialog] = useState(false);
-  const [search, setSearch] = useState("");
   const [reportBatch, setReportBatch] = useState("");
   const [attendanceDays, setAttendanceDays] = useState<number>(30);
   const [busy, setBusy] = useState(false);
@@ -253,14 +253,6 @@ export default function InstitutionsPage() {
   const base = `/institutions/${id}`;
   const isOpen = (key: string) =>
     section === key && visibleSections.some((s) => s.key === key);
-  const visible = <T extends { name?: string; title?: string; email?: string }>(
-    items: T[],
-  ) =>
-    items.filter((x) =>
-      `${x.name || x.title || ""} ${x.email || ""}`
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-    );
   async function refresh(created?: Institution) {
     await Promise.all([
       cache.invalidateQueries({ queryKey: ["institutions", user?.id] }),
@@ -534,7 +526,6 @@ export default function InstitutionsPage() {
               className="campus-select"
               value={id}
               onChange={(e) => {
-                setSearch("");
                 setReportBatch("");
                 navigate(`/institutions/${e.target.value}`);
               }}
@@ -719,14 +710,10 @@ export default function InstitutionsPage() {
                   Staff and students, with the right access.
                 </p>
               </div>
-              <input
-                className="campus-search"
-                aria-label="Search people"
-                placeholder="Search name or email…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
             </div>
+            <CampusPeopleFilters institutionId={inst.id} members={data.members} canShare={inst.role === "owner" || inst.role === "admin"}>
+              {(rows) => (
+                <>
             <div className="campus-table-wrap">
               <table className="campus-table">
                 <thead>
@@ -739,7 +726,7 @@ export default function InstitutionsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {visible(data.members).map((m) => (
+                  {rows.map((m) => (
                     <tr key={m.id}>
                       <td>
                         <strong>{m.name}</strong>
@@ -778,14 +765,17 @@ export default function InstitutionsPage() {
                   ))}
                 </tbody>
               </table>
-              {!visible(data.members).length && (
+              {!rows.length && (
                 <Empty
                   title="No matching people"
-                  text="Try another name or clear your search."
+                  text="Try another name or clear a filter."
                   icon={Search}
                 />
               )}
             </div>
+                </>
+              )}
+            </CampusPeopleFilters>
             {!!data.invites.length && (
               <>
                 <div className="campus-panel-heading" style={{ marginTop: 28 }}>

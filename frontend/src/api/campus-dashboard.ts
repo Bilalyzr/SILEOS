@@ -56,6 +56,10 @@ export interface ServiceDashboard {
   role: DashboardRole;
   preview: boolean;
   days: number;
+  /** Present when the dashboard was asked for a custom range. */
+  custom?: boolean;
+  start?: string;
+  end?: string;
   as_of: string;
   tiles: DashboardTile[];
   bars: DashboardBar[];
@@ -74,13 +78,16 @@ export interface DashboardQuery {
   days?: number;
   studentUserId?: number;
   compare?: boolean;
+  /** A custom range, both ends YYYY-MM-DD. Replaces `days`. */
+  start?: string;
+  end?: string;
 }
 
 export const campusDashboardApi = {
   get: async (institutionId: number, query: DashboardQuery = {}) =>
     (
       await api.get<ServiceDashboard>(`/institutions/${institutionId}/dashboard`, {
-        params: { role: query.role, days: query.days, student_user_id: query.studentUserId, compare: query.compare || undefined },
+        params: { role: query.role, days: query.days, student_user_id: query.studentUserId, compare: query.compare || undefined, start: query.start, end: query.end },
       })
     ).data,
 };

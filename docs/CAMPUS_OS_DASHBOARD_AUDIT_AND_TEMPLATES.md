@@ -525,3 +525,23 @@ Decision from the owner: reports go to **campus members only**.
 - **Outcome** of the last run (Sent, Partly sent, Not sent, Paused) with a plain note is shown on each schedule.
 - **Code:** `models/campus_action_center.py` (`CampusReportSchedule`, table `campus_report_schedules`, migration `0056`), `services/campus_report_schedules.py`, routes `/institutions/{id}/report-schedules`, run from the existing campus worker tick (same advisory lock as the other mail and reminders). `EmailService._send_smtp_email` gained an optional `attachments` argument, and `campus_export.render` was split out of `respond` so the same Excel/PDF builder serves downloads and mail.
 - **Needs before it works in production:** migration `0056` (with `0055`), and working SMTP settings. If mail is not set up the run is recorded as "Email is not set up on this server" and nothing is sent.
+
+## 15. Phase 7 status (2026-12-12)
+
+Phase 7 was not in the original plan. It took the leftovers the owner chose: section-page template, superadmin dashboard, custom date range, and the filter bar on the remaining pages.
+
+### Built
+
+**Filter bar on more pages.** *People* (search, role, status, count, saved views). *Staff*: the tab is now in the URL (`tab=approvals`), Leave approvals has status and staff-name filters with saved views, Substitutions has a status filter, and the leave report downloads as CSV, Excel or PDF (the server already supported it). The dashboard's "Leave waiting" tile and old-leave alert now open Approvals on the pending list. *Academics* was left alone: its two selects (batch, day) choose what to mark, they do not filter a list.
+
+**Custom date range.** The dashboard Period control now offers This month, Last month and Custom range (From, To). `GET /dashboard?start=&end=` replaces `days`; both dates are required, the end cannot be in the future, at most 366 days. Every figure moves together (rates, trend, payment mix, reminders), titles show the dates ("Fees collected, 01 Dec to 12 Dec"), and compare uses the same-length period before. Finance payment mix and reminders now count whole campus-local days like the trend does, instead of a rolling 24-hour window. A half-filled custom range asks nothing and says "Choose both dates".
+
+**Teacher and student tiles.** Student and guardian: "Average mark", the mean of each assessment's percentage (not points summed), shown only when marks exist. Teacher: an alert when a batch that is normally marked (3 of the last 7 days) has no attendance today.
+
+**Superadmin platform dashboard.** The existing `GET /institutions/platform/rollup` grew rather than adding a second endpoint: members active in the last 7 days, pending plan requests, and the campuses at 90% or more of their plan's member limit (fullest five listed). The old four-card strip only ever showed four of its five numbers (Pending invites was cut off); the rollup now draws two rows of four.
+
+### Decided against
+
+- **Section-page template (KPI strip on every section).** The numbers a section strip would show are the ones the role dashboard and the section's own panels already show; adding them again is the duplication Phase 1 removed. The parts that were not duplicates are done above (filters, saved views, export menu on every list). Revisit only if a section has a figure that appears nowhere else.
+- **Past-due billing on the platform dashboard.** No subscription or invoice status exists on the campus model, so there is nothing true to count.
+- **Remembered last-used filters.** A saved view does this in one click, and remembering silently would make a shared link show different things to different people.

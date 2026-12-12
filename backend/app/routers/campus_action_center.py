@@ -104,10 +104,12 @@ def dashboard(
     days: int = Query(default=30, ge=7, le=365),
     student_user_id: int | None = Query(default=None, gt=0),
     compare: bool = Query(default=False),
+    start: date | None = None,
+    end: date | None = None,
     db: Session = Depends(get_db),
     user=Current,
 ):
-    return metrics.dashboard(db, institution_id, user, role, days, student_user_id, compare)
+    return metrics.dashboard(db, institution_id, user, role, days, student_user_id, compare, start, end)
 
 
 @router.get("/{institution_id}/attendance.csv")

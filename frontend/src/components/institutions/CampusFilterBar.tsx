@@ -9,7 +9,8 @@ export type FilterOption = { value: string; label: string };
 /** One control in the bar. `key` is the filter's name in the URL. */
 export type FilterControl =
   | { kind: "select"; key: string; label: string; options: FilterOption[] }
-  | { kind: "search"; key: string; label: string; placeholder?: string };
+  | { kind: "search"; key: string; label: string; placeholder?: string }
+  | { kind: "date"; key: string; label: string; max?: string };
 
 function SearchBox({ control, value, onChange }: { control: Extract<FilterControl, { kind: "search" }>; value: string; onChange: (value: string) => void }) {
   const [text, setText] = useState(value);
@@ -73,7 +74,7 @@ export function CampusFilterBar({
     .filter((control) => values[control.key] !== defaults[control.key])
     .map((control) => {
       const value = values[control.key];
-      const text = control.kind === "select" ? (control.options.find((o) => o.value === value)?.label ?? value) : `“${value}”`;
+      const text = control.kind === "select" ? (control.options.find((o) => o.value === value)?.label ?? value) : control.kind === "date" ? value : `“${value}”`;
       return { key: control.key, label: control.label, text };
     });
   return (
@@ -94,6 +95,11 @@ export function CampusFilterBar({
           {controls.map((control) =>
             control.kind === "search" ? (
               <SearchBox key={control.key} control={control} value={values[control.key]} onChange={(value) => onChange({ [control.key]: value.trim() })} />
+            ) : control.kind === "date" ? (
+              <label className="campus-filter-field" key={control.key}>
+                <span>{control.label}</span>
+                <input className="campus-select" type="date" aria-label={control.label} max={control.max} value={values[control.key]} onChange={(event) => onChange({ [control.key]: event.target.value })} />
+              </label>
             ) : (
               <label className="campus-filter-field" key={control.key}>
                 <span>{control.label}</span>

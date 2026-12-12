@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import type { InstitutionOverview } from "@/api/institutions";
@@ -9,7 +9,10 @@ import {
   type Substitution,
   type SubstitutionStatus,
 } from "@/api/campus-staff";
-import { openBlob } from "@/api/campus-exams";
+import { useUrlFilters } from "@/hooks/use-url-filters";
+import { CampusExportMenu } from "./CampusExportMenu";
+import { CampusFilterBar, type FilterControl } from "./CampusFilterBar";
+import { CampusSavedViews } from "./CampusSavedViews";
 import { Button } from "@/components/ui/button";
 import { GlassDialog } from "@/components/ui/dialog";
 import { BrandBanner } from "@/components/design-system/BrandBanner";
@@ -38,11 +41,17 @@ const SUB_TONE: Record<SubstitutionStatus, "warning" | "success" | "neutral"> = 
 };
 
 type Tab = "mine" | "approvals" | "substitutions" | "types" | "report";
+const TABS: Tab[] = ["mine", "approvals", "substitutions", "types", "report"];
+const TAB_DEFAULTS = { tab: "mine", lstatus: "", sstatus: "", q: "" };
 
 export function CampusStaff({ data }: { data: InstitutionOverview }) {
   const { institution: inst } = data;
   const manager = isManager(inst.role);
-  const [tab, setTab] = useState<Tab>("mine");
+  // The tab is in the URL, so a link from the dashboard can open Approvals directly.
+  const nav = useUrlFilters(TAB_DEFAULTS);
+  const tab = (TABS.find((key) => key === nav.values.tab) ?? "mine") as Tab;
+  // Each tab has its own filters, so moving between tabs starts them clean.
+  const setTab = (key: Tab) => nav.set({ tab: key, lstatus: "", sstatus: "", q: "" });
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["campus-staff", inst.id] });
   const tabs: { key: Tab; label: string; manager?: boolean }[] = [
@@ -73,7 +82,7 @@ export function CampusStaff({ data }: { data: InstitutionOverview }) {
           ))}
       </div>
       {tab === "mine" && <MyLeave institutionId={inst.id} invalidate={invalidate} />}
-      {tab === "approvals" && manager && <Approvals institutionId={inst.id} invalidate={invalidate} />}
+      {tab === "approvals" && manager && <Approvals institutionId={inst.id} canShare={inst.role === "owner" || inst.role === "admin"} invalidate={invalidate} />}
       {tab === "substitutions" && <Substitutions institutionId={inst.id} manager={manager} invalidate={invalidate} />}
       {tab === "types" && manager && <LeaveTypes institutionId={inst.id} academicYear={inst.academic_year} invalidate={invalidate} />}
       {tab === "report" && manager && <Report institutionId={inst.id} />}
@@ -239,9 +248,18 @@ function MyLeave({ institutionId, invalidate }: { institutionId: number; invalid
   );
 }
 
-function Approvals({ institutionId, invalidate }: { institutionId: number; invalidate: () => Promise<void> }) {
-  const [status, setStatus] = useState<LeaveStatus>("pending");
+const LEAVE_DEFAULTS = { lstatus: "pending", q: "" };
+const LEAVE_CONTROLS: FilterControl[] = [
+  { kind: "search", key: "q", label: "Search staff", placeholder: "Staff name" },
+  { kind: "select", key: "lstatus", label: "Status", options: (["pending", "approved", "rejected", "cancelled"] as LeaveStatus[]).map((s) => ({ value: s, label: readable(s) })) },
+];
+
+function Approvals({ institutionId, canShare, invalidate }: { institutionId: number; canShare: boolean; invalidate: () => Promise<void> }) {
+  const filters = useUrlFilters(LEAVE_DEFAULTS);
+  const status = (["pending", "approved", "rejected", "cancelled"].includes(filters.values.lstatus) ? filters.values.lstatus : "pending") as LeaveStatus;
+  const needle = filters.values.q.trim().toLowerCase();
   const list = useQuery({ queryKey: ["campus-staff", institutionId, "leave", status], queryFn: () => staffApi.leave(institutionId, { status }) });
+  const rows = (list.data ?? []).filter((row) => !needle || (row.member_name ?? "").toLowerCase().includes(needle));
   const [decision, setDecision] = useState<{ row: LeaveRequest; kind: "approve" | "reject" } | null>(null);
   const [note, setNote] = useState("");
   const [override, setOverride] = useState(false);
@@ -267,23 +285,25 @@ function Approvals({ institutionId, invalidate }: { institutionId: number; inval
     <section className="campus-panel">
       <div className="campus-panel-heading">
         <h2>Leave approvals</h2>
-        <label className="campus-form">
-          Status
-          <select className="campus-select" aria-label="Leave status" value={status} onChange={(e) => setStatus(e.target.value as LeaveStatus)}>
-            {(["pending", "approved", "rejected", "cancelled"] as LeaveStatus[]).map((s) => (
-              <option key={s} value={s}>
-                {readable(s)}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
+      <CampusFilterBar
+        controls={LEAVE_CONTROLS}
+        values={{ ...filters.values, lstatus: status }}
+        defaults={LEAVE_DEFAULTS}
+        onChange={filters.set}
+        onClear={() => filters.set({ lstatus: "", q: "" })}
+        actions={<CampusSavedViews institutionId={institutionId} page="staff" values={{ ...filters.values, lstatus: status }} defaults={LEAVE_DEFAULTS} onApply={filters.set} canShare={canShare} />}
+        shown={rows.length}
+        total={list.data?.length}
+        noun={`${status} requests`}
+      />
       {list.isLoading && <CampusOsLoading label="Loading leave requests" />}
       {list.isError && <CampusOsError message="Leave requests couldn’t be loaded." retry={() => void list.refetch()} />}
       {list.data && !list.data.length && <CampusOsEmpty title={`No ${status} requests`} description="Requests from teachers appear here." />}
-      {!!list.data?.length && (
+      {!!list.data?.length && !rows.length && <CampusOsEmpty title="No requests match these filters" description="Clear the search to see them all." />}
+      {!!rows.length && (
         <LeaveTable
-          rows={list.data}
+          rows={rows}
           actions={(row) =>
             row.status === "pending" ? (
               <div className="campus-actions">
@@ -344,7 +364,14 @@ function Approvals({ institutionId, invalidate }: { institutionId: number; inval
 }
 
 function Substitutions({ institutionId, manager, invalidate }: { institutionId: number; manager: boolean; invalidate: () => Promise<void> }) {
-  const [status, setStatus] = useState<SubstitutionStatus | "">(manager ? "open" : "");
+  // Managers start on what still needs cover; everyone else on everything. "all" is "no filter".
+  const defaults = useMemo(() => ({ sstatus: manager ? "open" : "all" }), [manager]);
+  const filters = useUrlFilters(defaults);
+  const status = (["open", "assigned", "released"].includes(filters.values.sstatus) ? filters.values.sstatus : "") as SubstitutionStatus | "";
+  const controls = useMemo<FilterControl[]>(
+    () => [{ kind: "select", key: "sstatus", label: "Status", options: [{ value: "all", label: "All" }, { value: "open", label: "Open" }, { value: "assigned", label: "Assigned" }, { value: "released", label: "Released" }] }],
+    [],
+  );
   const list = useQuery({
     queryKey: ["campus-staff", institutionId, "substitutions", status],
     queryFn: () => staffApi.substitutions(institutionId, status || undefined),
@@ -381,16 +408,17 @@ function Substitutions({ institutionId, manager, invalidate }: { institutionId: 
           <h2>{manager ? "Classes needing cover" : "My substitutions"}</h2>
           <p className="campus-muted">{manager ? "Only colleagues who are free at that time are offered." : "Classes you are covering, and your own classes being covered."}</p>
         </div>
-        <label className="campus-form">
-          Status
-          <select className="campus-select" aria-label="Substitution status" value={status} onChange={(e) => setStatus(e.target.value as SubstitutionStatus | "")}>
-            <option value="">All</option>
-            <option value="open">Open</option>
-            <option value="assigned">Assigned</option>
-            <option value="released">Released</option>
-          </select>
-        </label>
       </div>
+      <CampusFilterBar
+        controls={controls}
+        values={{ sstatus: status || "all" }}
+        defaults={defaults}
+        onChange={filters.set}
+        onClear={filters.clear}
+        shown={list.data?.length}
+        total={list.data?.length}
+        noun="classes"
+      />
       {list.isLoading && <CampusOsLoading label="Loading substitutions" />}
       {list.isError && <CampusOsError message="Substitutions couldn’t be loaded." retry={() => void list.refetch()} />}
       {list.data && !list.data.length && <CampusOsEmpty title="Nothing to cover" description="Approved leave creates a row here for each timetable slot." />}
@@ -555,17 +583,7 @@ function Report({ institutionId }: { institutionId: number }) {
           <h2>Leave and substitution report</h2>
           <p className="campus-muted">{report.data?.academic_year}</p>
         </div>
-        <Button
-          variant="outline"
-          onClick={() =>
-            staffApi
-              .reportCsv(institutionId)
-              .then((blob) => openBlob(blob, `leave-report-${report.data?.academic_year ?? "campus"}.csv`))
-              .catch((e) => toast.error(errorMessage(e, "The report couldn’t be downloaded.")))
-          }
-        >
-          Download CSV
-        </Button>
+        <CampusExportMenu label="Download report" filename={`leave-report-${report.data?.academic_year ?? "campus"}`} fetch={(format) => staffApi.reportCsv(institutionId, undefined, format)} />
       </div>
       {report.isLoading && <CampusOsLoading label="Loading report" />}
       {report.isError && <CampusOsError message="The report couldn’t be loaded." retry={() => void report.refetch()} />}

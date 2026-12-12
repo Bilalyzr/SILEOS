@@ -138,12 +138,34 @@ def platform_rollup(db: Session = Depends(get_db), user=CurrentUser):
         .scalar()
         or 0
     )
+    # Who is using it, and who is about to hit a plan limit.
+    since = datetime.now(timezone.utc) - timedelta(days=7)
+    active_7d = (
+        db.query(func.count(func.distinct(User.id)))
+        .join(InstitutionMember, InstitutionMember.user_id == User.id)
+        .filter(active, User.last_login >= since)
+        .scalar()
+        or 0
+    )
+    plan_requests = db.query(func.count(InstitutionPlanRequest.id)).filter(InstitutionPlanRequest.status == "pending").scalar() or 0
+    per_campus = dict(db.query(InstitutionMember.institution_id, func.count(InstitutionMember.id)).filter(active).group_by(InstitutionMember.institution_id).all())
+    near_limit = []
+    for campus in db.query(Institution).all():
+        limit = svc.LIMITS.get(campus.plan, svc.LIMITS["starter"])["members"]
+        used = per_campus.get(campus.id, 0)
+        if limit and used * 100 >= limit * 90:
+            near_limit.append({"id": campus.id, "name": campus.name, "plan": campus.plan, "members": used, "limit": limit, "rate": round(100 * used / limit)})
+    near_limit.sort(key=lambda row: -row["rate"])
     return {
         "campuses": campuses,
         "members": members,
         "students": students,
         "staff": staff,
         "pending_invites": pending_invites,
+        "active_7d": active_7d,
+        "plan_requests": plan_requests,
+        "near_limit_count": len(near_limit),
+        "near_limit": near_limit[:5],
     }
 
 

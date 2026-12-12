@@ -17,7 +17,8 @@ role: owner and admin the campus one, teacher, student, parent, finance, warden 
 transport their own. Owner and admin may preview a service dashboard with ?role=;
 nobody may open another role's. `days` sets the period for rates and trends.
 """
-from datetime import datetime, timedelta, timezone
+from contextvars import ContextVar
+from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
 from statistics import median
 
@@ -35,6 +36,18 @@ from app.services import institution_service as svc
 from app.services import tuition_service
 
 ALLOWED_DAYS = (7, 30, 90, 365)
+MAX_RANGE_DAYS = 366
+# A custom range (start, end) for the dashboard being built. Every figure reads its period from
+# `period_start`, so setting this one value moves them all together. Set and cleared by `dashboard`.
+_WINDOW: ContextVar = ContextVar("campus_dashboard_window", default=None)
+
+
+def _span(days):
+    """How the period reads in a title: "last 30 days", or the dates of a custom range."""
+    window = _WINDOW.get()
+    if window:
+        return f"{window[0].strftime('%d %b')} to {window[1].strftime('%d %b')}"
+    return f"last {days} days"
 ATTENDED = ("present", "late")  # late counts as present, as on the report cards
 
 
@@ -63,10 +76,26 @@ def _pct(part, whole):
     return round(100 * part / whole) if whole else 0
 
 
-def dashboard(db, institution_id, user, role=None, days=30, student_user_id=None, compare=False):
-    if days not in ALLOWED_DAYS:
+def dashboard(db, institution_id, user, role=None, days=30, student_user_id=None, compare=False, start=None, end=None):
+    if (start is None) != (end is None):
+        raise HTTPException(422, "Give both a start and an end date, or neither.")
+    if start is None and _WINDOW.get() is None and days not in ALLOWED_DAYS:
         raise HTTPException(422, "Choose a period of 7, 30, 90 or 365 days.")
     institution, actor = svc.scope(db, institution_id, user)
+    if start is not None:
+        today = tuition_service.local_today(institution)
+        if end < start:
+            raise HTTPException(422, "The end date is before the start date.")
+        if end > today:
+            raise HTTPException(422, "The end date cannot be in the future.")
+        if (end - start).days + 1 > MAX_RANGE_DAYS:
+            raise HTTPException(422, f"Choose a range of at most {MAX_RANGE_DAYS} days.")
+        days = (end - start).days + 1
+        token = _WINDOW.set((start, end))
+        try:
+            return dashboard(db, institution_id, user, role, days, student_user_id, compare, None, None) | {"custom": True, "start": start.isoformat(), "end": end.isoformat()}
+        finally:
+            _WINDOW.reset(token)
     own = actor.role
     if role and own not in svc.OPERATIONS and role != own:
         raise HTTPException(403, "You can open your own dashboard only.")
@@ -97,6 +126,9 @@ def dashboard(db, institution_id, user, role=None, days=30, student_user_id=None
 
 
 def period_start(institution, days):
+    window = _WINDOW.get()
+    if window:
+        return window
     today = tuition_service.local_today(institution)
     return today - timedelta(days=days - 1), today
 
@@ -152,6 +184,35 @@ def marks_completion(db, institution_id, batch_ids=None):
     )
     complete = sum(1 for a, b in assessments if scored.get(a, 0) >= learners.get(b, 0))
     return {"complete": complete, "total": len(assessments), "rate": _pct(complete, len(assessments)) if assessments else None}
+
+
+def marks_average(db, institution_id, member_id, batch_ids):
+    """One learner's average mark: each scored assessment as a percentage of its maximum, then the mean."""
+    if not batch_ids:
+        return {"average": None, "count": 0}
+    rows = (
+        db.query(CampusScore.score, CampusAssessment.max_score)
+        .join(CampusAssessment, CampusAssessment.id == CampusScore.assessment_id)
+        .filter(CampusScore.member_id == member_id, CampusAssessment.batch_id.in_(list(batch_ids)), CampusAssessment.max_score > 0)
+        .all()
+    )
+    if not rows:
+        return {"average": None, "count": 0}
+    return {"average": round(sum(100 * score / top for score, top in rows) / len(rows)), "count": len(rows)}
+
+
+def unmarked_today(db, institution, batch_ids):
+    """Batches that are normally marked (on at least 3 of the last 7 days) but not yet today."""
+    today = tuition_service.local_today(institution)
+    if not batch_ids:
+        return []
+    week = today - timedelta(days=7)
+    days_marked = {}
+    for batch_id, day in db.query(CampusAttendance.batch_id, CampusAttendance.day).filter(
+        CampusAttendance.batch_id.in_(list(batch_ids)), CampusAttendance.day >= week, CampusAttendance.day <= today
+    ).distinct():
+        days_marked.setdefault(batch_id, set()).add(day)
+    return [b for b, days in days_marked.items() if today not in days and len(days) >= 3]
 
 
 def pending_leave(db, institution_id, member_id=None):
@@ -232,7 +293,7 @@ def _rate_text(info):
 
 
 def _rate_detail(info, days):
-    return f"{info['attended']} of {info['marked']} marks, last {days} days" if info["marked"] else f"Nothing marked in the last {days} days"
+    return f"{info['attended']} of {info['marked']} marks, {_span(days)}" if info["marked"] else f"Nothing marked, {_span(days)}"
 
 
 # ----------------------------------------------------------------- manager
@@ -288,7 +349,7 @@ def _manager(db, institution, actor, user, days, student_user_id=None, compare=F
               "amber" if attendance["rate"] is not None and attendance["rate"] < 85 else "neutral", href="academics"),
         {**_tile("marks", "Marks complete", _rate_text(marks), f"{marks['complete']} of {marks['total']} assessments" if marks["total"] else "No assessments yet"),
          "progress": marks["rate"]},
-        _tile("pending_leave", "Leave waiting", str(leave), "Staff requests to decide", "amber" if leave else "green", href="staff"),
+        _tile("pending_leave", "Leave waiting", str(leave), "Staff requests to decide", "amber" if leave else "green", href="staff?tab=approvals&lstatus=pending"),
         _tile("admissions", "Admissions converted", f"{_pct(counts['enrolled'], counts['total'])}%" if counts["total"] else "—",
               f"{counts['enrolled']} enrolled of {counts['total']} applications", href="admissions"),
     ]
@@ -315,7 +376,7 @@ def _manager(db, institution, actor, user, days, student_user_id=None, compare=F
         {"label": "Enrolled", "value": counts["enrolled"]},
     ]}]
     del stages
-    trends = [{"key": "collection", "title": f"Fees collected, last {days} days", "unit": currency, "points": collection_trend(db, institution, days)}]
+    trends = [{"key": "collection", "title": f"Fees collected, {_span(days)}", "unit": currency, "points": collection_trend(db, institution, days)}]
     if compare:
         _compare_trend(db, institution, trends[0], days)
         for tile in tiles:
@@ -333,7 +394,7 @@ def _manager(db, institution, actor, user, days, student_user_id=None, compare=F
         .scalar() or 0
     )
     if waited:
-        alerts.append(_alert("old_leave", f"{_plural(waited, 'leave request')} waiting more than 3 days", "staff"))
+        alerts.append(_alert("old_leave", f"{_plural(waited, 'leave request')} waiting more than 3 days", "staff?tab=approvals&lstatus=pending"))
     low_batches = [b for b, v in attendance["by_batch"].items() if v[1] >= 3 and _pct(v[0], v[1]) < 75]
     if low_batches:
         alerts.append(_alert("low_batches", f"{_plural(len(low_batches), 'batch', 'batches')} under 75% attendance", "academics"))
@@ -380,7 +441,11 @@ def _teacher(db, institution, actor, user, days, student_user_id=None, compare=F
              "items": [{"label": names.get(b, f"Batch {b}"), "value": _pct(v[0], v[1]), "max": 100, "mine": True} for b, v in attendance["by_batch"].items()]}]
     tables = [{"key": "follow_up", "title": "Students needing follow-up", "columns": ["Student", "Batch", "Attendance", "Days marked"],
                "rows": rows, "href": "reports", "empty": "Everyone in your batches is attending."}]
-    return {"as_of": end.isoformat(), "tiles": tiles, "bars": bars, "trends": [], "funnels": [], "tables": tables}
+    alerts = []
+    waiting = unmarked_today(db, institution, batch_ids)
+    if waiting:
+        alerts.append(_alert("attendance_today", f"Attendance not marked today for {', '.join(names.get(b, f'Batch {b}') for b in waiting[:3])}" + (f" and {len(waiting) - 3} more" if len(waiting) > 3 else ""), "academics"))
+    return {"as_of": end.isoformat(), "tiles": tiles, "bars": bars, "trends": [], "funnels": [], "tables": tables, "alerts": alerts}
 
 
 # ------------------------------------------------- student and guardian
@@ -411,6 +476,10 @@ def _learner_view(db, institution, user, learner, days, student_user_id, compare
     attendance = attendance_rate(db, institution.id, start, end, batch_ids=batch_ids, member_id=learner.id)
     tiles.append(_tile("attendance", "Attendance", _rate_text(attendance), _rate_detail(attendance, days),
                        "amber" if attendance["rate"] is not None and attendance["rate"] < 75 else "neutral"))
+    average = marks_average(db, institution.id, learner.id, batch_ids)
+    tiles.append({**_tile("average_mark", "Average mark", f"{average['average']}%" if average["count"] else "—",
+                          f"Across {_plural(average['count'], 'assessment')}" if average["count"] else "No marks recorded yet"),
+                  "progress": average["average"]})
     exams = []
     try:
         exams = campus_exams.list_exams(db, institution.id, user, student_user_id=student_user_id)
@@ -516,10 +585,13 @@ def _finance(db, institution, actor, user, days=30, student_user_id=None, compar
         )
         .all()
     )
-    since = datetime.now(timezone.utc) - timedelta(days=days)
+    first, last = period_start(institution, days)
+    zone = tuition_service._zone(institution)
+    since = datetime.combine(first, time.min, tzinfo=zone)
+    until = datetime.combine(last + timedelta(days=1), time.min, tzinfo=zone)
     reminders = {}
     for status, in db.query(TuitionReminder.status).filter(
-        TuitionReminder.institution_id == institution.id, TuitionReminder.created_at >= since
+        TuitionReminder.institution_id == institution.id, TuitionReminder.created_at >= since, TuitionReminder.created_at < until
     ):
         reminders[status] = reminders.get(status, 0) + 1
     mix = {}
@@ -527,6 +599,7 @@ def _finance(db, institution, actor, user, days=30, student_user_id=None, compar
         TuitionPayment.institution_id == institution.id,
         TuitionPayment.status == "posted",
         TuitionPayment.paid_at >= since,
+        TuitionPayment.paid_at < until,
     ):
         mix[method] = mix.get(method, Decimal("0")) + amount
     cash_count, cash_total = collection.pending_cash(db, institution.id)
@@ -550,7 +623,7 @@ def _finance(db, institution, actor, user, days=30, student_user_id=None, compar
               "amber" if cash_count else "green", href="finance"),
         _tile("discounts", "Discounts and waivers", _money(currency, totals.get("discounts", 0) + totals.get("waivers", 0)) if summary else "—",
               "Given up so far"),
-        _tile("reminders", f"Reminders, last {days} days", f"{reminders.get('sent', 0)} sent",
+        _tile("reminders", f"Reminders, {_span(days)}", f"{reminders.get('sent', 0)} sent",
               f"{reminders.get('failed', 0)} failed · {reminders.get('queued', 0)} queued",
               "amber" if reminders.get("failed") else "neutral"),
     ]
@@ -562,7 +635,7 @@ def _finance(db, institution, actor, user, days=30, student_user_id=None, compar
             "items": [{"label": label, "value": aging.get(key, 0), "max": None, "mine": False} for key, label in labels],
         },
         {
-            "key": "payment_mix", "title": f"Payments by method, last {days} days", "unit": currency,
+            "key": "payment_mix", "title": f"Payments by method, {_span(days)}", "unit": currency,
             "items": [
                 {"label": method.replace("_", " ").title(), "value": float(amount), "max": None, "mine": False}
                 for method, amount in sorted(mix.items(), key=lambda item: -item[1])
@@ -578,7 +651,7 @@ def _finance(db, institution, actor, user, days=30, student_user_id=None, compar
                              row["oldest_due_on"].isoformat() if row["oldest_due_on"] else ""])
     tables = [{"key": "top_overdue", "title": "Largest overdue balances", "columns": ["Student", "Plan", "Overdue", "Oldest due"],
                "rows": rows, "href": "finance", "empty": "No overdue balances."}]
-    trends = [{"key": "collection", "title": f"Fees collected, last {days} days", "unit": currency, "points": collection_trend(db, institution, days)}]
+    trends = [{"key": "collection", "title": f"Fees collected, {_span(days)}", "unit": currency, "points": collection_trend(db, institution, days)}]
     if compare:
         _compare_trend(db, institution, trends[0], days)
     alerts = []
@@ -586,7 +659,7 @@ def _finance(db, institution, actor, user, days=30, student_user_id=None, compar
     if old_dues:
         alerts.append(_alert("old_dues", f"{_money(currency, old_dues)} has been overdue for more than 60 days", "finance?age=over_60", "red"))
     if reminders.get("failed"):
-        alerts.append(_alert("failed_reminders", f"{_plural(reminders['failed'], 'fee reminder')} failed to send in the last {days} days", "finance"))
+        alerts.append(_alert("failed_reminders", f"{_plural(reminders['failed'], 'fee reminder')} failed to send, {_span(days)}", "finance"))
     return {"as_of": today.isoformat(), "tiles": tiles, "bars": bars, "trends": trends, "funnels": [], "tables": tables, "alerts": alerts}
 
 

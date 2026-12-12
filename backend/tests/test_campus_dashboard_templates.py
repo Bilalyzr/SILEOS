@@ -129,13 +129,13 @@ def test_owner_is_told_about_leave_that_has_waited_more_than_three_days(service_
     as_user(c["owner"])
     dash = f"{ROOT}/{c['iid']}/dashboard"
     body = client.get(dash).json()
-    assert _tiles(body)["pending_leave"]["value"] == "1" and _tiles(body)["pending_leave"]["href"] == "staff"
+    assert _tiles(body)["pending_leave"]["value"] == "1" and _tiles(body)["pending_leave"]["href"] == "staff?tab=approvals&lstatus=pending"
     assert body["alerts"] == []  # waiting, but not for long: the tile already says it
 
     fresh.created_at = datetime.now(timezone.utc) - timedelta(days=4)
     db.commit()
     body = client.get(dash).json()
-    assert [(a["key"], a["href"]) for a in body["alerts"]] == [("old_leave", "staff")]
+    assert [(a["key"], a["href"]) for a in body["alerts"]] == [("old_leave", "staff?tab=approvals&lstatus=pending")]
     assert body["alerts"][0]["text"] == "1 leave request waiting more than 3 days"
 
 
@@ -157,3 +157,140 @@ def test_compare_adds_the_previous_period_and_changes_nothing_else(service_campu
     assert client.get(dash + "?compare=true").status_code == 200
     as_user(c["student"])
     assert client.get(dash + "?compare=true").status_code == 200
+
+
+def test_a_custom_range_moves_every_figure_together(service_campus, client, as_user):
+    from datetime import date, timedelta
+
+    c = service_campus
+    today = date.today()
+    dash = f"{ROOT}/{c['iid']}/dashboard"
+    as_user(c["finance"])
+    start, end = today - timedelta(days=9), today - timedelta(days=3)
+    body = client.get(f"{dash}?start={start}&end={end}").json()
+    assert body["custom"] is True and body["days"] == 7 and (body["start"], body["end"]) == (start.isoformat(), end.isoformat())
+    assert body["trends"][0]["title"] == f"Fees collected, {start.strftime('%d %b')} to {end.strftime('%d %b')}"
+    assert len(body["trends"][0]["points"]) == 7  # one point a day across exactly that range
+    assert body["bars"][1]["title"].startswith("Payments by method, ") and "last" not in body["bars"][1]["title"]
+    # The ordinary period is untouched.
+    plain = client.get(f"{dash}?days=30").json()
+    assert "custom" not in plain and plain["trends"][0]["title"] == "Fees collected, last 30 days"
+
+
+def test_a_custom_range_is_checked(service_campus, client, as_user):
+    from datetime import date, timedelta
+
+    c = service_campus
+    today = date.today()
+    dash = f"{ROOT}/{c['iid']}/dashboard"
+    as_user(c["owner"])
+    assert client.get(f"{dash}?start={today}").status_code == 422  # one end only
+    assert client.get(f"{dash}?start={today}&end={today - timedelta(days=1)}").status_code == 422
+    assert client.get(f"{dash}?start={today}&end={today + timedelta(days=1)}").status_code == 422
+    assert client.get(f"{dash}?start={today - timedelta(days=366)}&end={today}").status_code == 422  # 367 days
+    assert client.get(f"{dash}?start={today - timedelta(days=365)}&end={today}").status_code == 200  # 366 days
+    assert client.get(f"{dash}?start={today}&end={today}&compare=true").status_code == 200
+    # Every role accepts it, and one request never leaks its window into the next.
+    for who in ("finance", "warden", "transport", "teacher", "student"):
+        as_user(c[who])
+        assert client.get(f"{dash}?start={today - timedelta(days=13)}&end={today}").status_code == 200, who
+    after = client.get(f"{dash}?days=30").json()
+    assert "custom" not in after and after["days"] == 30
+
+
+def _class(db, c):
+    from app.models.institution import InstitutionBatch, InstitutionBatchMember
+
+    batch = InstitutionBatch(institution_id=c["iid"], name="Grade 9A", academic_year="2026-27")
+    db.add(batch)
+    db.flush()
+    db.add(InstitutionBatchMember(batch_id=batch.id, member_id=c["m"]["student"].id))
+    db.commit()
+    return batch
+
+
+def test_student_sees_their_average_mark_as_the_mean_of_percentages(service_campus, client, as_user, db):
+    from app.models.campus_operations import CampusAssessment, CampusScore
+
+    c = service_campus
+    batch = _class(db, c)
+    as_user(c["student"])
+    tiles = _tiles(client.get(f"{ROOT}/{c['iid']}/dashboard").json())
+    assert tiles["average_mark"]["value"] == "—" and tiles["average_mark"]["detail"] == "No marks recorded yet"
+    # 18 of 20 is 90%, 30 of 50 is 60%: the mean of the two percentages is 75, not 48 of 70.
+    for title, top, got in (("Quiz", 20, 18), ("Unit test", 50, 30)):
+        test = CampusAssessment(batch_id=batch.id, title=title, max_score=top, created_by=c["teacher"].id)
+        db.add(test)
+        db.flush()
+        db.add(CampusScore(assessment_id=test.id, member_id=c["m"]["student"].id, score=got, graded_by=c["teacher"].id))
+    db.commit()
+    tiles = _tiles(client.get(f"{ROOT}/{c['iid']}/dashboard").json())
+    assert tiles["average_mark"]["value"] == "75%" and tiles["average_mark"]["progress"] == 75
+    assert tiles["average_mark"]["detail"] == "Across 2 assessments"
+
+
+def test_teacher_is_told_when_a_normally_marked_batch_has_no_attendance_today(service_campus, client, as_user, db):
+    from datetime import date
+
+    from app.models.campus_operations import CampusAttendance
+
+    c = service_campus
+    batch = _class(db, c)
+    today = date.today()
+    as_user(c["teacher"])
+    dash = f"{ROOT}/{c['iid']}/dashboard"
+    for back in (1, 2, 3):
+        db.add(CampusAttendance(batch_id=batch.id, member_id=c["m"]["student"].id, day=today - timedelta(days=back), status="present", recorded_by=c["teacher"].id))
+    db.commit()
+    alerts = client.get(dash).json()["alerts"]
+    assert [(a["key"], a["href"], a["text"]) for a in alerts] == [("attendance_today", "academics", "Attendance not marked today for Grade 9A")]
+    db.add(CampusAttendance(batch_id=batch.id, member_id=c["m"]["student"].id, day=today, status="present", recorded_by=c["teacher"].id))
+    db.commit()
+    assert client.get(dash).json()["alerts"] == []
+
+
+def test_a_batch_that_is_rarely_marked_raises_no_alert(service_campus, client, as_user, db):
+    from datetime import date
+
+    from app.models.campus_operations import CampusAttendance
+
+    c = service_campus
+    batch = _class(db, c)
+    db.add(CampusAttendance(batch_id=batch.id, member_id=c["m"]["student"].id, day=date.today() - timedelta(days=2), status="present", recorded_by=c["teacher"].id))
+    db.commit()
+    as_user(c["teacher"])
+    assert client.get(f"{ROOT}/{c['iid']}/dashboard").json()["alerts"] == []
+
+
+def test_platform_rollup_reports_activity_plan_requests_and_campuses_near_their_limit(service_campus, client, as_user, make_user, db):
+    from app.models.institution import Institution, InstitutionPlanRequest
+
+    c = service_campus
+    root = "/api/v1/institutions/platform/rollup"
+    super_user = make_user(role="camp_superadmin", email="platform-root@example.org")
+    as_user(c["owner"])
+    assert client.get(root).status_code == 403
+    as_user(super_user)
+    base = client.get(root).json()
+    assert base["near_limit"] == [] and base["plan_requests"] == 0 and base["pending_invites"] == 0  # keys that were there still are
+    # Six members sign in this week; one a month ago does not count.
+    for who in ("owner", "finance", "warden", "transport", "teacher", "student"):
+        c[who].last_login = datetime.now(timezone.utc) - timedelta(days=1)
+    db.commit()
+    assert client.get(root).json()["active_7d"] == 6
+    c["student"].last_login = datetime.now(timezone.utc) - timedelta(days=30)
+    db.commit()
+    assert client.get(root).json()["active_7d"] == 5
+    # A starter campus holds 100 members: at 90 it is flagged, at 89 it is not.
+    campus = db.get(Institution, c["iid"])
+    campus.plan = "starter"
+    for i in range(83):  # 6 members already, so 89 in all
+        _member(db, make_user(email=f"filler-{i}@example.org"), c["iid"], "student")
+    assert client.get(root).json()["near_limit"] == []
+    _member(db, make_user(email="filler-last@example.org"), c["iid"], "student")
+    near = client.get(root).json()
+    assert near["near_limit_count"] == 1
+    assert (near["near_limit"][0]["id"], near["near_limit"][0]["members"], near["near_limit"][0]["limit"], near["near_limit"][0]["rate"]) == (c["iid"], 90, 100, 90)
+    db.add(InstitutionPlanRequest(institution_id=c["iid"], requested_by=c["owner"].id, plan="campus"))
+    db.commit()
+    assert client.get(root).json()["plan_requests"] == 1

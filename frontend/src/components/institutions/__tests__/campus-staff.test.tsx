@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import type { InstitutionOverview } from "@/api/institutions";
 
 const api = vi.hoisted(() => ({
@@ -36,11 +37,13 @@ const openSub = {
   absent_name: "Ravi", substitute_member_id: null, substitute_name: null, status: "open", note: "", assigned_at: null,
 };
 
-function mount(role: string) {
+function mount(role: string, url = "/") {
   const data = { institution: { id: 3, role, academic_year: "2026-27" }, batches: [] } as unknown as InstitutionOverview;
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <CampusStaff data={data} />
+      <MemoryRouter initialEntries={[url]}>
+        <CampusStaff data={data} />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -89,5 +92,22 @@ describe("campus staff", () => {
     fireEvent.change(select, { target: { value: "7" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Assign" }).at(-1)!);
     await waitFor(() => expect(api.assign).toHaveBeenCalledWith(3, 9, 7));
+  });
+
+  it("opens Approvals from a dashboard link, with its status, and filters by staff name", async () => {
+    api.leave.mockResolvedValue([pending, { ...pending, id: 5, member_name: "Meena" }]);
+    mount("owner", "/?tab=approvals&lstatus=pending");
+    expect(await screen.findByText("Showing 2 of 2 pending requests")).toBeTruthy();
+    expect(api.leave).toHaveBeenCalledWith(3, { status: "pending" });
+    fireEvent.change(screen.getByLabelText("Search staff"), { target: { value: "meena" } });
+    expect(await screen.findByText("Showing 1 of 2 pending requests", undefined, { timeout: 2000 })).toBeTruthy();
+  });
+
+  it("downloads the leave report as Excel or PDF as well as CSV", async () => {
+    api.report.mockResolvedValue({ academic_year: "2026-27", types: [], rows: [] });
+    mount("owner", "/?tab=report");
+    fireEvent.click(await screen.findByRole("button", { name: /Download report/ }));
+    expect(await screen.findByRole("menuitem", { name: /Excel/ })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: /PDF/ })).toBeTruthy();
   });
 });

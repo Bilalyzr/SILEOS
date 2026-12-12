@@ -161,4 +161,24 @@ describe("role dashboard", () => {
     await screen.findByText("Passes waiting");
     expect(screen.queryByLabelText("Compare")).toBeNull();
   });
+
+  it("asks for the dates of a custom range, and for nothing until both are filled in", async () => {
+    api.get.mockResolvedValue({ ...data, custom: true, start: "2026-11-03", end: "2026-11-09", days: 7 });
+    mount("owner", "/institutions/3?period=custom&from=2026-11-03");
+    expect(await screen.findByText("Choose both dates to see this range.")).toBeTruthy();
+    expect(api.get).not.toHaveBeenCalled();
+    expect(screen.queryByText("The dashboard couldn’t be loaded.")).toBeNull();
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-11-09" } });
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(3, expect.objectContaining({ start: "2026-11-03", end: "2026-11-09" })));
+    expect(await screen.findByText("Passes waiting")).toBeTruthy();
+  });
+  it("sends the dates of a month preset", async () => {
+    api.get.mockResolvedValue(data);
+    mount("owner", "/institutions/3?period=last_month");
+    await waitFor(() => expect(api.get).toHaveBeenCalled());
+    const query = api.get.mock.calls[0][1];
+    expect(query.start).toMatch(/^\d{4}-\d{2}-01$/);
+    expect(query.end >= query.start).toBe(true);
+    expect(Object.keys(api.get.mock.calls[0][1])).toContain("end");
+  });
 });
