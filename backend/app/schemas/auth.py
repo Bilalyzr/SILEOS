@@ -2,12 +2,18 @@
 Authentication Schemas - Pydantic models for auth endpoints
 """
 
-from pydantic import BaseModel, EmailStr, Field, validator
+from typing import Annotated
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, validator
 from typing import Optional
 import re
 
+# One person, one address: surrounding spaces and capitals are not part of an email. Applied to every
+# auth request so the same address cannot be registered twice or fail to match at login.
+NormalizedEmail = Annotated[EmailStr, AfterValidator(lambda value: value.strip().lower())]
+
+
 class LoginRequest(BaseModel):
-    email: EmailStr
+    email: NormalizedEmail
     password: str
     # Six-digit TOTP code. Only consulted for accounts with 2FA enabled; the
     # client sends it on the second attempt after a 401 "otp_required".
@@ -20,7 +26,7 @@ class TwoFactorCodeRequest(BaseModel):
 
 class RegisterRequest(BaseModel):
     username: Optional[str] = None  # Optional - will be auto-generated from email if not provided
-    email: EmailStr
+    email: NormalizedEmail
     password: str
     first_name: str = ""
     last_name: str = ""
@@ -95,7 +101,7 @@ class RefreshTokenRequest(BaseModel):
     refresh_token: Optional[str] = None
 
 class PasswordResetRequest(BaseModel):
-    email: EmailStr
+    email: NormalizedEmail
 
 class PasswordChangeRequest(BaseModel):
     current_password: str

@@ -78,7 +78,15 @@ class Settings(BaseSettings):
     # are per authenticated user (per IP when anonymous) over fixed windows.
     RATE_LIMIT_REQUESTS_PER_MINUTE: int = Field(default=200, env="RATE_LIMIT_REQUESTS_PER_MINUTE")
     RATE_LIMIT_REQUESTS_PER_HOUR: int = Field(default=4000, env="RATE_LIMIT_REQUESTS_PER_HOUR")
+    # Login guard (see core/login_throttle.py). Only FAILED sign-ins count.
+    #   ATTEMPTS     failures per account from one address per 5 minutes
+    #   IP_FAILURES  failures from one address across all accounts per 5 minutes: generous, because a
+    #                lab or campus behind one public address makes many honest typos
+    #   FLOOD        requests of any kind to the login endpoint from one address per 5 minutes
     RATE_LIMIT_LOGIN_ATTEMPTS: int = Field(default=5, env="RATE_LIMIT_LOGIN_ATTEMPTS")
+    RATE_LIMIT_LOGIN_IP_FAILURES: int = Field(default=30, env="RATE_LIMIT_LOGIN_IP_FAILURES")
+    RATE_LIMIT_LOGIN_FLOOD: int = Field(default=300, env="RATE_LIMIT_LOGIN_FLOOD")
+    RATE_LIMIT_CHECK_EMAIL: int = Field(default=30, env="RATE_LIMIT_CHECK_EMAIL")
 
     # Security Headers
     SECURITY_ENABLE_CSP: bool = Field(default=True, env="SECURITY_ENABLE_CSP")

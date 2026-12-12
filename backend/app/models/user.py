@@ -2,7 +2,7 @@
 User models - Premium SashaInfinity LMS user management system
 """
 from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, ForeignKey
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, validates
 from sqlalchemy.sql import func
 from app.core.database import Base
 
@@ -55,6 +55,13 @@ class User(Base):
                                foreign_keys="Withdrawal.user_id")
     blog_posts = relationship("BlogPost", back_populates="author")
     coupons = relationship("Coupon", back_populates="creator")
+
+    @validates("user_email")
+    def _normalise_email(self, _key, value):
+        """Store every address trimmed and lower-case, whoever writes it (register, admin, Camp ID,
+        company, import). Login looks accounts up this way, so a mixed-case row would be a
+        working account that cannot sign in."""
+        return value.strip().lower() if isinstance(value, str) else value
 
     def __repr__(self):
         return f"<User(id={self.id}, email={self.user_email})>"

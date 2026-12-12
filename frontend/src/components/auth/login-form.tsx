@@ -178,6 +178,12 @@ export const LoginForm: React.FC<LoginFormProps> = ({ portal = "lms" }) => {
         // button below the form has a target.
         const attempted = getValues("email")
         if (attempted) setUnverifiedEmail(attempted)
+      } else if (error.includes("Too many")) {
+        // The server is throttling this address: say so and how long, instead of blaming the password.
+        toast.error(error, { duration: 8000 })
+      } else if (error === "Invalid email or password") {
+        // The server deliberately does not say which one was wrong, so neither do we.
+        setError("password", { message: "That email and password don't match. Check both, or reset it with Forgot password." })
       } else if (error.includes("No account found") || error.includes("email")) {
         setError("email", { message: "We couldn't find an account with this email. Check the spelling, or create an account above." })
       } else if (error.includes("Incorrect password") || error.includes("password")) {

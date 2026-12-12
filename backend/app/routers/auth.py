@@ -26,7 +26,8 @@ from app.core.security import (
 from app.models.user import User, UserProfile, InstructorProfile
 from app.services.auth_service import AuthService
 from app.core.firebase_admin import create_firebase_user
-from app.core import totp
+from app.core import login_throttle, totp
+from app.core.security_middleware import client_ip_of
 from app.utils.email import (
     send_login_notification_email,
     send_password_reset_email,
@@ -131,8 +132,14 @@ async def login(
     User login endpoint (handles both /login and /login/)
     Returns access token and refresh token
     """
-    # First check if user exists (to provide better error message for unverified users)
-    existing_user = db.query(User).filter(User.user_email == request.email).first()
+    # Failed sign-ins are counted per account and address (core/login_throttle.py); refuse early
+    # when this address has used up its allowance. Successes and the 2FA prompt cost nothing.
+    client_ip = client_ip_of(http_request)
+    login_throttle.check(client_ip, request.email)
+
+    # First check if user exists (to provide better error message for unverified users).
+    # Case-insensitive: accounts written before emails were normalised may hold capitals.
+    existing_user = db.query(User).filter(func.lower(User.user_email) == request.email).first()
 
     # If user exists but not verified, show verification message instead of "email not found".
     # AUTO_VERIFY_EMAIL (dev) bypasses the gate so accounts registered before the flag was
@@ -156,6 +163,7 @@ async def login(
                 logger.info("Login failed: unknown email")
             else:
                 logger.info("Login failed: wrong password")
+            login_throttle.record_failure(client_ip, request.email)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password",
@@ -215,11 +223,15 @@ async def login(
             )
         if not totp.verify(user.totp_secret, request.otp_code):
             logger.warning("Failed TOTP attempt for user_id=%s", user.id)
+            login_throttle.record_failure(client_ip, request.email)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid authentication code. Please try again.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
+
+    # Signed in: forget this account's earlier mistakes from this address.
+    login_throttle.clear(client_ip, request.email)
 
     # Create tokens
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)

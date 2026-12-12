@@ -108,6 +108,20 @@ return c
 """
 
 
+def client_ip_of(request: Request) -> str:
+    """The visitor's address as the rate limiters see it (Cloudflare header, then our proxy's entry)."""
+    cf_ip = request.headers.get("CF-Connecting-IP")
+    if cf_ip:
+        return cf_ip
+    forwarded = last_forwarded_ip(request.headers.get("X-Forwarded-For"))
+    if forwarded:
+        return forwarded
+    real_ip = request.headers.get("X-Real-IP")
+    if real_ip:
+        return real_ip
+    return request.client.host if request.client else "unknown"
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """Advanced Rate Limiting with Redis Backend"""
 
@@ -186,7 +200,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         # Different rate limits for different endpoints
         try:
             if is_login_path(path):
-                await self._check_login_rate_limit(client_ip)
+                await self._check_login_rate_limit(client_ip, path)
             elif path.startswith('/certificate-verification/') or path.startswith('/api/v1/certificates/verify'):
                 await self._check_certificate_verification_rate_limit(client_ip)
             elif not is_public_endpoint:
@@ -196,32 +210,14 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return JSONResponse(
                 status_code=e.status_code,
                 content={"detail": e.detail},
+                headers=getattr(e, "headers", None),
             )
 
         return await call_next(request)
 
     def _get_client_ip(self, request: Request) -> str:
-        """Extract real client IP from request"""
-        # Cloudflare puts the REAL visitor IP in CF-Connecting-IP. Behind
-        # the proxy, X-Real-IP / the XFF chain only identify shared hops
-        # (CF edge IPs, the docker gateway), which collapsed unrelated
-        # visitors into one rate-limit bucket. Direct (non-proxied) traffic
-        # never carries this header, so it cannot be abused from outside.
-        cf_ip = request.headers.get("CF-Connecting-IP")
-        if cf_ip:
-            return cf_ip
-
-        # Check for forwarded headers. X-Forwarded-For: use the LAST entry
-        # (appended by our trusted proxy) — the first is client-spoofable.
-        forwarded = last_forwarded_ip(request.headers.get("X-Forwarded-For"))
-        if forwarded:
-            return forwarded
-
-        real_ip = request.headers.get("X-Real-IP")
-        if real_ip:
-            return real_ip
-
-        return request.client.host if request.client else "unknown"
+        """Extract real client IP from request (see client_ip_of)."""
+        return client_ip_of(request)
 
     def _should_skip_rate_limit(self, path: str) -> bool:
         """Skip rate limiting for certain endpoints"""
@@ -242,20 +238,35 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         ]
         return any(path.startswith(skip_path) for skip_path in skip_paths)
 
-    async def _check_login_rate_limit(self, client_ip: str):
-        """Strict rate limiting for login attempts"""
-        key = f"rate_limit:login:{client_ip}"
+    async def _check_login_rate_limit(self, client_ip: str, path: str = ""):
+        """Flood guard for the sign-in endpoints.
+
+        This no longer decides who may try a password: the login handler counts FAILED sign-ins
+        per account (core/login_throttle.py). Counting every request here, successful ones
+        included, locked honest users out whenever several shared one public address. What is
+        left is a generous ceiling against hammering, and a separate bucket for the email-exists
+        check so typing in the register form cannot use up anyone's login allowance.
+        """
+        if path.rstrip("/").endswith("/auth/check-email"):
+            key, limit = f"rate_limit:check_email:{client_ip}", settings.RATE_LIMIT_CHECK_EMAIL
+        else:
+            key, limit = f"rate_limit:login_flood:{client_ip}", settings.RATE_LIMIT_LOGIN_FLOOD
 
         if not self._redis_available():
             return
         try:
             current_count = self._hit(key, 300)  # 5-minute fixed window
 
-            if current_count > settings.RATE_LIMIT_LOGIN_ATTEMPTS:
-                security_logger.warning(f"Login rate limit exceeded for IP: {client_ip}")
+            if current_count > limit:
+                security_logger.warning(f"Sign-in request flood from IP: {client_ip} ({path})")
+                try:
+                    wait = max(int(self.redis_client.ttl(key)), 1)
+                except (redis.RedisError, OSError, ValueError):
+                    wait = 300
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail="Too many login attempts. Please try again later."
+                    detail="Too many requests. Please wait a few minutes and try again.",
+                    headers={"Retry-After": str(wait)},
                 )
 
         except (redis.RedisError, OSError) as e:

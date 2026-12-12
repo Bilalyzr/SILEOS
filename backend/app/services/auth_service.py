@@ -2,6 +2,7 @@
 Authentication Service - Business logic for user authentication
 """
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer
@@ -30,7 +31,9 @@ class AuthService:
         """
         from app.models.user import InstructorProfile
 
-        user = db.query(User).filter(User.user_email == email).first()
+        # Case-insensitive on purpose: the same address typed as "Name@School.org" and
+        # "name@school.org" is one person. Accounts are stored lower-case (see User.user_email).
+        user = db.query(User).filter(func.lower(User.user_email) == (email or "").strip().lower()).first()
         if not user:
             return None, "email_not_found"
         if not verify_password(password, user.user_pass):
