@@ -1,51 +1,21 @@
-import { useState } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
+import { AlertTriangle, ArrowRight } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
   campusDashboardApi,
   PERIODS,
   type DashboardBar,
   type DashboardFunnel,
-  type DashboardTile,
   type DashboardTrend,
   type PreviewRole,
 } from "@/api/campus-dashboard";
-import { CampusOsError, CampusOsLoading } from "./CampusOsPrimitives";
+import { CampusOsError, CampusOsLoading, CampusOsMetric, CampusOsPanel as Panel } from "./CampusOsPrimitives";
 import { isManager } from "@/utils/campus-roles";
-
-const TONE: Record<DashboardTile["tone"], string> = { neutral: "neutral", green: "success", amber: "warning" };
-
-function Tile({ tile }: { tile: DashboardTile }) {
-  const progress = tile.progress ?? null;
-  return (
-    <article className="campus-os-metric" data-tone={TONE[tile.tone]}>
-      <div className="campus-os-metric-head">
-        <span>{tile.label}</span>
-      </div>
-      <strong>{tile.value}</strong>
-      {progress !== null && (
-        <div className="campus-os-bar" role="progressbar" aria-label={tile.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-          <span style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} />
-        </div>
-      )}
-      <footer>{tile.detail}</footer>
-    </article>
-  );
-}
-
-function Panel({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
-  return (
-    <section className="campus-os-panel" aria-label={title}>
-      <header className="campus-os-panel-head">
-        <div>
-          <h2>{title}</h2>
-        </div>
-        {action}
-      </header>
-      <div className="campus-os-panel-body pt-4">{children}</div>
-    </section>
-  );
-}
+import { useUrlFilters } from "@/hooks/use-url-filters";
+import { periodLabel } from "@/utils/campus-range";
+import { CampusFilterBar, type FilterControl } from "./CampusFilterBar";
+import { CampusSavedViews } from "./CampusSavedViews";
 
 function Bars({ bar }: { bar: DashboardBar }) {
   // Bars with a capacity fill against it; the others fill against the largest value shown.
@@ -56,8 +26,11 @@ function Bars({ bar }: { bar: DashboardBar }) {
       <ul className="campus-os-bars">
         {bar.items.map((item) => {
           const total = item.max ?? scale;
+          const pct = Math.min(100, Math.round((100 * item.value) / total));
+          // Only a bar with a real capacity can be "nearly full" or "full".
+          const state = item.max ? (item.value >= item.max ? "full" : pct >= 90 ? "high" : "ok") : "ok";
           return (
-            <li key={item.label}>
+            <li key={item.label} data-state={state}>
               <div className="campus-os-row-between">
                 <span>
                   {item.label}
@@ -69,7 +42,7 @@ function Bars({ bar }: { bar: DashboardBar }) {
                 </strong>
               </div>
               <div className="campus-os-bar" role="img" aria-label={`${item.label}: ${item.value}${item.max !== null ? ` of ${item.max}` : ""}`}>
-                <span style={{ width: `${Math.min(100, Math.round((100 * item.value) / total))}%` }} />
+                <span style={{ width: `${pct}%` }} />
               </div>
             </li>
           );
@@ -82,25 +55,53 @@ function Bars({ bar }: { bar: DashboardBar }) {
 /** A line over time: plain SVG, with the values also written out for screen readers. */
 function Trend({ trend }: { trend: DashboardTrend }) {
   const width = 320;
-  const height = 90;
+  const height = 110;
+  const pad = 6;
   const top = Math.max(1, ...trend.points.map((p) => p.value));
   const step = trend.points.length > 1 ? width / (trend.points.length - 1) : 0;
-  const path = trend.points.map((p, i) => `${i ? "L" : "M"}${(i * step).toFixed(1)},${(height - (p.value / top) * (height - 8) - 4).toFixed(1)}`).join(" ");
+  const scale = Math.max(top, ...(trend.previous ?? []));
+  const y = (value: number) => height - pad - (value / scale) * (height - pad * 2);
+  const coords = trend.points.map((p, i) => [i * step, y(p.value)] as const);
+  const path = coords.map(([x, py], i) => `${i ? "L" : "M"}${x.toFixed(1)},${py.toFixed(1)}`).join(" ");
+  const area = coords.length ? `${path} L${coords[coords.length - 1][0].toFixed(1)},${height} L0,${height} Z` : "";
+  const last = coords[coords.length - 1];
+  const before = trend.previous?.length ? trend.previous.slice(0, trend.points.length) : null;
+  const beforePath = before ? before.map((v, i) => `${i ? "L" : "M"}${(i * step).toFixed(1)},${y(v).toFixed(1)}`).join(" ") : "";
   const total = trend.points.reduce((sum, p) => sum + p.value, 0);
+  const peak = trend.points.reduce((best, p) => (p.value > best.value ? p : best), trend.points[0] ?? { label: "", value: 0 });
   return (
     <Panel title={trend.title}>
       {total === 0 ? (
         <p className="campus-muted">Nothing was collected in this period.</p>
       ) : (
         <>
-          <svg className="campus-os-trend" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${trend.title}: ${total.toLocaleString()} ${trend.unit} in total`} preserveAspectRatio="none">
-            <path d={path} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          <div className="campus-os-spark-total">
+            <strong>{total.toLocaleString()}</strong>
+            <span>{trend.unit} in total</span>
+            {trend.previous_total !== undefined && (
+              <span className="campus-os-spark-prev">Previous period: {trend.previous_total.toLocaleString()}{trend.previous_total ? ` (${trend.total! >= trend.previous_total ? "+" : "−"}${Math.abs(Math.round(((trend.total! - trend.previous_total) / trend.previous_total) * 100))}%)` : ""}</span>
+            )}
+          </div>
+          <div className="campus-os-spark-wrap">
+          <svg className="campus-os-spark" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${trend.title}: ${total.toLocaleString()} ${trend.unit} in total`} preserveAspectRatio="none">
+            <defs>
+              <linearGradient id={`spark-${trend.key}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="currentColor" stopOpacity="0.28" />
+                <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            {[0.25, 0.5, 0.75].map((g) => (
+              <line key={g} x1="0" x2={width} y1={height * g} y2={height * g} className="campus-os-spark-grid" vectorEffect="non-scaling-stroke" />
+            ))}
+            {beforePath && <path d={beforePath} fill="none" className="campus-os-spark-before" strokeWidth="1.5" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" data-testid="previous-period" />}
+            <path d={area} fill={`url(#spark-${trend.key})`} stroke="none" />
+            <path d={path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
           </svg>
-          <div className="campus-os-row-between campus-muted">
+          {last && <span className="campus-os-spark-dot" style={{ left: `${(last[0] / width) * 100}%`, top: `${(last[1] / height) * 100}%` }} aria-hidden="true" />}
+          </div>
+          <div className="campus-os-row-between campus-muted campus-os-spark-axis">
             <span>{trend.points[0]?.label}</span>
-            <strong>
-              {total.toLocaleString()} {trend.unit}
-            </strong>
+            <span>Peak {peak.value.toLocaleString()} · {peak.label}</span>
             <span>{trend.points[trend.points.length - 1]?.label}</span>
           </div>
         </>
@@ -118,7 +119,10 @@ function Funnel({ funnel }: { funnel: DashboardFunnel }) {
           <li key={step.label}>
             <div className="campus-os-row-between">
               <span>{step.label}</span>
-              <strong>{step.value}</strong>
+              <strong>
+                {step.value}
+                <small> · {Math.round((100 * step.value) / top)}%</small>
+              </strong>
             </div>
             <div className="campus-os-bar" role="img" aria-label={`${step.label}: ${step.value}`}>
               <span style={{ width: `${Math.round((100 * step.value) / top)}%` }} />
@@ -141,75 +145,94 @@ const PREVIEWS: { key: PreviewRole | "own"; label: string }[] = [
  * The signed-in member's own dashboard (see campus_metrics.py). Owner and admin can
  * preview the finance, hostel and transport ones; a guardian can switch child.
  */
+const DEFAULTS = { period: "30", view: "own", child: "", compare: "" };
+
 export function RoleDashboard({ institutionId, base, role }: { institutionId: number; base: string; role?: string }) {
-  const [days, setDays] = useState<number>(30);
-  const [preview, setPreview] = useState<PreviewRole | "own">("own");
-  const [child, setChild] = useState<number | undefined>(undefined);
+  const filters = useUrlFilters(DEFAULTS);
+  const manager = isManager(role);
+  // Anything the URL says that this role or the server would not accept falls back to the default.
+  const days = (PERIODS as readonly number[]).includes(Number(filters.values.period)) ? Number(filters.values.period) : 30;
+  const preview: PreviewRole | "own" = manager && PREVIEWS.some((item) => item.key === filters.values.view) ? (filters.values.view as PreviewRole | "own") : "own";
+  const childId = Number(filters.values.child) || undefined;
+  const comparing = filters.values.compare === "previous";
   const query = useQuery({
-    queryKey: ["campus-dashboard", institutionId, preview, days, child ?? "first"],
-    queryFn: () => campusDashboardApi.get(institutionId, { role: preview === "own" ? undefined : preview, days, studentUserId: child }),
+    queryKey: ["campus-dashboard", institutionId, preview, days, childId ?? "first", comparing],
+    queryFn: () => campusDashboardApi.get(institutionId, { role: preview === "own" ? undefined : preview, days, studentUserId: childId, compare: comparing }),
   });
   const data = query.data;
-  const manager = isManager(role);
+  const controls = useMemo<FilterControl[]>(() => {
+    const list: FilterControl[] = [];
+    if (data?.children && data.children.length > 1) {
+      list.push({
+        kind: "select",
+        key: "child",
+        label: "Student",
+        options: data.children.map((c, index) => ({ value: index === 0 ? "" : String(c.user_id), label: c.name })),
+      });
+    }
+    list.push({ kind: "select", key: "period", label: "Period", options: PERIODS.map((d) => ({ value: String(d), label: periodLabel(d) })) });
+    // Only the manager and finance dashboards have a trend to compare.
+    if (data?.trends?.length) {
+      list.push({ kind: "select", key: "compare", label: "Compare", options: [{ value: "", label: "No comparison" }, { value: "previous", label: "Previous period" }] });
+    }
+    return list;
+  }, [data?.children, data?.trends?.length]);
+  const values = { ...filters.values, compare: comparing ? "previous" : "", period: String(days), child: childId && data?.children?.[0]?.user_id !== childId ? String(childId) : "" };
   return (
     <div className="campus-os-dashboard" aria-label="Dashboard">
-      <div className="campus-os-dashboard-controls">
-        {manager && (
-          <div className="campus-os-tabs" role="tablist" aria-label="Dashboard">
-            {PREVIEWS.map((item) => (
-              <button
-                type="button"
-                role="tab"
-                key={item.key}
-                aria-selected={preview === item.key}
-                className="campus-os-tab"
-                onClick={() => setPreview(item.key)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        )}
-        {!!data?.children && data.children.length > 1 && (
-          <label className="campus-form">
-            Student
-            <select className="campus-select" aria-label="Student" value={data.child ?? ""} onChange={(e) => setChild(Number(e.target.value))}>
-              {data.children.map((c) => (
-                <option key={c.user_id} value={c.user_id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label className="campus-form">
-          Period
-          <select className="campus-select" aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-            {PERIODS.map((d) => (
-              <option key={d} value={d}>
-                {d === 365 ? "Last year" : `Last ${d} days`}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      {manager && (
+        <div className="campus-os-tabs" role="tablist" aria-label="Dashboard">
+          {PREVIEWS.map((item) => (
+            <button
+              type="button"
+              role="tab"
+              key={item.key}
+              aria-selected={preview === item.key}
+              className="campus-os-tab"
+              onClick={() => filters.set({ view: item.key })}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <CampusFilterBar controls={controls} values={values} defaults={DEFAULTS} onChange={(patch) => filters.set(patch)} onClear={() => filters.set({ period: DEFAULTS.period, child: "", compare: "" })}
+        actions={<CampusSavedViews institutionId={institutionId} page="overview" values={values} defaults={DEFAULTS} skip={["view", "child"]} onApply={(patch) => filters.set(patch)} canShare={role === "owner" || role === "admin"} />}
+      />
       {query.isLoading && <CampusOsLoading label="Loading your dashboard" />}
       {(query.isError || (!query.isLoading && !data)) && <CampusOsError message="The dashboard couldn’t be loaded." retry={() => void query.refetch()} />}
       {data?.empty && <p className="campus-muted">{data.empty}</p>}
+      {!!data?.alerts?.length && (
+        <section className="campus-os-alerts" aria-label="Needs your attention">
+          <ul>
+            {data.alerts.map((alert) => (
+              <li key={alert.key} data-tone={alert.tone}>
+                <Link to={`${base}/${alert.href}`}>
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <span>{alert.text}</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {data && (
         <>
           {!!data.tiles.length && (
             <div className="campus-os-metric-grid">
               {data.tiles.map((tile) => (
-                <Tile tile={tile} key={tile.key} />
+                <CampusOsMetric key={tile.key} label={tile.label} value={tile.value} detail={tile.detail} tone={tile.tone} progress={tile.progress} delta={tile.delta} to={tile.href ? `${base}/${tile.href}` : undefined} />
               ))}
             </div>
           )}
-          {data.trends?.map((trend) => <Trend trend={trend} key={trend.key} />)}
-          {data.funnels?.map((funnel) => <Funnel funnel={funnel} key={funnel.key} />)}
-          {data.bars.map((bar) => (
-            <Bars bar={bar} key={bar.key} />
-          ))}
+          <div className="campus-os-chart-grid">
+            {data.trends?.map((trend) => <Trend trend={trend} key={trend.key} />)}
+            {data.funnels?.map((funnel) => <Funnel funnel={funnel} key={funnel.key} />)}
+            {data.bars.map((bar) => (
+              <Bars bar={bar} key={bar.key} />
+            ))}
+          </div>
           {data.tables.map((table) => (
             <Panel title={table.title} key={table.key} action={<Link to={`${base}/${table.href}`}>Open</Link>}>
               {!table.rows.length ? (

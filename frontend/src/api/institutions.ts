@@ -1,3 +1,4 @@
+import { formatParam, type ReportFormat } from "./report-format";
 import { api } from "./axios";
 
 export type InstitutionRole = "owner" | "admin" | "manager" | "teacher" | "parent" | "student" | "finance" | "warden" | "transport";
@@ -210,7 +211,7 @@ export const institutionApi = {
     }),
   requestPlan: async (id: number, plan: string, note: string) =>
     api.post(`${root}/${id}/plan-requests`, { plan, note }),
-  export: async (id: number) =>
-    (await api.get<Blob>(`${root}/${id}/report.csv`, { responseType: "blob" }))
+  export: async (id: number, format: ReportFormat = "csv") =>
+    (await api.get<Blob>(`${root}/${id}/report.csv`, { params: formatParam(format), responseType: "blob" }))
       .data,
 };

@@ -1,14 +1,11 @@
 """Membership-scoped institution APIs. No platform-role bypass."""
-import csv
-import io
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import Response
+from typing import Any, Dict, Literal, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.services.auth_service import AuthService
-from app.services import campus_csv
+from app.services import campus_csv, campus_export
 from app.services import institution_service as svc
 from app.schemas.institution import (
     InstitutionCreate,
@@ -575,42 +572,31 @@ def assign(
 
 
 @router.get("/{institution_id}/report.csv")
-def export_report(institution_id: int, db: Session = Depends(get_db), user=CurrentUser):
+def export_report(
+    institution_id: int,
+    fmt: Literal["csv", "xlsx", "pdf"] = Query(default="csv", alias="format"),
+    db: Session = Depends(get_db),
+    user=CurrentUser,
+):
     svc.scope(db, institution_id, user, svc.STAFF)
     rows = svc.report_rows(db, institution_id, user)
-    campus_csv.record_export(db, institution_id, user, "progress", f"{len(rows)} row(s)")
-    output = io.StringIO(newline="")
-    writer = csv.writer(output)
-    writer.writerow(
-        ["Batch", "Student", "Course", "Progress (%)", "Enrollment", "Due date"]
-    )
-
-    def safe(value):
-        value = str(value or "")
-        return (
-            "'" + value
-            if value.lstrip().startswith(("=", "+", "-", "@", "\t", "\r"))
-            else value
-        )
-
-    for row in rows:
-        writer.writerow(
+    body = campus_csv.build(
+        ["Batch", "Student", "Course", "Progress (%)", "Enrollment", "Due date"],
+        [
             [
-                safe(row["batch"]),
-                safe(row["student"]),
-                safe(row["course"]),
+                campus_csv.cell(row["batch"]),
+                campus_csv.cell(row["student"]),
+                campus_csv.cell(row["course"]),
                 row["progress"],
                 "Enrolled" if row["has_access"] else "Enrollment needed",
                 row["due_date"] or "",
             ]
-        )
-    return Response(
-        "\ufeff" + output.getvalue(),
-        media_type="text/csv",
-        headers={
-            "Content-Disposition": f'attachment; filename="institution-{institution_id}-progress.csv"',
-            "Cache-Control": "no-store",
-        },
+            for row in rows
+        ],
+    )
+    return campus_export.respond(
+        db, institution_id, user, report="progress", body=body, fmt=fmt,
+        stem=f"institution-{institution_id}-progress", detail=f"{len(rows)} row(s)",
     )
 
 

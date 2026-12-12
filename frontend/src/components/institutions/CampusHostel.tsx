@@ -3,12 +3,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import type { InstitutionOverview } from "@/api/institutions";
 import { hostelApi, type BlockInput, type HostelPass, type PassStatus, type RoomInput } from "@/api/campus-hostel";
-import { openBlob } from "@/api/campus-exams";
 import { useAuthStore } from "@/store/auth";
 import { Button } from "@/components/ui/button";
 import { GlassDialog } from "@/components/ui/dialog";
 import { BrandBanner } from "@/components/design-system/BrandBanner";
-import { ReportButton } from "./ReportButton";
+import { CampusExportMenu } from "./CampusExportMenu";
+import { CampusFilterBar, type FilterControl } from "./CampusFilterBar";
+import { CampusSavedViews } from "./CampusSavedViews";
+import { useUrlFilters } from "@/hooks/use-url-filters";
 import {
   CampusOsBadge,
   CampusOsEmpty,
@@ -90,7 +92,10 @@ function StaffHostel({ data }: { data: InstitutionOverview }) {
   const canSetFee = isManager(inst.role);
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["campus-hostel", inst.id] });
-  const [tab, setTab] = useState<"rooms" | "passes" | "visitors">("rooms");
+  // The tab is in the URL, so a dashboard link can open the Out-passes list directly.
+  const tabs = useUrlFilters({ tab: "rooms" });
+  const tab = (["rooms", "passes", "visitors"] as const).find((key) => key === tabs.values.tab) ?? "rooms";
+  const setTab = (key: string) => tabs.set({ tab: key });
   return (
     <>
       <BrandBanner compact title="A safe place to stay." description="Blocks, rooms and residents, with out-passes and a visitor register the warden can trust." />
@@ -102,7 +107,7 @@ function StaffHostel({ data }: { data: InstitutionOverview }) {
         ))}
       </div>
       {tab === "rooms" && <Rooms institutionId={inst.id} members={members} manager={manager} canSetFee={canSetFee} invalidate={invalidate} />}
-      {tab === "passes" && <Passes institutionId={inst.id} invalidate={invalidate} />}
+      {tab === "passes" && <Passes institutionId={inst.id} canShare={canSetFee} invalidate={invalidate} />}
       {tab === "visitors" && <Visitors institutionId={inst.id} members={members} invalidate={invalidate} />}
     </>
   );
@@ -160,17 +165,7 @@ function Rooms({ institutionId, members, manager, canSetFee, invalidate }: {
             </p>
           </div>
           <div className="campus-actions">
-            <Button
-              variant="outline"
-              onClick={() =>
-                hostelApi
-                  .occupancyCsv(institutionId)
-                  .then((blob) => openBlob(blob, "hostel-occupancy.csv"))
-                  .catch((e) => toast.error(errorMessage(e, "The report couldn’t be downloaded.")))
-              }
-            >
-              Download CSV
-            </Button>
+            <CampusExportMenu label="Download occupancy" filename="hostel-occupancy" fetch={(format) => hostelApi.occupancyCsv(institutionId, format)} />
             {manager && <Button onClick={() => setOpen(true)}>New block</Button>}
           </div>
         </div>
@@ -405,9 +400,19 @@ function PassTable({ rows, actions }: { rows: HostelPass[]; actions?: (row: Host
   );
 }
 
-function Passes({ institutionId, invalidate }: { institutionId: number; invalidate: () => Promise<void> }) {
-  const [status, setStatus] = useState<PassStatus>("pending");
+const PASS_FILTERS = { status: "pending", q: "" };
+const PASS_STATUSES: PassStatus[] = ["pending", "approved", "rejected", "returned"];
+const PASS_CONTROLS: FilterControl[] = [
+  { kind: "search", key: "q", label: "Search passes", placeholder: "Resident or reason" },
+  { kind: "select", key: "status", label: "Status", options: PASS_STATUSES.map((s) => ({ value: s, label: readable(s) })) },
+];
+
+function Passes({ institutionId, canShare, invalidate }: { institutionId: number; canShare: boolean; invalidate: () => Promise<void> }) {
+  const filters = useUrlFilters(PASS_FILTERS);
+  const status = (PASS_STATUSES as string[]).includes(filters.values.status) ? (filters.values.status as PassStatus) : "pending";
   const list = useQuery({ queryKey: ["campus-hostel", institutionId, "passes", status], queryFn: () => hostelApi.passes(institutionId, { status }) });
+  const needle = filters.values.q.toLowerCase();
+  const passRows = (list.data ?? []).filter((row) => !needle || `${row.student_name ?? ""} ${row.reason}`.toLowerCase().includes(needle));
   const [rejecting, setRejecting] = useState<HostelPass | null>(null);
   const [note, setNote] = useState("");
   const decide = useMutation({
@@ -432,24 +437,26 @@ function Passes({ institutionId, invalidate }: { institutionId: number; invalida
     <section className="campus-panel">
       <div className="campus-panel-heading">
         <h2>Out-passes</h2>
-        <ReportButton label="Download pass log" filename="hostel-pass-log.csv" fetch={() => hostelApi.passesCsv(institutionId, status)} />
-        <label className="campus-form">
-          Status
-          <select className="campus-select" aria-label="Pass status" value={status} onChange={(e) => setStatus(e.target.value as PassStatus)}>
-            {(["pending", "approved", "rejected", "returned"] as PassStatus[]).map((s) => (
-              <option key={s} value={s}>
-                {readable(s)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <CampusExportMenu label="Download pass log" filename={`hostel-pass-log-${status}`} fetch={(format) => hostelApi.passesCsv(institutionId, status, format)} />
       </div>
+      <CampusFilterBar
+        controls={PASS_CONTROLS}
+        values={{ ...filters.values, status }}
+        defaults={PASS_FILTERS}
+        onChange={filters.set}
+        onClear={filters.clear}
+        actions={<CampusSavedViews institutionId={institutionId} page="hostel" values={{ ...filters.values, status }} defaults={PASS_FILTERS} onApply={filters.set} canShare={canShare} />}
+        shown={passRows.length}
+        total={list.data?.length}
+        noun={`${status} passes`}
+      />
       {list.isLoading && <CampusOsLoading label="Loading passes" />}
       {list.isError && <CampusOsError message="Passes couldn’t be loaded." retry={() => void list.refetch()} />}
       {list.data && !list.data.length && <CampusOsEmpty title={`No ${status} passes`} description="Residents request passes from their hostel page." />}
-      {!!list.data?.length && (
+      {!!list.data?.length && !passRows.length && <CampusOsEmpty title="No passes match your search" description="Clear the search to see all passes with this status." />}
+      {!!passRows.length && (
         <PassTable
-          rows={list.data}
+          rows={passRows}
           actions={(row) =>
             row.status === "pending" ? (
               <div className="campus-actions">
@@ -518,7 +525,7 @@ function Visitors({ institutionId, members, invalidate }: { institutionId: numbe
     <section className="campus-panel">
       <div className="campus-panel-heading">
         <h2>Visitor register</h2>
-        <ReportButton label="Download visitor log" filename="hostel-visitor-log.csv" fetch={() => hostelApi.visitorsCsv(institutionId)} />
+        <CampusExportMenu label="Download visitor log" filename="hostel-visitor-log" fetch={(format) => hostelApi.visitorsCsv(institutionId, format)} />
       </div>
       <form
         className="campus-form-grid mt-2"

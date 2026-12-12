@@ -38,6 +38,7 @@ import {
   errorMessage,
   formatTime,
   readable,
+  CampusOsMetric,
 } from "./CampusOsPrimitives";
 import "@/styles/campus-os.css";
 
@@ -190,24 +191,17 @@ export function CampusActionCenter({
       {query.data && (
         <>
           <div className="campus-os-metric-grid" aria-label="Today’s key numbers">
-            {query.data.metrics.map((metric) => {
-              const Icon = iconForMetric(metric);
-              return (
-                <article className="campus-os-metric" data-tone={metric.tone} key={metric.key}>
-                  <div className="campus-os-metric-head">
-                    <span>{metric.label}</span>
-                    <span className="campus-os-metric-icon">
-                      <Icon size={17} aria-hidden="true" />
-                    </span>
-                  </div>
-                  <strong>{metric.value}</strong>
-                  <footer>
-                    {metric.trend && <span className="campus-os-trend">{metric.trend}</span>}
-                    <span>{metric.detail}</span>
-                  </footer>
-                </article>
-              );
-            })}
+            {query.data.metrics.map((metric) => (
+              <CampusOsMetric
+                key={metric.key}
+                label={metric.label}
+                value={metric.value}
+                detail={metric.detail}
+                tone={metric.tone}
+                icon={iconForMetric(metric)}
+                badge={metric.trend ? <span className="campus-os-trend">{metric.trend}</span> : undefined}
+              />
+            ))}
           </div>
 
           <div className="campus-os-columns">

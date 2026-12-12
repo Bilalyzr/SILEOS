@@ -5,11 +5,12 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Banknote, Download, FileText, ShieldCheck } from "lucide-react";
+import { Banknote, FileText, ShieldCheck } from "lucide-react";
 import toast from "react-hot-toast";
 import { campusOsApi, campusOsKeys, useCashDesk, type CashDeskRow } from "@/api/campus-os";
 import { openBlob } from "@/api/campus-exams";
 import { Button } from "@/components/ui/button";
+import { CampusExportMenu } from "./CampusExportMenu";
 import { GlassDialog } from "@/components/ui/dialog";
 import {
   CampusOsBadge,
@@ -21,6 +22,7 @@ import {
   formatMoney,
   formatTime,
   readable,
+  CampusOsMetric,
 } from "./CampusOsPrimitives";
 
 const localDate = () => {
@@ -62,11 +64,6 @@ export function FeeCashDesk({ institutionId }: { institutionId: number }) {
     onError: (cause) => toast.error(errorMessage(cause, "The payment couldn’t be verified.")),
   });
 
-  const exportCsv = useMutation({
-    mutationFn: async () => openBlob(await campusOsApi.cashDeskCsv(institutionId, day), `cash-desk-${day}.csv`),
-    onError: (cause) => toast.error(errorMessage(cause, "The CSV couldn’t be downloaded.")),
-  });
-
   const receiptPdf = useMutation({
     mutationFn: async (row: CashDeskRow) =>
       openBlob(await campusOsApi.receiptPdf(institutionId, row.receipt_id), `receipt-${row.receipt_number}.pdf`),
@@ -91,30 +88,28 @@ export function FeeCashDesk({ institutionId }: { institutionId: number }) {
             Day
             <input className="campus-os-control" type="date" value={day} onChange={(event) => setDay(event.target.value)} aria-label="Cash desk day" />
           </label>
-          <Button size="sm" variant="outline" leftIcon={<Download size={14} />} loading={exportCsv.isPending} onClick={() => exportCsv.mutate()}>
-            Export CSV
-          </Button>
+          <CampusExportMenu size="sm" label="Export day sheet" filename={`cash-desk-${day}`} fetch={(format) => campusOsApi.cashDeskCsv(institutionId, day, format)} />
         </div>
         {desk.isPending && <CampusOsLoading label="Loading the cash desk" />}
         {desk.isError && <CampusOsError message="The cash desk couldn’t be loaded." retry={() => void desk.refetch()} />}
         {desk.data && (
           <>
             <div className="campus-os-metric-grid">
-              <article className="campus-os-metric" data-tone={desk.data.pending_count ? "warning" : "success"}>
-                <div className="campus-os-metric-head"><span>Waiting for verification</span><span className="campus-os-metric-icon"><ShieldCheck size={17} /></span></div>
-                <strong>{formatMoney(desk.data.pending_total, currency)}</strong>
-                <footer>{desk.data.pending_count} {desk.data.pending_count === 1 ? "entry" : "entries"}</footer>
-              </article>
-              <article className="campus-os-metric" data-tone="success">
-                <div className="campus-os-metric-head"><span>Verified</span><span className="campus-os-metric-icon"><Banknote size={17} /></span></div>
-                <strong>{formatMoney(desk.data.verified_total, currency)}</strong>
-                <footer>Counted by a second person</footer>
-              </article>
-              <article className="campus-os-metric" data-tone="orange">
-                <div className="campus-os-metric-head"><span>Receivers</span><span className="campus-os-metric-icon"><FileText size={17} /></span></div>
-                <strong>{desk.data.receivers.length}</strong>
-                <footer>{desk.data.receivers.map((r) => `${r.name} ${formatMoney(r.total, currency)}`).join(" · ") || "No cash today"}</footer>
-              </article>
+              <CampusOsMetric
+                label="Waiting for verification"
+                value={formatMoney(desk.data.pending_total, currency)}
+                detail={`${desk.data.pending_count} ${desk.data.pending_count === 1 ? "entry" : "entries"}`}
+                tone={desk.data.pending_count ? "warning" : "success"}
+                icon={ShieldCheck}
+              />
+              <CampusOsMetric label="Verified" value={formatMoney(desk.data.verified_total, currency)} detail="Counted by a second person" tone="success" icon={Banknote} />
+              <CampusOsMetric
+                label="Receivers"
+                value={desk.data.receivers.length}
+                detail={desk.data.receivers.map((r) => `${r.name} ${formatMoney(r.total, currency)}`).join(" · ") || "No cash today"}
+                tone="orange"
+                icon={FileText}
+              />
             </div>
             {!desk.data.rows.length && <CampusOsEmpty icon={Banknote} title="No cash or cheque on this day" description="Counter payments recorded with a receiver appear here." />}
             {!!desk.data.rows.length && (

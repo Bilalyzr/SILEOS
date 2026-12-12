@@ -321,7 +321,7 @@ from .communication_automation import (  # noqa: F401
     InstitutionAutomationRule,
 )
 from .campus_growth import CampusLead  # noqa: F401
-from .campus_action_center import CampusActionItem  # noqa: F401
+from .campus_action_center import CampusActionItem, CampusReportSchedule, CampusSavedView  # noqa: F401
 from .campus_control_plane import (  # noqa: F401
     CampusConsentReceipt,
     CampusDomain,

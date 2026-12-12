@@ -1,3 +1,4 @@
+import { formatParam, type ReportFormat } from "./report-format";
 import { api } from "./axios";
 
 const root = (id: number) => `/institutions/${id}/hostel`;
@@ -110,10 +111,12 @@ export const hostelApi = {
   saveRooms: async (id: number, blockId: number, rooms: RoomInput[]) =>
     (await api.put<HostelBlock>(`${root(id)}/blocks/${blockId}/rooms`, { rooms })).data,
   occupancy: async (id: number) => (await api.get<HostelOccupancy>(`${root(id)}/occupancy`)).data,
-  passesCsv: async (id: number, status?: PassStatus) =>
-    (await api.get<Blob>(`${root(id)}/passes.csv`, { params: { status }, responseType: "blob" })).data,
-  visitorsCsv: async (id: number) => (await api.get<Blob>(`${root(id)}/visitors.csv`, { responseType: "blob" })).data,
-  occupancyCsv: async (id: number) => (await api.get<Blob>(`${root(id)}/occupancy.csv`, { responseType: "blob" })).data,
+  passesCsv: async (id: number, status?: PassStatus, format: ReportFormat = "csv") =>
+    (await api.get<Blob>(`${root(id)}/passes.csv`, { params: { status, ...formatParam(format) }, responseType: "blob" })).data,
+  visitorsCsv: async (id: number, format: ReportFormat = "csv") =>
+    (await api.get<Blob>(`${root(id)}/visitors.csv`, { params: formatParam(format), responseType: "blob" })).data,
+  occupancyCsv: async (id: number, format: ReportFormat = "csv") =>
+    (await api.get<Blob>(`${root(id)}/occupancy.csv`, { params: formatParam(format), responseType: "blob" })).data,
   allocate: async (id: number, roomId: number, memberId: number) =>
     (await api.post<HostelAllocation>(`${root(id)}/rooms/${roomId}/allocations`, { member_id: memberId })).data,
   checkout: async (id: number, allocationId: number) =>

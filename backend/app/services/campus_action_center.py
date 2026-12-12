@@ -148,7 +148,6 @@ def _service_role_today(db, institution, actor, user, base, local_now, actions):
                 "tone": "green" if not overdue else "amber",
             },
             {"key": "cash", "label": "Cash to verify", "value": str(cash_count), "detail": f"{cash_total:,.2f} not yet counted", "tone": "amber" if cash_count else "green"},
-            {"key": "actions", "label": "Open actions", "value": str(len(actions)), "detail": "Fee follow-ups", "tone": "amber" if actions else "green"},
         ]
         return metrics, "Your fee desk for today."
     if actor.role == "warden":
@@ -169,7 +168,6 @@ def _service_role_today(db, institution, actor, user, base, local_now, actions):
             )
         metrics = [
             {"key": "passes", "label": "Passes waiting", "value": str(waiting), "detail": "In your blocks", "tone": "amber" if waiting else "green"},
-            {"key": "actions", "label": "Open actions", "value": str(len(actions)), "detail": "Hostel follow-ups", "tone": "amber" if actions else "green"},
         ]
         return metrics, "Your hostel for today."
     from app.services.campus_transport import routes_without_boarding_today
@@ -189,7 +187,6 @@ def _service_role_today(db, institution, actor, user, base, local_now, actions):
         )
     metrics = [
         {"key": "routes", "label": "Routes without boarding", "value": str(unrecorded), "detail": "Not recorded today", "tone": "amber" if unrecorded else "green"},
-        {"key": "actions", "label": "Open actions", "value": str(len(actions)), "detail": "Transport follow-ups", "tone": "amber" if actions else "green"},
     ]
     return metrics, "Your transport for today."
 
@@ -507,34 +504,38 @@ def today(db, institution_id, user):
             )
 
     if manager:
+        # The action list is shown right below, so it is not repeated as a count.
         metrics = [
             {"key": "students", "label": "Active students", "value": str(active_students), "detail": "Across this institution", "tone": "orange"},
             {"key": "attendance", "label": "Attendance today", "value": f"{attendance_percent}%" if attendance_total else "—", "detail": f"{attendance_total} records captured", "tone": "green" if attendance_percent >= 85 else "amber"},
-            {"key": "actions", "label": "Open actions", "value": str(len(actions)), "detail": "Items needing follow-up", "tone": "amber" if actions else "green"},
-            {"key": "notices", "label": "Recent notices", "value": str(len(announcements)), "detail": "Latest campus communication", "tone": "blue"},
         ]
         if admissions_data is not None:
-            metrics[2] = {
-                "key": "admissions",
-                "label": "Active applicants",
-                "value": str(admissions_data["counts"]["active"]),
-                "detail": f"{admissions_data['counts']['enrolled']} enrolled",
-                "tone": "orange",
-            }
+            metrics.append(
+                {
+                    "key": "admissions",
+                    "label": "Active applicants",
+                    "value": str(admissions_data["counts"]["active"]),
+                    "detail": f"{admissions_data['counts']['enrolled']} enrolled",
+                    "tone": "orange",
+                }
+            )
         if fee_data is not None:
-            metrics[3] = {
-                "key": "fees",
-                "label": "Fee collection",
-                "value": f"{fee_data['currency'] or 'INR'} {fee_data['totals']['paid']:,.0f}",
-                "detail": f"{fee_data['accounts']['overdue']} overdue accounts",
-                "tone": "green" if not fee_data["accounts"]["overdue"] else "amber",
-            }
+            metrics.append(
+                {
+                    "key": "fees",
+                    "label": "Fee collection",
+                    "value": f"{fee_data['currency'] or 'INR'} {fee_data['totals']['paid']:,.0f}",
+                    "detail": f"{fee_data['accounts']['overdue']} overdue accounts",
+                    "tone": "green" if not fee_data["accounts"]["overdue"] else "amber",
+                }
+            )
+        else:
+            metrics.append({"key": "notices", "label": "Recent notices", "value": str(len(announcements)), "detail": "Latest campus communication", "tone": "blue"})
         headline = "Your campus priorities are ready."
     elif staff:
         metrics = [
             {"key": "classes", "label": "Today’s schedule", "value": str(len(events)), "detail": "Classes and campus events", "tone": "orange"},
             {"key": "attendance", "label": "Attendance recorded", "value": str(attendance_total), "detail": "Learner records today", "tone": "green"},
-            {"key": "actions", "label": "Teaching actions", "value": str(len(actions)), "detail": "Grading and follow-ups", "tone": "amber"},
             {"key": "notices", "label": "Updates", "value": str(len(announcements)), "detail": "Campus announcements", "tone": "blue"},
         ]
         headline = "Everything for today’s teaching, in one view."

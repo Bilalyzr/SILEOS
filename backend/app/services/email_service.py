@@ -24,7 +24,7 @@ class EmailService:
     """Email service for sending notifications via SMTP or mock mode"""
 
     @staticmethod
-    def _send_smtp_email(to_email: str, subject: str, body: str, html_body: Optional[str] = None) -> bool:
+    def _send_smtp_email(to_email: str, subject: str, body: str, html_body: Optional[str] = None, attachments: Optional[list] = None) -> bool:
         """
         Send email via SMTP server
 
@@ -44,17 +44,33 @@ class EmailService:
 
         try:
             # Create message
-            msg = MIMEMultipart('alternative')
+            msg = MIMEMultipart('mixed' if attachments else 'alternative')
             msg['From'] = settings.EMAIL_FROM
             msg['To'] = to_email
             msg['Subject'] = subject
 
+            text_part = msg
+            if attachments:
+                text_part = MIMEMultipart('alternative')
+                msg.attach(text_part)
+
             # Attach plain text
-            msg.attach(MIMEText(body, 'plain'))
+            text_part.attach(MIMEText(body, 'plain'))
 
             # Attach HTML if provided
             if html_body:
-                msg.attach(MIMEText(html_body, 'html'))
+                text_part.attach(MIMEText(html_body, 'html'))
+
+            # Attachments are (file name, bytes, "type/subtype") triples.
+            for file_name, content, media_type in attachments or []:
+                from email.mime.base import MIMEBase
+                from email import encoders
+                main, _, sub = media_type.partition('/')
+                part = MIMEBase(main, sub or 'octet-stream')
+                part.set_payload(content)
+                encoders.encode_base64(part)
+                part.add_header('Content-Disposition', 'attachment', filename=file_name)
+                msg.attach(part)
 
             # Circuit breaker: repeated SMTP failures pause attempts for 10
             # minutes. Some callers still invoke this sync sender from async

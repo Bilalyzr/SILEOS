@@ -21,3 +21,8 @@ export const isFeeOps = within(FEE_OPS);
 export const isWardenOps = within(WARDEN_OPS);
 export const isHostelStaff = within(HOSTEL_STAFF);
 export const canCreateCampusIds = within(CAMP_ID_CREATORS);
+
+/** Roles that run one service (fees, hostel, transport): their Overview is that service's dashboard. */
+export const SERVICE_ROLES = ["finance", "warden", "transport", "manager"] as const;
+export type ServiceRole = (typeof SERVICE_ROLES)[number];
+export const isServiceRole = (role?: string | null): role is ServiceRole => !!role && (SERVICE_ROLES as readonly string[]).includes(role);

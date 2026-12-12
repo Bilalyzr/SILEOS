@@ -1,6 +1,7 @@
 """Fee collection API: cash verification, cash desk, receipts and invoices as
 PDF, and Razorpay online orders. Mount at ``/api/v1/institutions``."""
 
+from typing import Literal
 from datetime import date
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -16,7 +17,7 @@ from app.schemas.tuition import (
     TuitionPaymentOut,
 )
 from app.services.auth_service import AuthService
-from app.services import campus_csv, institution_service
+from app.services import campus_csv, campus_export, institution_service
 from app.services import tuition_collection as service
 from app.services.campus_report_pdf import build_fee_invoice_pdf, build_fee_receipt_pdf, build_fee_statement_pdf
 
@@ -61,6 +62,10 @@ def cash_desk(
     return service.cash_desk(db, institution_id, user, day)
 
 
+def _stem(name: str) -> str:
+    return service._safe_filename(name).rsplit(".", 1)[0]
+
+
 def _csv(name: str, body: bytes):
     return Response(
         body,
@@ -77,14 +82,14 @@ def collection_csv(
     institution_id: int,
     start: date | None = None,
     end: date | None = None,
+    fmt: Literal["csv", "xlsx", "pdf"] = Query(default="csv", alias="format"),
     db: Session = Depends(get_db),
     user=CurrentUser,
 ):
     end = end or date.today()
     start = start or end.replace(day=1)
     name, body = service.collection_csv(db, institution_id, user, start, end)
-    campus_csv.record_export(db, institution_id, user, "collection", f"{start} to {end}")
-    return _csv(name, body)
+    return campus_export.respond(db, institution_id, user, report="collection", body=body, fmt=fmt, stem=_stem(name), detail=f"{start} to {end}")
 
 
 @router.get("/{institution_id}/fees/discounts.csv")
@@ -92,26 +97,26 @@ def discounts_csv(
     institution_id: int,
     start: date | None = None,
     end: date | None = None,
+    fmt: Literal["csv", "xlsx", "pdf"] = Query(default="csv", alias="format"),
     db: Session = Depends(get_db),
     user=CurrentUser,
 ):
     end = end or date.today()
     start = start or end.replace(day=1)
     name, body = service.discounts_csv(db, institution_id, user, start, end)
-    campus_csv.record_export(db, institution_id, user, "discounts", f"{start} to {end}")
-    return _csv(name, body)
+    return campus_export.respond(db, institution_id, user, report="discounts", body=body, fmt=fmt, stem=_stem(name), detail=f"{start} to {end}")
 
 
 @router.get("/{institution_id}/fees/aging.csv")
 def aging_csv(
     institution_id: int,
     as_of: date | None = None,
+    fmt: Literal["csv", "xlsx", "pdf"] = Query(default="csv", alias="format"),
     db: Session = Depends(get_db),
     user=CurrentUser,
 ):
     name, body = service.aging_csv(db, institution_id, user, as_of)
-    campus_csv.record_export(db, institution_id, user, "aging", f"as of {as_of}" if as_of else "today")
-    return _csv(name, body)
+    return campus_export.respond(db, institution_id, user, report="aging", body=body, fmt=fmt, stem=_stem(name), detail=f"as of {as_of}" if as_of else "today")
 
 
 @router.get("/{institution_id}/fees/assignments/{assignment_id}/statement.pdf")
@@ -131,19 +136,12 @@ def statement_pdf(
 def cash_desk_csv(
     institution_id: int,
     day: date = Query(default_factory=date.today),
+    fmt: Literal["csv", "xlsx", "pdf"] = Query(default="csv", alias="format"),
     db: Session = Depends(get_db),
     user=CurrentUser,
 ):
     filename, text = service.cash_desk_csv(db, institution_id, user, day)
-    campus_csv.record_export(db, institution_id, user, "cash_desk", str(day))
-    return Response(
-        text,
-        media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
-            "Cache-Control": "private, no-store",
-        },
-    )
+    return campus_export.respond(db, institution_id, user, report="cash_desk", body=text, fmt=fmt, stem=_stem(filename), detail=str(day))
 
 
 # --------------------------------------------------------------- documents

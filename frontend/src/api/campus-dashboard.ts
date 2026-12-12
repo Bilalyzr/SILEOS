@@ -8,9 +8,20 @@ export interface DashboardTile {
   label: string;
   value: string;
   detail: string;
-  tone: "neutral" | "green" | "amber";
+  tone: "neutral" | "green" | "amber" | "red";
   /** 0 to 100: drawn as a gauge or progress bar. */
   progress?: number | null;
+  /** A page of the campus, with its filters, relative to the campus address: "finance?age=over_60". */
+  href?: string;
+  /** Only with compare: the change since the previous period. `good` is null when nothing moved. */
+  delta?: { value: number; text: string; good: boolean | null } | null;
+}
+/** One thing that needs doing now. The server sends at most three, and none that a tile already says. */
+export interface DashboardAlert {
+  key: string;
+  tone: "amber" | "red";
+  text: string;
+  href: string;
 }
 export interface DashboardBar {
   key: string;
@@ -23,6 +34,10 @@ export interface DashboardTrend {
   title: string;
   unit: string;
   points: { label: string; value: number }[];
+  /** Only with compare: the period before, one value per point. */
+  previous?: number[];
+  total?: number;
+  previous_total?: number;
 }
 export interface DashboardFunnel {
   key: string;
@@ -47,6 +62,7 @@ export interface ServiceDashboard {
   trends?: DashboardTrend[];
   funnels?: DashboardFunnel[];
   tables: DashboardTable[];
+  alerts?: DashboardAlert[];
   /** Guardians only: the linked students, and the one shown. */
   children?: { user_id: number; name: string }[];
   child?: number | null;
@@ -57,13 +73,14 @@ export interface DashboardQuery {
   role?: PreviewRole;
   days?: number;
   studentUserId?: number;
+  compare?: boolean;
 }
 
 export const campusDashboardApi = {
   get: async (institutionId: number, query: DashboardQuery = {}) =>
     (
       await api.get<ServiceDashboard>(`/institutions/${institutionId}/dashboard`, {
-        params: { role: query.role, days: query.days, student_user_id: query.studentUserId },
+        params: { role: query.role, days: query.days, student_user_id: query.studentUserId, compare: query.compare || undefined },
       })
     ).data,
 };

@@ -7,6 +7,7 @@ from app.services.campus_mail import deliver_pending
 from app.services.campus_billing import reconcile
 from app.services.campus_whatsapp import deliver_pending as deliver_whatsapp_pending
 from app.services.tuition_reminders import run_all as run_tuition_reminders
+from app.services.campus_report_schedules import run_due as run_report_schedules
 
 logger = logging.getLogger(__name__)
 CAMPUS_ADVISORY_LOCK_KEY = 931843
@@ -38,6 +39,7 @@ def tick():
         deliver_pending()
         deliver_whatsapp_pending()
         run_tuition_reminders()
+        run_report_schedules()
         with SessionLocal() as db:
             reconcile(db)
         from app.services.operations_service import heartbeat

@@ -40,6 +40,11 @@ import { useAuthStore } from "@/store/auth";
 import { PageBanner } from "@/components/design-system/PageBanner";
 import { FeeCashDesk } from "./FeeCashDesk";
 import { ReportButton } from "./ReportButton";
+import { CampusExportMenu } from "./CampusExportMenu";
+import { CampusFilterBar, type FilterControl } from "./CampusFilterBar";
+import { CampusSavedViews } from "./CampusSavedViews";
+import { CampusReportSchedules } from "./CampusReportSchedules";
+import { useUrlFilters } from "@/hooks/use-url-filters";
 import { FeeReminders, REASONS } from "./FeeReminders";
 import { remindersApi } from "@/api/tuition-reminders";
 import { Button } from "@/components/ui/button";
@@ -54,6 +59,7 @@ import {
   formatMoney,
   initials,
   readable,
+  CampusOsMetric,
 } from "./CampusOsPrimitives";
 import "@/styles/campus-os.css";
 import { isFeeOps } from "@/utils/campus-roles";
@@ -97,6 +103,14 @@ function ManagerFinance({ data, demo }: { data: InstitutionOverview; demo: boole
 
   const summary = useFeeSummary(data.institution.id, asOf, demo);
   const aging = useFeeAging(data.institution.id, asOf, demo);
+  const accountFilters = useUrlFilters(ACCOUNT_FILTERS);
+  const agingRows = aging.data?.rows ?? [];
+  const accountRows = agingRows.filter((row) => {
+    const { q, age } = accountFilters.values;
+    if (q && !`${row.student_name} ${row.plan_name}`.toLowerCase().includes(q.toLowerCase())) return false;
+    if (age === "over_60") return row.aging.days_61_90 > 0 || row.aging.days_91_plus > 0;
+    return !age || row.aging[age as keyof typeof row.aging] > 0;
+  });
   const plans = useFeePlans(data.institution.id, demo);
   const students = data.members.filter((member) => member.role === "student" && member.status === "active");
   // Cash receipts: finance, owner and admin only (decision R2).
@@ -275,11 +289,7 @@ function ManagerFinance({ data, demo }: { data: InstitutionOverview; demo: boole
               { label: "Outstanding", value: money(summary.data.totals.outstanding), detail: `${summary.data.accounts.with_balance} accounts`, icon: WalletCards, tone: "warning" },
               { label: "Overdue", value: money(summary.data.totals.overdue), detail: `${summary.data.accounts.overdue} accounts need follow-up`, icon: CalendarClock, tone: summary.data.totals.overdue > 0 ? "danger" : "success" },
             ].map((item) => (
-              <article className="campus-os-metric" data-tone={item.tone} key={item.label}>
-                <div className="campus-os-metric-head"><span>{item.label}</span><span className="campus-os-metric-icon"><item.icon size={17} /></span></div>
-                <strong>{item.value}</strong>
-                <footer>{item.detail}</footer>
-              </article>
+              <CampusOsMetric key={item.label} label={item.label} value={item.value} detail={item.detail} tone={item.tone} icon={item.icon} />
             ))}
           </div>
 
@@ -288,9 +298,9 @@ function ManagerFinance({ data, demo }: { data: InstitutionOverview; demo: boole
               <div><span className="campus-os-section-label">Receivables</span><h2 id="aging-title">Outstanding by age</h2><p>Older balances rise to the front of the follow-up queue.</p></div>
               {!demo ? (
                 <div className="campus-actions">
-                  <ReportButton size="sm" label="Aging CSV" filename={`fee-aging-${asOf}.csv`} fetch={() => campusOsApi.agingCsv(data.institution.id, asOf)} />
-                  <ReportButton size="sm" label="This month’s discounts CSV" filename={`fee-discounts-${asOf.slice(0, 7)}.csv`} fetch={() => campusOsApi.discountsCsv(data.institution.id, `${asOf.slice(0, 7)}-01`, asOf)} />
-                  <ReportButton size="sm" label="This month’s collection CSV" filename={`fee-collection-${asOf.slice(0, 7)}.csv`} fetch={() => campusOsApi.collectionCsv(data.institution.id, `${asOf.slice(0, 7)}-01`, asOf)} />
+                  <CampusExportMenu size="sm" label="Aging report" filename={`fee-aging-${asOf}`} fetch={(format) => campusOsApi.agingCsv(data.institution.id, asOf, format)} />
+                  <CampusExportMenu size="sm" label="This month’s discounts" filename={`fee-discounts-${asOf.slice(0, 7)}`} fetch={(format) => campusOsApi.discountsCsv(data.institution.id, `${asOf.slice(0, 7)}-01`, asOf, format)} />
+                  <CampusExportMenu size="sm" label="This month’s collection" filename={`fee-collection-${asOf.slice(0, 7)}`} fetch={(format) => campusOsApi.collectionCsv(data.institution.id, `${asOf.slice(0, 7)}-01`, asOf, format)} />
                 </div>
               ) : (
                 <BadgeIndianRupee size={20} color="#a9360c" aria-hidden="true" />
@@ -323,13 +333,29 @@ function ManagerFinance({ data, demo }: { data: InstitutionOverview; demo: boole
             {aging.isPending && <CampusOsLoading label="Loading outstanding student accounts" />}
             {aging.isError && <CampusOsError message="Outstanding accounts couldn’t be loaded." retry={() => void aging.refetch()} />}
             {aging.data && !aging.data.rows.length && <CampusOsEmpty icon={CheckCircle2} title="No overdue balances" description="Accounts with a balance due will appear here with the oldest due date first." />}
-            {!!aging.data?.rows.length && (
+            {!!agingRows.length && (
+              <CampusFilterBar
+                controls={ACCOUNT_CONTROLS}
+                values={accountFilters.values}
+                defaults={ACCOUNT_FILTERS}
+                onChange={accountFilters.set}
+                onClear={accountFilters.clear}
+                actions={<CampusSavedViews institutionId={data.institution.id} page="finance" values={accountFilters.values} defaults={ACCOUNT_FILTERS} onApply={accountFilters.set} canShare={data.institution.role === "owner" || data.institution.role === "admin"} />}
+                shown={accountRows.length}
+                total={agingRows.length}
+                noun="accounts"
+              />
+            )}
+            {!!agingRows.length && !accountRows.length && (
+              <CampusOsEmpty icon={CheckCircle2} title="No accounts match these filters" description="Clear a filter to see the other accounts." action={<Button size="sm" variant="outline" onClick={accountFilters.clear}>Clear filters</Button>} />
+            )}
+            {!!accountRows.length && (
               <div className="campus-table-wrap">
                 <table className="campus-table campus-os-table">
                   <caption className="sr-only">Student fee accounts needing attention</caption>
                   <thead><tr><th>Student</th><th className="campus-os-hide-mobile">Oldest due</th><th>Balance</th><th><span className="sr-only">Actions</span></th></tr></thead>
                   <tbody>
-                    {aging.data.rows.map((row) => (
+                    {accountRows.map((row) => (
                       <tr key={row.assignment_id}>
                         <td><div className="campus-os-person"><span className="campus-os-avatar">{initials(row.student_name)}</span><span><strong>{row.student_name}</strong><small>{row.plan_name}</small></span></div></td>
                         <td className="campus-os-hide-mobile">{formatDate(row.oldest_due_on)}<small>{formatMoney(row.overdue, row.currency)} overdue</small></td>
@@ -364,6 +390,7 @@ function ManagerFinance({ data, demo }: { data: InstitutionOverview; demo: boole
           </div>
         </aside>
       </div>
+      {(data.institution.role === "owner" || data.institution.role === "admin") && !demo && <CampusReportSchedules institutionId={data.institution.id} />}
 
       {!demo && <FeeCashDesk institutionId={data.institution.id} />}
       {!demo && <FeeReminders institutionId={data.institution.id} />}
@@ -514,6 +541,24 @@ function LearnerFinance({
     </>
   );
 }
+
+const ACCOUNT_FILTERS = { q: "", age: "" };
+const ACCOUNT_CONTROLS: FilterControl[] = [
+  { kind: "search", key: "q", label: "Search accounts", placeholder: "Student or plan" },
+  {
+    kind: "select",
+    key: "age",
+    label: "Overdue for",
+    options: [
+      { value: "", label: "Any age" },
+      { value: "days_1_30", label: "1–30 days" },
+      { value: "days_31_60", label: "31–60 days" },
+      { value: "days_61_90", label: "61–90 days" },
+      { value: "days_91_plus", label: "Over 90 days" },
+      { value: "over_60", label: "Over 60 days" },
+    ],
+  },
+];
 
 export function CampusFinance({ data, role, studentUserId, demo = false }: CampusFinanceProps) {
   const viewerRole = role ?? data.institution.role;

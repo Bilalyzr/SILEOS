@@ -3,12 +3,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import type { InstitutionOverview } from "@/api/institutions";
 import { transportApi, type RouteInput, type StopInput, type TransportRoute } from "@/api/campus-transport";
-import { openBlob } from "@/api/campus-exams";
 import { useAuthStore } from "@/store/auth";
 import { Button } from "@/components/ui/button";
 import { GlassDialog } from "@/components/ui/dialog";
 import { BrandBanner } from "@/components/design-system/BrandBanner";
-import { ReportButton } from "./ReportButton";
+import { CampusExportMenu } from "./CampusExportMenu";
+import { CampusFilterBar, type FilterControl } from "./CampusFilterBar";
+import { CampusSavedViews } from "./CampusSavedViews";
+import { useUrlFilters } from "@/hooks/use-url-filters";
+import { REPORT_PERIODS, periodLabel } from "@/utils/campus-range";
 import {
   CampusOsBadge,
   CampusOsEmpty,
@@ -27,6 +30,21 @@ export function CampusTransport({ data, studentUserId }: { data: InstitutionOver
   return <StaffTransport data={data} />;
 }
 
+const ROUTE_FILTERS = { q: "", seats: "" };
+const ROUTE_CONTROLS: FilterControl[] = [
+  { kind: "search", key: "q", label: "Search routes", placeholder: "Route, vehicle or driver" },
+  {
+    kind: "select",
+    key: "seats",
+    label: "Seats",
+    options: [
+      { value: "", label: "All routes" },
+      { value: "available", label: "Seats available" },
+      { value: "full", label: "Full" },
+    ],
+  },
+];
+
 function StaffTransport({ data }: { data: InstitutionOverview }) {
   const { institution: inst, members } = data;
   // Owner, admin and the transport role edit routes and assignments (TRANSPORT_OPS).
@@ -39,6 +57,14 @@ function StaffTransport({ data }: { data: InstitutionOverview }) {
   const [error, setError] = useState("");
   const [stops, setStops] = useState<StopInput[]>([emptyStop()]);
   const current = routes.data?.find((r) => r.id === selected) ?? routes.data?.[0];
+  const routeFilters = useUrlFilters(ROUTE_FILTERS);
+  const needle = routeFilters.values.q.toLowerCase();
+  const visibleRoutes = (routes.data ?? []).filter((r) => {
+    if (needle && !`${r.name} ${r.vehicle_number} ${r.driver_name}`.toLowerCase().includes(needle)) return false;
+    if (routeFilters.values.seats === "full") return r.occupied >= r.capacity;
+    if (routeFilters.values.seats === "available") return r.occupied < r.capacity;
+    return true;
+  });
   const create = useMutation({
     mutationFn: (input: RouteInput) => transportApi.createRoute(inst.id, input),
     onSuccess: (row) => {
@@ -65,15 +91,28 @@ function StaffTransport({ data }: { data: InstitutionOverview }) {
             <p className="campus-muted">Capacity is enforced when students are assigned.</p>
           </div>
           <div className="campus-actions">
-            <ReportButton label="Download route occupancy" filename="transport-occupancy.csv" fetch={() => transportApi.occupancyCsv(inst.id)} />
+            <CampusExportMenu label="Download route occupancy" filename="transport-occupancy" fetch={(format) => transportApi.occupancyCsv(inst.id, format)} />
             {manager && <Button onClick={() => setOpen(true)}>New route</Button>}
           </div>
         </div>
         {routes.isLoading && <CampusOsLoading label="Loading routes" />}
         {routes.isError && <CampusOsError message="Routes couldn’t be loaded." retry={() => void routes.refetch()} />}
         {routes.data && !routes.data.length && <CampusOsEmpty title="No routes yet" description="Create a route with its stops to start assigning students." />}
+        {!!routes.data?.length && (
+          <CampusFilterBar
+            controls={ROUTE_CONTROLS}
+            values={routeFilters.values}
+            defaults={ROUTE_FILTERS}
+            onChange={routeFilters.set}
+            onClear={routeFilters.clear}
+            actions={<CampusSavedViews institutionId={inst.id} page="transport" values={routeFilters.values} defaults={ROUTE_FILTERS} onApply={routeFilters.set} canShare={inst.role === "owner" || inst.role === "admin"} />}
+            shown={visibleRoutes.length}
+            total={routes.data.length}
+            noun="routes"
+          />
+        )}
         <div className="campus-actions">
-          {routes.data?.map((r) => (
+          {visibleRoutes.map((r) => (
             <button key={r.id} type="button" className="campus-chip" aria-pressed={current?.id === r.id} onClick={() => setSelected(r.id)}>
               {r.name} · {r.occupied}/{r.capacity}
             </button>
@@ -176,6 +215,7 @@ function RouteDetail({
   const roster = useQuery({ queryKey: ["campus-transport", institutionId, "roster", route.id], queryFn: () => transportApi.roster(institutionId, route.id) });
   const [flags, setFlags] = useState<Record<number, { boarded: boolean; dropped: boolean }>>({});
   const [memberId, setMemberId] = useState(0);
+  const [logDays, setLogDays] = useState<number>(30);
   const [stopId, setStopId] = useState(route.stops[0]?.id ?? 0);
   const assigned = new Set(roster.data?.students.map((s) => s.member_id));
   const candidates = members.filter((m) => m.role === "student" && m.status === "active" && !assigned.has(m.id));
@@ -325,19 +365,18 @@ function RouteDetail({
             <Button type="submit" loading={save.isPending}>
               Save boarding
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() =>
-                transportApi
-                  .rosterCsv(institutionId, route.id)
-                  .then((blob) => openBlob(blob, `transport-${route.name}.csv`))
-                  .catch((e) => toast.error(errorMessage(e, "The roster couldn’t be downloaded.")))
-              }
-            >
-              Download roster
-            </Button>
-            <ReportButton label="Download boarding log (30 days)" filename={`boarding-${route.name}.csv`} fetch={() => transportApi.boardingCsv(institutionId, route.id)} />
+            <CampusExportMenu label="Download roster" filename={`transport-${route.name}`} fetch={(format) => transportApi.rosterCsv(institutionId, route.id, format)} />
+            <label className="campus-form">
+              Log period
+              <select className="campus-select" aria-label="Boarding log period" value={logDays} onChange={(e) => setLogDays(Number(e.target.value))}>
+                {REPORT_PERIODS.map((d) => (
+                  <option key={d} value={d}>
+                    {periodLabel(d)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <CampusExportMenu label="Download boarding log" filename={`boarding-${route.name}-${logDays}d`} fetch={(format) => transportApi.boardingCsv(institutionId, route.id, logDays, format)} />
           </div>
         </form>
       )}

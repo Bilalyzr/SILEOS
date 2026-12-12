@@ -1,3 +1,5 @@
+import { formatParam, type ReportFormat } from "./report-format";
+import { rangeFromDays } from "@/utils/campus-range";
 import {
   keepPreviousData,
   useMutation,
@@ -541,12 +543,10 @@ export const campusOsKeys = {
     [...campusOsKeys.fees(institutionId), "online-status"] as const,
 };
 
-/** Attendance report (owner, admin, teacher): one row per student and batch, last `days` days. */
-export async function attendanceCsv(institutionId: number, days = 30) {
-  const end = new Date();
-  const start = new Date(end.getTime() - (days - 1) * 86400000);
-  const day = (d: Date) => d.toISOString().slice(0, 10);
-  return (await api.get<Blob>(`/institutions/${institutionId}/attendance.csv`, { params: { start: day(start), end: day(end) }, responseType: "blob" })).data;
+/** Attendance report (owner, admin, teacher): one row per student and batch for the last `days` days, optionally one batch. */
+export async function attendanceCsv(institutionId: number, days = 30, batchId?: number, format: ReportFormat = "csv") {
+  const { start, end } = rangeFromDays(days);
+  return (await api.get<Blob>(`/institutions/${institutionId}/attendance.csv`, { params: { start, end, batch_id: batchId, ...formatParam(format) }, responseType: "blob" })).data;
 }
 
 export const campusOsApi = {
@@ -704,14 +704,14 @@ export const campusOsApi = {
   // Fee collection (cash desk, documents, online orders)
   cashDesk: async (institutionId: number, day: string) =>
     (await api.get<CashDesk>(`${root(institutionId)}/fees/cash`, { params: { day } })).data,
-  cashDeskCsv: async (institutionId: number, day: string) =>
-    (await api.get<Blob>(`${root(institutionId)}/fees/cash/csv`, { params: { day }, responseType: "blob" })).data,
-  collectionCsv: async (institutionId: number, start: string, end: string) =>
-    (await api.get<Blob>(`${root(institutionId)}/fees/collection.csv`, { params: { start, end }, responseType: "blob" })).data,
-  agingCsv: async (institutionId: number, asOf: string) =>
-    (await api.get<Blob>(`${root(institutionId)}/fees/aging.csv`, { params: { as_of: asOf }, responseType: "blob" })).data,
-  discountsCsv: async (institutionId: number, start: string, end: string) =>
-    (await api.get<Blob>(`${root(institutionId)}/fees/discounts.csv`, { params: { start, end }, responseType: "blob" })).data,
+  cashDeskCsv: async (institutionId: number, day: string, format: ReportFormat = "csv") =>
+    (await api.get<Blob>(`${root(institutionId)}/fees/cash/csv`, { params: { day, ...formatParam(format) }, responseType: "blob" })).data,
+  collectionCsv: async (institutionId: number, start: string, end: string, format: ReportFormat = "csv") =>
+    (await api.get<Blob>(`${root(institutionId)}/fees/collection.csv`, { params: { start, end, ...formatParam(format) }, responseType: "blob" })).data,
+  agingCsv: async (institutionId: number, asOf: string, format: ReportFormat = "csv") =>
+    (await api.get<Blob>(`${root(institutionId)}/fees/aging.csv`, { params: { as_of: asOf, ...formatParam(format) }, responseType: "blob" })).data,
+  discountsCsv: async (institutionId: number, start: string, end: string, format: ReportFormat = "csv") =>
+    (await api.get<Blob>(`${root(institutionId)}/fees/discounts.csv`, { params: { start, end, ...formatParam(format) }, responseType: "blob" })).data,
   statementPdf: async (institutionId: number, assignmentId: number) =>
     (await api.get<Blob>(`${root(institutionId)}/fees/assignments/${assignmentId}/statement.pdf`, { responseType: "blob" })).data,
   verifyPayment: async (institutionId: number, paymentId: number, note: string) =>

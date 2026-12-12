@@ -40,6 +40,7 @@ import {
   formatDate,
   initials,
   readable,
+  CampusOsMetric,
 } from "./CampusOsPrimitives";
 import "@/styles/campus-os.css";
 
@@ -235,14 +236,7 @@ export function CampusAdmissions({
               { label: "Enrolled", value: summary.data.counts.enrolled, detail: "Converted to learners", icon: GraduationCap, tone: "success" },
               { label: "Tasks overdue", value: summary.data.tasks.overdue, detail: `${summary.data.tasks.open} open tasks`, icon: ClipboardList, tone: summary.data.tasks.overdue ? "danger" : "neutral" },
             ].map((item) => (
-              <article className="campus-os-metric" data-tone={item.tone} key={item.label}>
-                <div className="campus-os-metric-head">
-                  <span>{item.label}</span>
-                  <span className="campus-os-metric-icon"><item.icon size={17} aria-hidden="true" /></span>
-                </div>
-                <strong>{item.value}</strong>
-                <footer>{item.detail}</footer>
-              </article>
+              <CampusOsMetric key={item.label} label={item.label} value={item.value} detail={item.detail} tone={item.tone} icon={item.icon} />
             ))}
           </div>
 

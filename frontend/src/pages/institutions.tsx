@@ -1,4 +1,4 @@
-import { ReportButton } from "@/components/institutions/ReportButton";
+import { CampusExportMenu } from "@/components/institutions/CampusExportMenu";
 import { attendanceCsv } from "@/api/campus-os";
 import { CampusLearning } from "@/components/institutions/CampusLearning";
 import { CampusPilot } from "@/components/institutions/CampusPilot";
@@ -14,7 +14,6 @@ import {
 import { CampusBilling } from "@/components/institutions/CampusBilling";
 import { CampusActionCenter } from "@/components/institutions/CampusActionCenter";
 import { AccessDenied } from "@/auth/rbac/AccessDenied";
-import { DashboardAnalytics } from "@/components/analytics/DashboardAnalytics";
 import { PlatformRollup } from "@/components/campus/PlatformRollup";
 import { SECTION_PERMISSIONS } from "@/config/navigation";
 import { CampusAdmissions } from "@/components/institutions/CampusAdmissions";
@@ -24,10 +23,6 @@ import { CampusStaff } from "@/components/institutions/CampusStaff";
 import { CampusTransport } from "@/components/institutions/CampusTransport";
 import { CampusHostel } from "@/components/institutions/CampusHostel";
 import { CampusControlPlane } from "@/components/institutions/CampusControlPlane";
-import {
-  CampusServiceOverview,
-  isServiceRole,
-} from "@/components/institutions/CampusServiceOverview";
 import { useState } from "react";
 import {
   Link,
@@ -52,7 +47,6 @@ import {
   Check,
   CheckCircle2,
   Activity,
-  Download,
   Search,
   ShieldCheck,
   CalendarDays,
@@ -85,7 +79,8 @@ import type { Role } from "@/components/dashboard/DashboardSidebar";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/store/auth";
 import { RoleDashboard } from "@/components/institutions/RoleDashboard";
-import { MANAGERS, OPERATIONS, STAFF, canCreateCampusIds, isManager, isStaff } from "@/utils/campus-roles";
+import { REPORT_PERIODS, periodLabel } from "@/utils/campus-range";
+import { MANAGERS, OPERATIONS, STAFF, canCreateCampusIds, isManager, isServiceRole, isStaff } from "@/utils/campus-roles";
 import { campusNav } from "@/utils/campus-nav";
 import { roleHomePath } from "@/utils/role-routing";
 import toast from "react-hot-toast";
@@ -230,6 +225,7 @@ export default function InstitutionsPage() {
   const [campDialog, setCampDialog] = useState(false);
   const [search, setSearch] = useState("");
   const [reportBatch, setReportBatch] = useState("");
+  const [attendanceDays, setAttendanceDays] = useState<number>(30);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const list = useQuery({
@@ -287,17 +283,6 @@ export default function InstitutionsPage() {
     } finally {
       setBusy(false);
     }
-  }
-  async function download() {
-    await action(async () => {
-      const blob = await institutionApi.export(id);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${inst?.slug || "campus"}-progress.csv`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }, "Progress report downloaded");
   }
   const nav = [
     {
@@ -491,9 +476,6 @@ export default function InstitutionsPage() {
     const report = data.report.filter(
       (r) => !reportBatch || String(r.batch_id) === reportBatch,
     );
-    const activeStudents = data.members.filter(
-      (m) => m.role === "student" && m.status === "active",
-    ).length;
     const completed = data.report.filter((r) => r.progress >= 100).length;
     const percent = data.report.length
       ? Math.round((completed / data.report.length) * 100)
@@ -604,64 +586,13 @@ export default function InstitutionsPage() {
           <CampusBrandedHero id={inst.id} compact />
         )}
         {isOpen("overview") && isServiceRole(inst.role) && (
-          <>
-            <CampusServiceOverview role={inst.role} base={base} campusName={inst.name} />
-            <RoleDashboard institutionId={inst.id} base={base} role={inst.role} />
-          </>
+          <RoleDashboard institutionId={inst.id} base={base} role={inst.role} />
         )}
         {isOpen("overview") && !isServiceRole(inst.role) && (
           <>
             <CampusBrandedHero id={inst.id} />
-            {(inst.role === "owner" || inst.role === "admin") && (
-              <>
-                <PlatformRollup />
-                <DashboardAnalytics key={inst.id} institutionId={inst.id} title="Executive analytics" />
-              </>
-            )}
+            {(inst.role === "owner" || inst.role === "admin") && <PlatformRollup />}
             <RoleDashboard institutionId={inst.id} base={base} role={inst.role} />
-            <div className="campus-stats">
-              {[
-                {
-                  label: staff ? "Active students" : "My batches",
-                  value: staff ? activeStudents : data.batches.length,
-                  icon: Users,
-                  note: staff
-                    ? "Members with student access"
-                    : "Your learning groups",
-                },
-                {
-                  label: "Connected courses",
-                  value: data.courses.length,
-                  icon: BookOpen,
-                  note: "Teaching in one place",
-                },
-                {
-                  label: "Academic batches",
-                  value: data.batches.length,
-                  icon: Layers,
-                  note: "Across your institution",
-                },
-                {
-                  label: "Course completion",
-                  value: data.report.length ? `${percent}%` : "—",
-                  icon: BarChart3,
-                  note: data.report.length
-                    ? `${completed} of ${data.report.length} assignments complete`
-                    : "Appears as students learn",
-                },
-              ].map((s) => (
-                <article key={s.label} className="campus-panel campus-stat">
-                  <div className="campus-stat-top">
-                    {s.label}
-                    <span className="campus-icon">
-                      <s.icon size={18} />
-                    </span>
-                  </div>
-                  <strong>{s.value}</strong>
-                  <small>{s.note}</small>
-                </article>
-              ))}
-            </div>
             <div className="campus-columns">
               <section className="campus-panel">
                 <div className="campus-panel-heading">
@@ -1100,17 +1031,32 @@ export default function InstitutionsPage() {
                   ))}
                 </select>
                 {staff && (
-                  <Button
-                    variant="outline"
-                    leftIcon={<Download size={15} />}
-                    disabled={busy || !data.report.length}
-                    onClick={() => void download()}
-                  >
-                    Export all batches
-                  </Button>
+                  <CampusExportMenu
+                    label="Export all batches"
+                    filename={`${inst?.slug || "campus"}-progress`}
+                    fetch={(format) => institutionApi.export(id, format)}
+                  />
                 )}
                 {staff && (
-                  <ReportButton label="Attendance CSV (30 days)" filename={`${inst?.slug || "campus"}-attendance.csv`} fetch={() => attendanceCsv(id, 30)} />
+                  <>
+                    <select
+                      aria-label="Attendance report period"
+                      className="campus-select"
+                      value={attendanceDays}
+                      onChange={(e) => setAttendanceDays(Number(e.target.value))}
+                    >
+                      {REPORT_PERIODS.map((d) => (
+                        <option key={d} value={d}>
+                          {periodLabel(d)}
+                        </option>
+                      ))}
+                    </select>
+                    <CampusExportMenu
+                      label={reportBatch ? "Attendance (this batch)" : "Attendance"}
+                      filename={`${inst?.slug || "campus"}-attendance${reportBatch ? `-batch-${reportBatch}` : ""}-${attendanceDays}d`}
+                      fetch={(format) => attendanceCsv(id, attendanceDays, reportBatch ? Number(reportBatch) : undefined, format)}
+                    />
+                  </>
                 )}
               </div>
             </div>

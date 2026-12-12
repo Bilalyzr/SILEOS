@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import type { InstitutionOverview } from "@/api/institutions";
 
 const axios = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
@@ -80,7 +81,9 @@ function mount(role: "owner" | "student", ready = true) {
   axios.get.mockImplementation(async (url: string) => ({ data: route(url, ready) }));
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <CampusFinance data={overview} role={role} studentUserId={role === "student" ? 70 : undefined} />
+      <MemoryRouter>
+        <CampusFinance data={overview} role={role} studentUserId={role === "student" ? 70 : undefined} />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -115,6 +118,24 @@ describe("cash desk (manager)", () => {
     const receiver = (await screen.findByLabelText("Received by")) as HTMLSelectElement;
     expect(receiver.value).toBe("1");
     expect(receiver.options.length).toBe(3); // placeholder + owner + admin, no student
+  });
+});
+
+describe("accounts needing attention (manager)", () => {
+  it("filters by search and by how long the balance is overdue", async () => {
+    mount("owner");
+    await screen.findByText("Asha Rao", { selector: "strong" });
+    expect(screen.getByText("Showing 1 of 1 accounts")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Overdue for"), { target: { value: "days_91_plus" } });
+    expect(await screen.findByText("No accounts match these filters")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Overdue for"), { target: { value: "over_60" } });
+    expect(await screen.findByText("No accounts match these filters")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Overdue for"), { target: { value: "days_31_60" } });
+    expect(await screen.findByText("Showing 1 of 1 accounts")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Search accounts"), { target: { value: "zzz" } });
+    expect(await screen.findByText("No accounts match these filters", {}, { timeout: 2000 })).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Clear filters" })[0]);
+    expect(await screen.findByText("Showing 1 of 1 accounts")).toBeTruthy();
   });
 });
 

@@ -1,5 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { AlertCircle, Inbox, RotateCcw } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import type { CampusTone } from "@/api/campus-os";
 
@@ -122,4 +124,80 @@ export function errorMessage(error: unknown, fallback: string) {
   }
   if (error instanceof Error && error.message) return error.message;
   return fallback;
+}
+
+/** Server tones ("green", "amber", "blue") and design tones share one set of colours. */
+const METRIC_TONE: Record<string, string> = { green: "success", amber: "warning", red: "danger", blue: "neutral" };
+export const metricTone = (tone?: string) => (tone ? (METRIC_TONE[tone] ?? tone) : undefined);
+
+/** The one key-number tile used by every Campus OS dashboard and section. */
+export function CampusOsMetric({
+  label,
+  value,
+  detail,
+  tone,
+  icon: Icon,
+  progress,
+  badge,
+  to,
+  delta,
+}: {
+  label: string;
+  value: ReactNode;
+  detail?: ReactNode;
+  tone?: string;
+  icon?: LucideIcon;
+  /** 0 to 100: drawn as a bar under the value. */
+  progress?: number | null;
+  badge?: ReactNode;
+  /** Makes the whole tile a link to the page that holds the figure. */
+  to?: string;
+  /** The change against the previous period, when the dashboard is comparing. */
+  delta?: { text: string; good: boolean | null } | null;
+}) {
+  const body = (
+    <article className="campus-os-metric" data-tone={metricTone(tone)} data-linked={to ? "true" : undefined}>
+      <div className="campus-os-metric-head">
+        <span>{label}</span>
+        {Icon && (
+          <span className="campus-os-metric-icon">
+            <Icon size={17} aria-hidden="true" />
+          </span>
+        )}
+      </div>
+      <strong>{value}</strong>
+      {progress != null && (
+        <div className="campus-os-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+          <span style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} />
+        </div>
+      )}
+      <footer>
+        {badge}
+        {detail != null && <span>{detail}</span>}
+        {delta && <span className="campus-os-delta" data-good={delta.good === null ? "flat" : String(delta.good)}>{delta.text}</span>}
+      </footer>
+    </article>
+  );
+  return to ? (
+    <Link to={to} className="campus-os-metric-link" aria-label={`${label}: ${typeof value === "string" || typeof value === "number" ? value : ""}. Open`}>
+      {body}
+    </Link>
+  ) : (
+    body
+  );
+}
+
+/** The one titled panel used by every Campus OS dashboard. */
+export function CampusOsPanel({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+  return (
+    <section className="campus-os-panel" aria-label={title}>
+      <header className="campus-os-panel-head">
+        <div>
+          <h2>{title}</h2>
+        </div>
+        {action}
+      </header>
+      <div className="campus-os-panel-body pt-4">{children}</div>
+    </section>
+  );
 }

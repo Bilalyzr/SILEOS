@@ -1,8 +1,9 @@
 """Campus hostel: blocks, rooms, allocations, passes, visitors, occupancy."""
 
 from datetime import date
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -15,7 +16,7 @@ from app.schemas.campus_hostel import (
     RoomsPut,
     VisitorCreate,
 )
-from app.services import campus_csv
+from app.services import campus_export
 from app.services import campus_hostel as service
 from app.services.auth_service import AuthService
 
@@ -50,14 +51,9 @@ def occupancy(institution_id: int, db: Session = Depends(get_db), user=Current):
 
 
 @router.get("/{institution_id}/hostel/occupancy.csv")
-def occupancy_csv(institution_id: int, db: Session = Depends(get_db), user=Current):
+def occupancy_csv(institution_id: int, fmt: Literal["csv", "xlsx", "pdf"] = Query(default="csv", alias="format"), db: Session = Depends(get_db), user=Current):
     body = service.occupancy_csv(db, institution_id, user)
-    campus_csv.record_export(db, institution_id, user, "hostel_occupancy")
-    return Response(
-        body,
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="hostel-occupancy.csv"', "Cache-Control": "private, no-store"},
-    )
+    return campus_export.respond(db, institution_id, user, report="hostel_occupancy", body=body, stem="hostel-occupancy", fmt=fmt)
 
 
 @router.post("/{institution_id}/hostel/rooms/{room_id}/allocations", status_code=201)
@@ -74,27 +70,24 @@ def allocation_checkout(institution_id: int, allocation_id: int, db: Session = D
 def passes_csv(
     institution_id: int,
     status: str | None = Query(default=None, pattern="^(pending|approved|rejected|returned)$"),
+    fmt: Literal["csv", "xlsx", "pdf"] = Query(default="csv", alias="format"),
     db: Session = Depends(get_db),
     user=Current,
 ):
     body = service.passes_csv(db, institution_id, user, status)
-    campus_csv.record_export(db, institution_id, user, "hostel_passes", status or "all")
-    return Response(
-        body,
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="hostel-pass-log.csv"', "Cache-Control": "private, no-store"},
-    )
+    return campus_export.respond(db, institution_id, user, report="hostel_passes", body=body, stem="hostel-pass-log", fmt=fmt, detail=status or "all")
 
 
 @router.get("/{institution_id}/hostel/visitors.csv")
-def visitors_csv(institution_id: int, day: date | None = None, db: Session = Depends(get_db), user=Current):
+def visitors_csv(
+    institution_id: int,
+    day: date | None = None,
+    fmt: Literal["csv", "xlsx", "pdf"] = Query(default="csv", alias="format"),
+    db: Session = Depends(get_db),
+    user=Current,
+):
     body = service.visitors_csv(db, institution_id, user, day)
-    campus_csv.record_export(db, institution_id, user, "hostel_visitors", str(day) if day else "all days")
-    return Response(
-        body,
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="hostel-visitor-log.csv"', "Cache-Control": "private, no-store"},
-    )
+    return campus_export.respond(db, institution_id, user, report="hostel_visitors", body=body, stem="hostel-visitor-log", fmt=fmt, detail=str(day) if day else "all days")
 
 
 @router.get("/{institution_id}/hostel/passes")

@@ -42,15 +42,28 @@ def _money(currency, value):
     return f"{currency} {value:,.0f}"
 
 
-def _tile(key, label, value, detail="", tone="neutral"):
-    return {"key": key, "label": label, "value": value, "detail": detail, "tone": tone}
+def _tile(key, label, value, detail="", tone="neutral", href=None):
+    """`href` is a page of the campus (and its filters), relative to the campus address."""
+    tile = {"key": key, "label": label, "value": value, "detail": detail, "tone": tone}
+    if href:
+        tile["href"] = href
+    return tile
+
+
+def _alert(key, text, href, tone="amber"):
+    """One thing that needs doing. Tones: amber (soon) or red (now). The text says what and how many."""
+    return {"key": key, "tone": tone, "text": text, "href": href}
+
+
+def _plural(count, one, many=None):
+    return f"{count} {one if count == 1 else (many or one + 's')}"
 
 
 def _pct(part, whole):
     return round(100 * part / whole) if whole else 0
 
 
-def dashboard(db, institution_id, user, role=None, days=30, student_user_id=None):
+def dashboard(db, institution_id, user, role=None, days=30, student_user_id=None, compare=False):
     if days not in ALLOWED_DAYS:
         raise HTTPException(422, "Choose a period of 7, 30, 90 or 365 days.")
     institution, actor = svc.scope(db, institution_id, user)
@@ -74,8 +87,9 @@ def dashboard(db, institution_id, user, role=None, days=30, student_user_id=None
         "finance": _finance, "warden": _warden, "transport": _transport,
         "manager": _manager, "teacher": _teacher, "student": _learner, "parent": _guardian,
     }[kind]
-    body = build(db, institution, actor, user, days=days, student_user_id=student_user_id)
-    return {"role": kind, "preview": kind in svc.SERVICE_ROLES and own in svc.OPERATIONS, "days": days, **body}
+    body = build(db, institution, actor, user, days=days, student_user_id=student_user_id, compare=compare)
+    body.setdefault("alerts", [])
+    return {"role": kind, "preview": kind in svc.SERVICE_ROLES and own in svc.OPERATIONS, "days": days, "compare": compare, **body}
 
 
 # ------------------------------------------------------------- shared KPIs
@@ -153,10 +167,11 @@ def plan_usage(db, institution):
     return {"members": members, "limit": limits["members"], "plan": institution.plan, "rate": _pct(members, limits["members"])}
 
 
-def collection_trend(db, institution, days):
-    """Posted payments per day (a month or less) or per week, oldest first."""
+def collection_trend(db, institution, days, previous=False):
+    """Posted payments per day (a month or less) or per week, oldest first.
+    `previous` gives the same shape for the period just before, for drawing the two together."""
     zone = tuition_service._zone(institution)
-    start, end = period_start(institution, days)
+    start, end = previous_window(institution, days) if previous else period_start(institution, days)
     lower = datetime.combine(start, datetime.min.time(), tzinfo=zone)
     upper = datetime.combine(end + timedelta(days=1), datetime.min.time(), tzinfo=zone)
     step = 1 if days <= 31 else 7
@@ -174,6 +189,29 @@ def collection_trend(db, institution, days):
         label = (start + timedelta(days=index * step)).strftime("%d %b")
         points.append({"label": label, "value": float(buckets.get(index, 0))})
     return points
+
+
+def previous_window(institution, days):
+    """The `days` days that came just before the current period."""
+    start, _ = period_start(institution, days)
+    return start - timedelta(days=days), start - timedelta(days=1)
+
+
+def _compare_trend(db, institution, trend, days):
+    """Adds the previous period's values, aligned point for point, so the chart can draw both."""
+    before = collection_trend(db, institution, days, previous=True)
+    trend["previous"] = [p["value"] for p in before]
+    trend["previous_total"] = round(sum(trend["previous"]), 2)
+    trend["total"] = round(sum(p["value"] for p in trend["points"]), 2)
+
+
+def _delta_points(now_rate, before_rate, days):
+    """Change in a percentage between two periods, for a tile. None when either has no data."""
+    if now_rate is None or before_rate is None:
+        return None
+    diff = now_rate - before_rate
+    sign = "+" if diff > 0 else ""
+    return {"value": diff, "text": f"{sign}{diff} points vs the previous {days} days", "good": (diff > 0) if diff else None}
 
 
 def _teacher_batches(db, institution_id, user):
@@ -200,7 +238,7 @@ def _rate_detail(info, days):
 # ----------------------------------------------------------------- manager
 
 
-def _manager(db, institution, actor, user, days, student_user_id=None):
+def _manager(db, institution, actor, user, days, student_user_id=None, compare=False):
     from app.services import admissions_service
 
     start, end = period_start(institution, days)
@@ -215,6 +253,10 @@ def _manager(db, institution, actor, user, days, student_user_id=None):
     totals = (fees or {}).get("totals") or {}
     accounts = (fees or {}).get("accounts") or {}
     attendance = attendance_rate(db, institution.id, start, end)
+    before = None
+    if compare:
+        before_start, before_end = previous_window(institution, days)
+        before = attendance_rate(db, institution.id, before_start, before_end)
     marks = marks_completion(db, institution.id)
     leave = pending_leave(db, institution.id)
     admissions = admissions_service.admissions_summary(db, institution.id, user)
@@ -235,20 +277,20 @@ def _manager(db, institution, actor, user, days, student_user_id=None):
     assessed = totals.get("assessed", 0)
     rate = _pct(totals.get("paid", 0), assessed) if fees else None
     tiles = [
-        _tile("members", "Active members", str(members), f"{roles.get('student', 0)} students · {roles.get('teacher', 0)} teachers"),
+        _tile("members", "Active members", str(members), f"{roles.get('student', 0)} students · {roles.get('teacher', 0)} teachers", href="people"),
         _tile("signed_in", "Signed in today", str(signed_in), "Members who opened the campus today"),
         {**_tile("collection_rate", "Fee collection", f"{rate}%" if fees else "—",
-                 f"{_money(currency, totals.get('paid', 0))} of {_money(currency, assessed)}" if fees else "No fee data"),
+                 f"{_money(currency, totals.get('paid', 0))} of {_money(currency, assessed)}" if fees else "No fee data", href="finance"),
          "progress": rate},
         _tile("outstanding", "Outstanding fees", _money(currency, totals.get("outstanding", 0)) if fees else "—",
-              f"{accounts.get('overdue', 0)} accounts overdue", "amber" if accounts.get("overdue") else "green"),
+              f"{accounts.get('overdue', 0)} accounts overdue", "amber" if accounts.get("overdue") else "green", href="finance"),
         _tile("attendance", "Attendance", _rate_text(attendance), _rate_detail(attendance, days),
-              "amber" if attendance["rate"] is not None and attendance["rate"] < 85 else "neutral"),
+              "amber" if attendance["rate"] is not None and attendance["rate"] < 85 else "neutral", href="academics"),
         {**_tile("marks", "Marks complete", _rate_text(marks), f"{marks['complete']} of {marks['total']} assessments" if marks["total"] else "No assessments yet"),
          "progress": marks["rate"]},
-        _tile("pending_leave", "Leave waiting", str(leave), "Staff requests to decide", "amber" if leave else "green"),
+        _tile("pending_leave", "Leave waiting", str(leave), "Staff requests to decide", "amber" if leave else "green", href="staff"),
         _tile("admissions", "Admissions converted", f"{_pct(counts['enrolled'], counts['total'])}%" if counts["total"] else "—",
-              f"{counts['enrolled']} enrolled of {counts['total']} applications"),
+              f"{counts['enrolled']} enrolled of {counts['total']} applications", href="admissions"),
     ]
     if owner:
         usage = plan_usage(db, institution)
@@ -274,13 +316,34 @@ def _manager(db, institution, actor, user, days, student_user_id=None):
     ]}]
     del stages
     trends = [{"key": "collection", "title": f"Fees collected, last {days} days", "unit": currency, "points": collection_trend(db, institution, days)}]
-    return {"as_of": end.isoformat(), "tiles": tiles, "bars": bars, "trends": trends, "funnels": funnels, "tables": []}
+    if compare:
+        _compare_trend(db, institution, trends[0], days)
+        for tile in tiles:
+            if tile["key"] == "attendance":
+                tile["delta"] = _delta_points(attendance["rate"], before["rate"], days)
+    # Only what the tiles do not already say: how old the oldest dues are, who has waited, which classes are low.
+    alerts = []
+    old_dues = ((fees or {}).get("aging") or {}).get("days_61_90", 0) + ((fees or {}).get("aging") or {}).get("days_91_plus", 0)
+    if old_dues:
+        alerts.append(_alert("old_dues", f"{_money(currency, old_dues)} has been overdue for more than 60 days", "finance?age=over_60", "red"))
+    waited = (
+        db.query(func.count(CampusLeaveRequest.id))
+        .filter(CampusLeaveRequest.institution_id == institution.id, CampusLeaveRequest.status == "pending",
+                CampusLeaveRequest.created_at <= datetime.now(timezone.utc) - timedelta(days=3))
+        .scalar() or 0
+    )
+    if waited:
+        alerts.append(_alert("old_leave", f"{_plural(waited, 'leave request')} waiting more than 3 days", "staff"))
+    low_batches = [b for b, v in attendance["by_batch"].items() if v[1] >= 3 and _pct(v[0], v[1]) < 75]
+    if low_batches:
+        alerts.append(_alert("low_batches", f"{_plural(len(low_batches), 'batch', 'batches')} under 75% attendance", "academics"))
+    return {"as_of": end.isoformat(), "tiles": tiles, "bars": bars, "trends": trends, "funnels": funnels, "tables": [], "alerts": alerts}
 
 
 # ----------------------------------------------------------------- teacher
 
 
-def _teacher(db, institution, actor, user, days, student_user_id=None):
+def _teacher(db, institution, actor, user, days, student_user_id=None, compare=False):
     from app.services import campus_staff
 
     start, end = period_start(institution, days)
@@ -323,7 +386,7 @@ def _teacher(db, institution, actor, user, days, student_user_id=None):
 # ------------------------------------------------- student and guardian
 
 
-def _learner_view(db, institution, user, learner, days, student_user_id):
+def _learner_view(db, institution, user, learner, days, student_user_id, compare=False):
     """One student's own numbers: fees, attendance, exams, bus, room and passes."""
     from app.services import campus_exams, campus_hostel, campus_transport
 
@@ -340,7 +403,7 @@ def _learner_view(db, institution, user, learner, days, student_user_id):
         owed = paid + balance
         upcoming = sorted((i["due_on"], i["balance"]) for a in accounts for i in a["installments"] if i["balance"] > 0)
         tiles.append(_tile("fees_due", "Fees due", _money(currency, balance), f"Next due {upcoming[0][0].strftime('%d %b %Y')}" if upcoming else "Nothing outstanding",
-                           "amber" if balance else "green"))
+                           "amber" if balance else "green", href="finance"))
         tiles.append({**_tile("fees_paid", "Fees paid", f"{_pct(paid, owed)}%" if owed else "—", f"{_money(currency, paid)} of {_money(currency, owed)}"), "progress": _pct(paid, owed) if owed else None})
     else:
         tiles.append(_tile("fees_due", "Fees due", "—", "No fee account yet"))
@@ -358,7 +421,7 @@ def _learner_view(db, institution, user, learner, days, student_user_id):
         [(p.get("starts_at") or "", e["name"], p["subject"]) for e in exams for p in e["papers"] if (p.get("starts_at") or "") >= now]
     )
     published = sum(1 for e in exams if e["status"] == "published")
-    tiles.append(_tile("exams", "Exams ahead", str(len(papers)), f"{published} with results published"))
+    tiles.append(_tile("exams", "Exams ahead", str(len(papers)), f"{published} with results published", href="exams"))
     rows = [[subject, name, when[:10]] for when, name, subject in papers[:6]]
     tables.append({"key": "exams", "title": "Upcoming exam papers", "columns": ["Subject", "Exam", "Date"], "rows": rows, "href": "exams", "empty": "No exam papers are scheduled."})
     try:
@@ -380,17 +443,28 @@ def _learner_view(db, institution, user, learner, days, student_user_id):
         tiles.append(_tile("room", "My room", str(room["allocation"].get("room_number") or room["allocation"].get("room") or "Allocated"), f"Latest pass: {latest}"))
     else:
         tiles.append(_tile("room", "My room", "—", "Not a hostel resident"))
-    return tiles, tables, end
+    alerts = []
+    if accounts:
+        soon = [(due, left) for due, left in upcoming if due <= end + timedelta(days=7)]
+        if soon:
+            due, left = soon[0]
+            alerts.append(_alert("fee_soon", f"{_money(currency, sum(l for _, l in soon))} falls due by {due.strftime('%d %b')}", "finance"))
+    tomorrow = (end + timedelta(days=2)).isoformat()
+    close = [(w, n, s) for w, n, s in papers if w[:10] <= tomorrow]
+    if close:
+        when, name, subject = close[0]
+        alerts.append(_alert("exam_soon", f"{subject} ({name}) is on {when[:10]}", "exams", "red"))
+    return tiles, tables, end, alerts
 
 
-def _learner(db, institution, actor, user, days, student_user_id=None):
+def _learner(db, institution, actor, user, days, student_user_id=None, compare=False):
     if student_user_id and student_user_id != user.id:
         raise HTTPException(404, "Student account not found.")
-    tiles, tables, end = _learner_view(db, institution, user, actor, days, None)
-    return {"as_of": end.isoformat(), "tiles": tiles, "bars": [], "trends": [], "funnels": [], "tables": tables}
+    tiles, tables, end, alerts = _learner_view(db, institution, user, actor, days, None, compare)
+    return {"as_of": end.isoformat(), "tiles": tiles, "bars": [], "trends": [], "funnels": [], "tables": tables, "alerts": alerts}
 
 
-def _guardian(db, institution, actor, user, days, student_user_id=None):
+def _guardian(db, institution, actor, user, days, student_user_id=None, compare=False):
     from app.services.campus_guardian import is_linked_in_campus
 
     linked = []
@@ -409,14 +483,14 @@ def _guardian(db, institution, actor, user, days, student_user_id=None):
     learner = db.query(InstitutionMember).filter_by(institution_id=institution.id, user_id=chosen, role="student", status="active").first()
     if not learner:
         raise HTTPException(404, "Active student account not found in this institution.")
-    tiles, tables, end = _learner_view(db, institution, user, learner, days, chosen)
-    return {"as_of": end.isoformat(), "children": linked, "child": chosen, "tiles": tiles, "bars": [], "trends": [], "funnels": [], "tables": tables}
+    tiles, tables, end, alerts = _learner_view(db, institution, user, learner, days, chosen, compare)
+    return {"as_of": end.isoformat(), "children": linked, "child": chosen, "tiles": tiles, "bars": [], "trends": [], "funnels": [], "tables": tables, "alerts": alerts}
 
 
 # ----------------------------------------------------------------- finance
 
 
-def _finance(db, institution, actor, user, days=30, student_user_id=None):
+def _finance(db, institution, actor, user, days=30, student_user_id=None, compare=False):
     from app.services import tuition_collection as collection
 
     zone = tuition_service._zone(institution)
@@ -467,13 +541,13 @@ def _finance(db, institution, actor, user, days=30, student_user_id=None):
             "green" if summary and totals.get("paid", 0) >= assessed else "neutral",
         ),
         _tile("outstanding", "Outstanding", _money(currency, totals.get("outstanding", 0)) if summary else "—",
-              f"{accounts.get('with_balance', 0)} accounts with a balance"),
+              f"{accounts.get('with_balance', 0)} accounts with a balance", href="finance"),
         _tile("overdue", "Overdue", _money(currency, overdue) if summary else "—",
-              f"{accounts.get('overdue', 0)} accounts overdue", "amber" if overdue else "green"),
+              f"{accounts.get('overdue', 0)} accounts overdue", "amber" if overdue else "green", href="finance"),
         _tile("receipts_today", "Received today", _money(currency, sum((a for a, in todays), Decimal("0"))),
               f"{len(todays)} payment{'s' if len(todays) != 1 else ''}"),
         _tile("cash_to_verify", "Cash to verify", str(cash_count), f"{cash_total:,.2f} not yet counted",
-              "amber" if cash_count else "green"),
+              "amber" if cash_count else "green", href="finance"),
         _tile("discounts", "Discounts and waivers", _money(currency, totals.get("discounts", 0) + totals.get("waivers", 0)) if summary else "—",
               "Given up so far"),
         _tile("reminders", f"Reminders, last {days} days", f"{reminders.get('sent', 0)} sent",
@@ -505,13 +579,21 @@ def _finance(db, institution, actor, user, days=30, student_user_id=None):
     tables = [{"key": "top_overdue", "title": "Largest overdue balances", "columns": ["Student", "Plan", "Overdue", "Oldest due"],
                "rows": rows, "href": "finance", "empty": "No overdue balances."}]
     trends = [{"key": "collection", "title": f"Fees collected, last {days} days", "unit": currency, "points": collection_trend(db, institution, days)}]
-    return {"as_of": today.isoformat(), "tiles": tiles, "bars": bars, "trends": trends, "funnels": [], "tables": tables}
+    if compare:
+        _compare_trend(db, institution, trends[0], days)
+    alerts = []
+    old_dues = aging.get("days_61_90", 0) + aging.get("days_91_plus", 0)
+    if old_dues:
+        alerts.append(_alert("old_dues", f"{_money(currency, old_dues)} has been overdue for more than 60 days", "finance?age=over_60", "red"))
+    if reminders.get("failed"):
+        alerts.append(_alert("failed_reminders", f"{_plural(reminders['failed'], 'fee reminder')} failed to send in the last {days} days", "finance"))
+    return {"as_of": today.isoformat(), "tiles": tiles, "bars": bars, "trends": trends, "funnels": [], "tables": tables, "alerts": alerts}
 
 
 # ------------------------------------------------------------------ warden
 
 
-def _warden(db, institution, actor, user, days=30, student_user_id=None):
+def _warden(db, institution, actor, user, days=30, student_user_id=None, compare=False):
     from app.services import campus_hostel
 
     today = tuition_service.local_today(institution)
@@ -528,13 +610,22 @@ def _warden(db, institution, actor, user, days=30, student_user_id=None):
             if created >= cutoff:
                 hours.append((datetime.fromisoformat(item["decided_at"]) - created).total_seconds() / 3600)
     visitors = campus_hostel.list_visitors(db, institution.id, user, today, limit=500)
+    now = datetime.now(timezone.utc)
+    # "Out" is an approved pass that has begun and has not been marked returned, as in the Out-passes list.
+    out_now = [
+        p for p in campus_hostel.list_passes(db, institution.id, user, status="approved", limit=500)
+        if datetime.fromisoformat(p["leaves_at"]) <= now and not p["returned_at"]
+    ]
+    late = [p for p in out_now if datetime.fromisoformat(p["returns_at"]) < now]
     tiles = [
         _tile("occupancy", "Occupancy", f"{_pct(used, beds)}%", f"{used} of {beds} beds in use"),
-        _tile("pending_passes", "Passes waiting", str(len(pending)), "Awaiting a decision", "amber" if pending else "green"),
+        _tile("pending_passes", "Passes waiting", str(len(pending)), "Awaiting a decision", "amber" if pending else "green", href="hostel?tab=passes&status=pending"),
         _tile("turnaround", "Pass turnaround", f"{median(hours):.1f} h" if hours else "—",
               f"Median of {len(hours)} decided passes, last 90 days" if hours else "No decided passes yet"),
         _tile("visitors_today", "Visitors today", str(len(visitors)), "Logged in the visitor register"),
         _tile("residents", "Residents", str(used), f"In {len(blocks)} block{'s' if len(blocks) != 1 else ''}"),
+        _tile("out_now", "Out now", str(len(out_now)), "Approved passes, not yet back", href="hostel?tab=passes&status=approved"),
+        _tile("overdue_returns", "Overdue returns", str(len(late)), "Past the time they should be back", "red" if late else "green", href="hostel?tab=passes&status=approved"),
     ]
     bars = [{
         "key": "occupancy_by_block", "title": "Beds in use by block", "unit": "beds",
@@ -543,13 +634,16 @@ def _warden(db, institution, actor, user, days=30, student_user_id=None):
     rows = [[p["student_name"], p["leaves_at"][:16].replace("T", " "), p["returns_at"][:16].replace("T", " "), p["reason"]] for p in pending[:5]]
     tables = [{"key": "pending_passes", "title": "Passes waiting for a decision", "columns": ["Student", "Leaves (UTC)", "Returns (UTC)", "Reason"],
                "rows": rows, "href": "hostel", "empty": "No passes are waiting."}]
-    return {"as_of": today.isoformat(), "tiles": tiles, "bars": bars, "trends": [], "funnels": [], "tables": tables}
+    alerts = []
+    if late:
+        alerts.append(_alert("late_returns", f"{_plural(len(late), 'student')} not back after the time on their pass", "hostel?tab=passes&status=approved", "red"))
+    return {"as_of": today.isoformat(), "tiles": tiles, "bars": bars, "trends": [], "funnels": [], "tables": tables, "alerts": alerts}
 
 
 # --------------------------------------------------------------- transport
 
 
-def _transport(db, institution, actor, user, days=30, student_user_id=None):
+def _transport(db, institution, actor, user, days=30, student_user_id=None, compare=False):
     from app.services import campus_transport
 
     today = campus_transport._today(institution)
@@ -568,6 +662,8 @@ def _transport(db, institution, actor, user, days=30, student_user_id=None):
         ):
             assigned.setdefault(route_id, set()).add(member_id)
     with_students = [r for r in routes if assigned.get(r["id"])]
+    full = [r for r in routes if r["capacity"] and r["occupied"] >= r["capacity"]]
+    no_driver = [r for r in routes if not (r["driver_name"] or "").strip()]
     recorded = [r for r in with_students if logs.get(r["id"])]
     not_boarded = sum(1 for r in routes for log in logs.get(r["id"], []) if not log.boarded and log.member_id in assigned.get(r["id"], set()))
     unrecorded_students = sum(
@@ -579,7 +675,9 @@ def _transport(db, institution, actor, user, days=30, student_user_id=None):
         _tile("boarding_recorded", "Boarding recorded today", f"{len(recorded)} of {len(with_students)}", "Routes with a boarding entry today",
               "green" if len(recorded) == len(with_students) else "amber"),
         _tile("not_boarded", "Not boarded today", str(not_boarded), f"{unrecorded_students} on recorded routes not yet marked",
-              "amber" if not_boarded else "green"),
+              "amber" if not_boarded else "green", href="transport"),
+        _tile("full_routes", "Full routes", str(len(full)), "No seat left to assign", href="transport?seats=full"),
+        _tile("no_driver", "Routes without a driver", str(len(no_driver)), "Add a driver name to the route", "amber" if no_driver else "green", href="transport"),
     ]
     bars = [{
         "key": "route_utilisation", "title": "Seats used by route", "unit": "seats",
@@ -594,7 +692,10 @@ def _transport(db, institution, actor, user, days=30, student_user_id=None):
     rows = [[r["name"], r["vehicle_number"], f"{r['occupied']} / {r['capacity']}", state(r)] for r in routes]
     tables = [{"key": "routes", "title": "Routes", "columns": ["Route", "Vehicle", "Seats", "Boarding today"],
                "rows": rows, "href": "transport", "empty": "No active routes yet."}]
-    return {"as_of": today.isoformat(), "tiles": tiles, "bars": bars, "trends": [], "funnels": [], "tables": tables}
+    alerts = []
+    if no_driver:
+        alerts.append(_alert("no_driver", f"{_plural(len(no_driver), 'route')} with no driver named", "transport"))
+    return {"as_of": today.isoformat(), "tiles": tiles, "bars": bars, "trends": [], "funnels": [], "tables": tables, "alerts": alerts}
 
 
 # ------------------------------------------------------------ attendance report

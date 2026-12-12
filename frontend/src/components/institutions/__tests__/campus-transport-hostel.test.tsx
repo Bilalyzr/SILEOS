@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import type { InstitutionOverview } from "@/api/institutions";
 
 const transport = vi.hoisted(() => ({
@@ -9,6 +10,7 @@ const transport = vi.hoisted(() => ({
   updateRoute: vi.fn(),
   roster: vi.fn(),
   rosterCsv: vi.fn(),
+  boardingCsv: vi.fn(),
   boarding: vi.fn(),
   assign: vi.fn(),
   end: vi.fn(),
@@ -62,8 +64,8 @@ const data = {
   batches: [],
 } as unknown as InstitutionOverview;
 
-function mount(ui: React.ReactNode) {
-  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+function mount(ui: React.ReactNode, url = "/") {
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[url]}>{ui}</MemoryRouter></QueryClientProvider>);
 }
 
 afterEach(cleanup);
@@ -101,6 +103,31 @@ describe("campus transport", () => {
     await waitFor(() => expect(transport.boarding).toHaveBeenCalledWith(3, 1, "2026-09-12", [{ member_id: 21, boarded: true, dropped: false }]));
   });
 
+  it("downloads the roster and a boarding log for the chosen period", async () => {
+    transport.rosterCsv.mockResolvedValue(new Blob(["a"]));
+    transport.boardingCsv.mockResolvedValue(new Blob(["b"]));
+    mount(<CampusTransport data={data} />);
+    await screen.findByRole("heading", { name: "North loop" });
+    await screen.findByLabelText("Boarded Asha");
+    fireEvent.click(screen.getByRole("button", { name: "Download roster" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /CSV/ }));
+    await waitFor(() => expect(transport.rosterCsv).toHaveBeenCalledWith(3, 1, "csv"));
+    fireEvent.change(screen.getByLabelText("Boarding log period"), { target: { value: "90" } });
+    fireEvent.click(screen.getByRole("button", { name: "Download boarding log" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Excel/ }));
+    await waitFor(() => expect(transport.boardingCsv).toHaveBeenCalledWith(3, 1, 90, "xlsx"));
+  });
+
+  it("narrows the route list by search and by seats, and says how many are shown", async () => {
+    mount(<CampusTransport data={data} />);
+    await screen.findByRole("heading", { name: "North loop" });
+    expect(screen.getByText("Showing 1 of 1 routes")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Search routes"), { target: { value: "zzz" } });
+    expect(await screen.findByText("Showing 0 of 1 routes")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(await screen.findByText("Showing 1 of 1 routes")).toBeTruthy();
+  });
+
   it("shows a student their own route and status", async () => {
     auth.user = { id: 70, role: "student" };
     mount(<CampusTransport data={{ ...data, institution: { id: 3, role: "student" } } as unknown as InstitutionOverview} studentUserId={70} />);
@@ -125,6 +152,35 @@ describe("campus hostel", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Out-passes" }));
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
     await waitFor(() => expect(hostel.approvePass).toHaveBeenCalledWith(3, 9));
+  });
+
+  it("opens the Out-passes list from a dashboard link, with its status", async () => {
+    hostel.passes.mockResolvedValue([]);
+    mount(<CampusHostel data={data} />, "/?tab=passes&status=approved");
+    expect(await screen.findByText("No approved passes")).toBeTruthy();
+    expect(hostel.passes).toHaveBeenCalledWith(3, { status: "approved" });
+    expect(screen.getByRole("tab", { name: "Out-passes" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("searches passes by resident or reason", async () => {
+    mount(<CampusHostel data={data} />);
+    await screen.findByRole("heading", { name: "Block A" });
+    fireEvent.click(screen.getByRole("tab", { name: "Out-passes" }));
+    await screen.findByRole("button", { name: "Approve" });
+    fireEvent.change(screen.getByLabelText("Search passes"), { target: { value: "nobody" } });
+    expect(await screen.findByText("No passes match your search")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Search passes"), { target: { value: "dentist" } });
+    expect(await screen.findByRole("button", { name: "Approve" })).toBeTruthy();
+  });
+
+  it("downloads the occupancy report", async () => {
+    hostel.occupancyCsv.mockResolvedValue(new Blob(["a"]));
+    mount(<CampusHostel data={data} />);
+    await screen.findByRole("heading", { name: "Block A" });
+    fireEvent.click(screen.getByRole("button", { name: "Download occupancy" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /PDF/ }));
+    await waitFor(() => expect(hostel.occupancyCsv).toHaveBeenCalledWith(3, "pdf"));
   });
 
   it("lets a resident request an out-pass", async () => {

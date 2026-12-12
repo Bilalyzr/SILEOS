@@ -1,3 +1,5 @@
+import { formatParam, type ReportFormat } from "./report-format";
+import { rangeFromDays } from "@/utils/campus-range";
 import { api } from "./axios";
 
 const root = (id: number) => `/institutions/${id}/transport`;
@@ -79,11 +81,12 @@ export const transportApi = {
     (await api.patch<TransportRoute>(`${root(id)}/routes/${routeId}`, data)).data,
   roster: async (id: number, routeId: number, day?: string) =>
     (await api.get<TransportRoster>(`${root(id)}/routes/${routeId}/roster`, { params: { day } })).data,
-  rosterCsv: async (id: number, routeId: number) =>
-    (await api.get<Blob>(`${root(id)}/routes/${routeId}/roster.csv`, { responseType: "blob" })).data,
-  boardingCsv: async (id: number, routeId: number) =>
-    (await api.get<Blob>(`${root(id)}/routes/${routeId}/boarding.csv`, { responseType: "blob" })).data,
-  occupancyCsv: async (id: number) => (await api.get<Blob>(`${root(id)}/occupancy.csv`, { responseType: "blob" })).data,
+  rosterCsv: async (id: number, routeId: number, format: ReportFormat = "csv") =>
+    (await api.get<Blob>(`${root(id)}/routes/${routeId}/roster.csv`, { params: formatParam(format), responseType: "blob" })).data,
+  boardingCsv: async (id: number, routeId: number, days = 30, format: ReportFormat = "csv") =>
+    (await api.get<Blob>(`${root(id)}/routes/${routeId}/boarding.csv`, { params: { ...rangeFromDays(days), ...formatParam(format) }, responseType: "blob" })).data,
+  occupancyCsv: async (id: number, format: ReportFormat = "csv") =>
+    (await api.get<Blob>(`${root(id)}/occupancy.csv`, { params: formatParam(format), responseType: "blob" })).data,
   boarding: async (id: number, routeId: number, day: string, entries: { member_id: number; boarded: boolean; dropped: boolean }[]) =>
     (await api.put<TransportRoster>(`${root(id)}/routes/${routeId}/boarding`, { day, entries })).data,
   assign: async (id: number, routeId: number, memberId: number, stopId: number) =>
