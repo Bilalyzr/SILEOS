@@ -623,7 +623,9 @@ def test_pass_slip_and_late_return_flag(client, campus, as_user, db):
     assert slip["pass_code"] == f"HP-{campus.iid}-{pass_id:06d}" and slip["room_number"] == "101" and slip["block_name"] == "Block A"
     assert slip["qr"].startswith("data:image/svg+xml;base64,") and slip["institution_name"] == "H1 College"
     assert slip["guardian_name"] and "returned_late" in slip
-    as_user(campus.students[0])
+    as_user(campus.students[0])  # the resident prints their own approved pass
+    assert client.get(f"{campus.base}/passes/{pass_id}/slip").status_code == 200
+    as_user(campus.students[1])  # but nobody else's
     assert client.get(f"{campus.base}/passes/{pass_id}/slip").status_code == 403
     as_user(campus.warden)
     client.post(f"{campus.base}/passes/{pass_id}/check-out")
