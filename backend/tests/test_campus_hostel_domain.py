@@ -504,3 +504,67 @@ def test_roles_are_scoped(client, campus, as_user):
     as_user(campus.students[0])
     me = client.get(f"{campus.base}/me").json()
     assert me["resident"] is True and me["allocation"]["bed_code"] == "B1"
+
+
+# --------------------------------------------------- H2 screens: directory reads
+
+
+def test_clearance_shows_live_dues_before_anything_is_saved(client, campus):
+    block = make_block(client, campus)
+    allocation = put(client, campus, block["rooms"][0]["id"], 0).json()
+    fresh = client.get(f"{campus.base}/allocations/{allocation['id']}/clearance").json()
+    assert fresh["dues_balance"] == 24000.0 and fresh["finance_dues_cleared"] is False and fresh["ready"] is False
+    assert any("Finance" in b for b in fresh["blockers"])
+
+
+def test_candidates_exclude_housed_students_and_carry_gender(client, campus, as_user):
+    block = make_block(client, campus, rooms=[{"number": "1", "capacity": 2}])
+    put(client, campus, block["rooms"][0]["id"], 0, gender="male")
+    as_user(campus.warden)
+    names = client.get(f"{campus.base}/candidates").json()
+    assert campus.sm[0].id not in [c["member_id"] for c in names] and len(names) == 4
+    as_user(campus.owner)
+    client.put(f"{campus.base}/residents/{campus.sm[1].id}/gender", json={"gender": "female"})
+    as_user(campus.warden)
+    assert next(c for c in client.get(f"{campus.base}/candidates").json() if c["member_id"] == campus.sm[1].id)["gender"] == "female"
+    for actor in (campus.students[0], campus.finance, campus.parent):
+        as_user(actor)
+        assert client.get(f"{campus.base}/candidates").status_code in (403, 404)
+
+
+def test_residents_directory_scopes_wardens_and_reports_fee_and_guardians(client, campus, as_user, db):
+    mine = make_block(client, campus, "Mine")
+    other = make_block(client, campus, "Other", warden=False)
+    put(client, campus, mine["rooms"][0]["id"], 0)
+    put(client, campus, other["rooms"][0]["id"], 1)
+    client.put(f"{campus.base}/mess/plans/{campus.sm[0].id}", json={"diet_type": "non_veg"})
+    everyone = client.get(f"{campus.base}/residents").json()
+    assert {r["block_name"] for r in everyone} == {"Mine", "Other"}
+    row = next(r for r in everyone if r["member_id"] == campus.sm[0].id)
+    assert row["fee_status"] == "due" and row["fee_balance"] == 24000.0 and row["diet_type"] == "non_veg"
+    assert row["bed_code"] == "B1" and row["floor"] == "1" and row["guardians"][0]["verified"] is True
+    assert next(r for r in everyone if r["member_id"] == campus.sm[1].id)["guardians"] == []
+    as_user(campus.warden)
+    assert {r["block_name"] for r in client.get(f"{campus.base}/residents").json()} == {"Mine", "Other"}  # Other has no warden: open
+    as_user(campus.other_warden)
+    assert {r["block_name"] for r in client.get(f"{campus.base}/residents").json()} == {"Other"}  # not Mine: that is the first warden's
+    for actor in (campus.students[0], campus.finance, campus.parent):
+        as_user(actor)
+        assert client.get(f"{campus.base}/residents").status_code in (403, 404)
+
+
+def test_archive_and_transfer_labels(client, campus, monkeypatch):
+    from app.services import campus_hostel as hostel
+
+    a = make_block(client, campus, "A", rooms=[{"number": "101", "capacity": 1}])
+    b = make_block(client, campus, "B", rooms=[{"number": "201", "capacity": 1}])
+    first = put(client, campus, a["rooms"][0]["id"], 0).json()
+    moved = client.post(f"{campus.base}/allocations/{first['id']}/transfer", json={"room_id": b["rooms"][0]["id"], "reason": "Swap"}).json()
+    history = client.get(f"{campus.base}/transfers").json()
+    assert history[0]["from_label"] == "A / 101 / B1" and history[0]["to_label"] == "B / 201 / B1"
+    monkeypatch.setattr(hostel, "fee_dues", lambda *a, **k: hostel.ZERO)
+    client.put(f"{campus.base}/allocations/{moved['id']}/clearance", json={"key_returned": True, "room_inspected": True, "note": "Clean"})
+    client.post(f"{campus.base}/allocations/{moved['id']}/checkout")
+    archived = client.get(f"{campus.base}/archive").json()
+    assert [r["id"] for r in archived] == [moved["id"]] and archived[0]["status"] == "vacated"
+    assert archived[0]["clearance"]["key_returned"] is True and archived[0]["clearance"]["vacated_at"] and archived[0]["clearance"]["note"] == "Clean"

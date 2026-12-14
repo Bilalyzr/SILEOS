@@ -169,6 +169,9 @@ export interface HostelTransfer {
   student_name: string | null;
   from_allocation_id: number;
   to_allocation_id: number;
+  /** "Block / Room / Bed"; "—" for a part that no longer exists. */
+  from_label: string;
+  to_label: string;
   from_bed_id: number | null;
   to_bed_id: number;
   reason: string;
@@ -197,6 +200,54 @@ export interface HostelClearance {
   vacated_at: string | null;
   blockers: string[];
   ready: boolean;
+}
+
+/** A student with no current bed, for the allocation picker. gender is null until someone records it. */
+export interface HostelCandidate {
+  member_id: number;
+  name: string;
+  gender: MemberGender | null;
+}
+
+export type FeeStatus = "none" | "paid" | "due" | "overdue";
+
+export interface Guardian {
+  name: string;
+  email: string;
+  phone: string;
+  /** True for an approved parent link: the campus's own verification. */
+  verified: boolean;
+}
+
+export interface HostelResident {
+  member_id: number;
+  allocation_id: number;
+  name: string | null;
+  gender: MemberGender | null;
+  block_id: number;
+  block_name: string;
+  floor: string;
+  room_id: number;
+  room_number: string;
+  bed_id: number | null;
+  bed_code: string | null;
+  checked_in_on: string;
+  diet_type: DietType | null;
+  fee_status: FeeStatus;
+  fee_balance: number;
+  guardians: Guardian[];
+}
+
+export interface ArchivedAllocation extends HostelAllocation {
+  clearance: {
+    key_returned: boolean;
+    room_inspected: boolean;
+    damage_charges: number;
+    damage_settled: boolean;
+    dues_balance: number;
+    note: string;
+    vacated_at: string | null;
+  } | null;
 }
 
 export type RollSession = "morning" | "evening" | "night_curfew";
@@ -365,6 +416,9 @@ export const hostelApi = {
     (await api.post<HostelAllocation>(`${root(id)}/rooms/${roomId}/allocations`, { member_id: memberId, ...extra })).data,
   transfer: async (id: number, allocationId: number, data: TransferInput) =>
     (await api.post<HostelAllocation>(`${root(id)}/allocations/${allocationId}/transfer`, data)).data,
+  candidates: async (id: number) => (await api.get<HostelCandidate[]>(`${root(id)}/candidates`)).data,
+  residents: async (id: number) => (await api.get<HostelResident[]>(`${root(id)}/residents`)).data,
+  archive: async (id: number) => (await api.get<ArchivedAllocation[]>(`${root(id)}/archive`)).data,
   transfers: async (id: number, memberId?: number) =>
     (await api.get<HostelTransfer[]>(`${root(id)}/transfers`, { params: { member_id: memberId } })).data,
   setGender: async (id: number, memberId: number, gender: MemberGender) =>

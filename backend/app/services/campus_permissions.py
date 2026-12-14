@@ -277,6 +277,9 @@ ENDPOINT_AUDIENCE = {
     ("GET", "/hostel/allocations/{allocation_id}/clearance"): "WARDEN_OPS",  # campus_hostel_ops.clearance_get
     ("PUT", "/hostel/allocations/{allocation_id}/clearance"): "WARDEN_OPS",  # campus_hostel_ops.clearance_put
     ("PUT", "/hostel/residents/{member_id}/gender"): "WARDEN_OPS",  # campus_hostel_ops.resident_gender
+    ("GET", "/hostel/candidates"): "WARDEN_OPS",  # campus_hostel_ops.allocation_candidates (students with no bed)
+    ("GET", "/hostel/residents"): "HOSTEL_STAFF",  # campus_hostel_ops.residents (warden: own blocks)
+    ("GET", "/hostel/archive"): "WARDEN_OPS",  # campus_hostel_ops.vacated_archive
     ("POST", "/hostel/passes/{pass_id}/verify-guardian"): "HOSTEL_STAFF",  # campus_hostel_ops.pass_verify_guardian
     ("POST", "/hostel/passes/{pass_id}/check-out"): "HOSTEL_STAFF",  # campus_hostel_ops.pass_check_out
     ("POST", "/hostel/passes/{pass_id}/check-in"): "HOSTEL_STAFF",  # campus_hostel_ops.pass_check_in

@@ -9,138 +9,16 @@ import { PermissionGate } from "@/auth/rbac/PermissionGate";
 import { WorkspaceFrame, PendingBackendNotice, useWorkspace } from "./workspace-helpers";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { hostelWorkspace, type HostelBlock, type HostelPass } from "@/api/campus-workspaces";
+import { hostelWorkspace, type HostelPass } from "@/api/campus-workspaces";
 import { Button } from "@/components/ui/button";
 
 type Row = Record<string, unknown>;
 
-// ---------------------------------------------------------------------------
-// /hostel/buildings-rooms — blocks, rooms, beds
-// ---------------------------------------------------------------------------
-export function HostelBuildingsRooms() {
-  const { role } = usePermission();
-  const { ws, loading } = useWorkspace();
-  const query = useQuery({
-    queryKey: ["ws-blocks", ws?.institutionId],
-    queryFn: () => hostelWorkspace.blocks(ws!.institutionId),
-    enabled: !!ws,
-  });
-  return (
-    <WorkspaceFrame
-      role={role} ws={ws} loading={loading}
-      permission="hostel.blocks.view"
-      title="Buildings & rooms"
-      subtitle="Blocks, room types and total vs occupied beds."
-    >
-      <DataTable<HostelBlock>
-        rows={query.data ?? []}
-        loading={query.isLoading}
-        rowKey={(r) => r.id}
-        searchKeys={["name", "gender"]}
-        searchPlaceholder="Search block…"
-        emptyTitle="No hostel blocks"
-        columns={[
-          { key: "name", header: "Block" },
-          { key: "gender", header: "Gender" },
-          { key: "rooms", header: "Rooms" },
-          { key: "capacity", header: "Total beds" },
-          { key: "allocated", header: "Occupied beds" },
-          {
-            key: "manage", header: "",
-            render: () => (
-              <PermissionGate permission="hostel.blocks.manage">
-                <Button variant="outline" size="sm">Manage</Button>
-              </PermissionGate>
-            ),
-          },
-        ] as DataTableColumn<HostelBlock>[]}
-      />
-    </WorkspaceFrame>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// /hostel/allocation — assign bed, transfer, vacate
-// ---------------------------------------------------------------------------
-export function HostelAllocation() {
-  const { role } = usePermission();
-  const { ws, loading } = useWorkspace();
-  const query = useQuery({
-    queryKey: ["ws-occupancy", ws?.institutionId],
-    queryFn: () => hostelWorkspace.occupancy(ws!.institutionId),
-    enabled: !!ws,
-  });
-  return (
-    <WorkspaceFrame
-      role={role} ws={ws} loading={loading}
-      permission="hostel.rooms.allocate"
-      title="Bed allocation"
-      subtitle="Assign students to beds, transfer rooms and vacate."
-      actions={
-        <PermissionGate permission="hostel.rooms.allocate">
-          <Button size="sm">Allocate a bed</Button>
-        </PermissionGate>
-      }
-    >
-      <pre className="overflow-x-auto rounded-lg border border-ink-900/10 bg-white p-4 text-xs text-ink-700">
-        {JSON.stringify(query.data ?? { message: "No occupancy data yet" }, null, 2)}
-      </pre>
-    </WorkspaceFrame>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// /hostel/residents — directory (TODO(api))
-// ---------------------------------------------------------------------------
-export function HostelResidents() {
-  const { role } = usePermission();
-  const { ws, loading } = useWorkspace();
-  const query = useQuery({
-    queryKey: ["ws-residents", ws?.institutionId],
-    queryFn: () => hostelWorkspace.residents(ws!.institutionId),
-    enabled: !!ws,
-  });
-  return (
-    <WorkspaceFrame
-      role={role} ws={ws} loading={loading}
-      permission="hostel.residents.view"
-      title="Residents"
-      subtitle="Hosteller directory with room, emergency contacts and the hostel fee badge."
-      actions={<PendingBackendNotice apiMarker="hostelWorkspace.residents" />}
-    >
-      <DataTable<Row>
-        rows={query.data ?? []}
-        rowKey={(r) => Number(r.member_id)}
-        filters={[
-          {
-            key: "block", label: "Block",
-            options: Array.from(new Set((query.data ?? []).map((r) => String(r.block ?? "")).filter(Boolean))).map((b) => ({ label: b, value: b })),
-            predicate: (row, value) => String(row.block ?? "") === value,
-          },
-          {
-            key: "fee_status", label: "Hostel fee",
-            options: [
-              { label: "Paid", value: "paid" },
-              { label: "Pending", value: "pending" },
-              { label: "Partial", value: "partial" },
-            ],
-            predicate: (row, value) => String(row.fee_status ?? "").toLowerCase().includes(value),
-          },
-        ]}
-        exportCsv={{ filename: `residents-${ws?.institutionId ?? "campus"}` }}
-        emptyTitle="No residents"
-        emptyDescription="Awaiting the residents backend endpoint."
-        columns={[
-          { key: "student", header: "Resident" },
-          { key: "block", header: "Block" },
-          { key: "room", header: "Room" },
-          { key: "emergency_contact", header: "Emergency contact" },
-          { key: "fee_status", header: "Hostel fee", render: (r) => <StatusBadge status={String(r.fee_status ?? "")} /> },
-        ] as DataTableColumn<Row>[]}
-      />
-    </WorkspaceFrame>
-  );
-}
+// /hostel/buildings-rooms, /hostel/allocation and /hostel/residents live in src/pages/hostel/
+// (built on the real hostel API). They are re-exported here so App.tsx's lazy imports are unchanged.
+export { HostelBuildingsRooms } from "@/pages/hostel/BuildingsRooms";
+export { HostelAllocation } from "@/pages/hostel/Allocation";
+export { HostelResidents } from "@/pages/hostel/Residents";
 
 // ---------------------------------------------------------------------------
 // /hostel/roll-call — night attendance (TODO(api))

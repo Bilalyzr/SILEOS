@@ -175,6 +175,20 @@ def fee_dues(db, institution, allocation):
     return max(tuition_service.money(snapshot["balance"]), ZERO)
 
 
+def fee_summary(db, institution, allocation):
+    """("none"|"paid"|"due"|"overdue", balance) for the resident's hostel fee. Read-only."""
+    if not allocation.fee_assignment_id:
+        return "none", ZERO
+    assignment = db.get(TuitionFeeAssignment, allocation.fee_assignment_id)
+    if assignment is None:
+        return "none", ZERO
+    snap = tuition_service._snapshot_for(db, assignment, as_of=_today(institution))
+    balance = max(tuition_service.money(snap["balance"]), ZERO)
+    if balance <= 0:
+        return "paid", ZERO
+    return ("overdue" if tuition_service.money(snap["overdue"]) > 0 else "due"), balance
+
+
 def _reader(db, institution_id, user):
     if user.role == "parent":
         institution = db.get(Institution, institution_id)
@@ -516,6 +530,15 @@ def transfer(db, institution_id, user, allocation_id, data):
     return allocation_dict(db, new)
 
 
+def _place_label(db, allocation_id, bed_id):
+    """"Block / Room / Bed" for a past or present placement. A bed removed later reads as "—"."""
+    allocation = db.get(CampusHostelAllocation, allocation_id)
+    room = db.get(CampusHostelRoom, allocation.room_id) if allocation else None
+    block = db.get(CampusHostelBlock, room.block_id) if room else None
+    bed = db.get(CampusHostelBed, bed_id) if bed_id else None
+    return " / ".join([block.name if block else "—", room.number if room else "—", bed.bed_code if bed else "—"])
+
+
 def transfer_history(db, institution_id, user, member_id=None):
     institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS)
     query = db.query(CampusHostelTransfer).filter_by(institution_id=institution.id)
@@ -530,6 +553,8 @@ def transfer_history(db, institution_id, user, member_id=None):
                 "student_name": _member_name(db, row.member_id),
                 "from_allocation_id": row.from_allocation_id,
                 "to_allocation_id": row.to_allocation_id,
+                "from_label": _place_label(db, row.from_allocation_id, row.from_bed_id),
+                "to_label": _place_label(db, row.to_allocation_id, row.to_bed_id),
                 "from_bed_id": row.from_bed_id,
                 "to_bed_id": row.to_bed_id,
                 "reason": row.reason,
@@ -565,7 +590,14 @@ def _clearance_row(db, institution, allocation_id):
     return db.query(CampusHostelClearance).filter_by(allocation_id=allocation_id, institution_id=institution.id).first()
 
 
-def clearance_dict(row, blockers):
+def clearance_dict(row, blockers, dues=None):
+    """`dues` is the live Finance balance. When given it overrides the stored copy, so a resident
+    with no saved checklist yet still shows what they owe."""
+    live = {} if dues is None else {"dues_balance": tuition_service.number(dues), "finance_dues_cleared": dues <= 0}
+    return {**_clearance_stored(row), **live, "blockers": blockers, "ready": not blockers}
+
+
+def _clearance_stored(row):
     return {
         "allocation_id": row.allocation_id if row else None,
         "key_returned": bool(row.key_returned) if row else False,
@@ -577,8 +609,6 @@ def clearance_dict(row, blockers):
         "note": row.note if row else "",
         "cleared_by": row.cleared_by if row else None,
         "vacated_at": institution_svc.utc(row.vacated_at).isoformat() if row and row.vacated_at else None,
-        "blockers": blockers,
-        "ready": not blockers,
     }
 
 
@@ -621,7 +651,7 @@ def save_clearance(db, institution_id, user, allocation_id, data):
     row.finance_dues_cleared = dues <= 0
     institution_svc.audit(db, institution.id, user, "hostel.clearance_saved", f"allocation #{allocation.id}")
     institution_svc.save(db)
-    return clearance_dict(row, blockers)
+    return clearance_dict(row, blockers, dues)
 
 
 def get_clearance(db, institution_id, user, allocation_id):
@@ -630,8 +660,8 @@ def get_clearance(db, institution_id, user, allocation_id):
     if not allocation:
         raise HTTPException(404, "Allocation not found.")
     row = _clearance_row(db, institution, allocation.id)
-    blockers, _dues = _blockers(db, institution, allocation, row)
-    return clearance_dict(row, blockers)
+    blockers, dues = _blockers(db, institution, allocation, row)
+    return clearance_dict(row, blockers, dues)
 
 
 def checkout(db, institution_id, user, allocation_id):

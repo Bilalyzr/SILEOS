@@ -22,6 +22,7 @@ from app.schemas.campus_hostel import (
     TransferCreate,
 )
 from app.services import campus_hostel as hostel
+from app.services import campus_hostel_directory as directory
 from app.services import campus_hostel_complaints as complaints
 from app.services import campus_hostel_mess as mess
 from app.services import campus_hostel_rollcall as rollcall
@@ -59,6 +60,21 @@ def clearance_put(institution_id: int, allocation_id: int, data: ClearanceSave, 
 @router.put(P + "/residents/{member_id}/gender")
 def resident_gender(institution_id: int, member_id: int, data: GenderSet, db: Session = Depends(get_db), user=Current):
     return hostel.set_gender(db, institution_id, user, member_id, data.gender)
+
+
+@router.get(P + "/candidates")
+def allocation_candidates(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return directory.candidates(db, institution_id, user)
+
+
+@router.get(P + "/residents")
+def residents(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return directory.residents(db, institution_id, user)
+
+
+@router.get(P + "/archive")
+def vacated_archive(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return directory.archive(db, institution_id, user)
 
 
 # --------------------------------------------------------- gate pass
