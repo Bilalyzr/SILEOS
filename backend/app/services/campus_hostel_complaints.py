@@ -37,8 +37,11 @@ def complaint_dict(db, row):
     due = institution_svc.utc(row.sla_due_at)
     breached = row.status in OPEN_STATES and now > due
     room = db.get(CampusHostelRoom, row.room_id) if row.room_id else None
+    block = db.get(CampusHostelBlock, room.block_id) if room else None
     return {
         "id": row.id,
+        "block_id": block.id if block else None,
+        "block_name": block.name if block else None,
         "category": row.category,
         "title": row.title,
         "description": row.description,
@@ -200,5 +203,63 @@ def transition(db, institution_id, user, complaint_id, data):
     elif data.status == "in_progress":
         row.resolved_at = None
     institution_svc.audit(db, institution.id, user, f"hostel.complaint_{data.status}", f"#{row.id}")
+    institution_svc.save(db)
+    return complaint_dict(db, row)
+
+
+def set_bed_block(db, institution_id, user, complaint_id, data):
+    """Block one bed of the ticket's room for this ticket, or release it. The ticket stays open either way."""
+    institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF, lock=True)
+    row = _get(db, institution, complaint_id)  # the complaint is locked first, then the bed (same order as transition)
+    if row.assigned_to_member_id != actor.id and not _manages(db, actor, row):
+        raise HTTPException(403, "Only the assignee or the warden of this block can change this complaint.")
+    if row.status not in OPEN_STATES:
+        raise HTTPException(409, "A resolved or closed complaint can no longer hold a bed.")
+    if not data.blocks_bed:
+        if not row.blocks_bed:
+            raise HTTPException(409, "This complaint is not holding a bed.")
+        _release_bed(db, row)
+        row.blocks_bed = False
+        institution_svc.audit(db, institution.id, user, "hostel.complaint_bed_released", f"#{row.id}")
+        institution_svc.save(db)
+        return complaint_dict(db, row)
+    if data.bed_id is None:
+        raise HTTPException(422, "Choose the bed to take out of service.")
+    bed = db.query(CampusHostelBed).filter_by(id=data.bed_id).with_for_update().first()
+    room = db.get(CampusHostelRoom, bed.room_id) if bed else None
+    block = db.get(CampusHostelBlock, room.block_id) if room else None
+    if not bed or block is None or block.institution_id != institution.id:
+        raise HTTPException(404, "Bed not found.")
+    if row.room_id is not None and bed.room_id != row.room_id:
+        raise HTTPException(409, "That bed is not in this complaint's room.")
+    if bed.status == "occupied":
+        raise HTTPException(409, "That bed is occupied. Transfer the resident first.")
+    if bed.status == "maintenance" and bed.maintenance_complaint_id != row.id:
+        raise HTTPException(409, "That bed is already out of service for another ticket.")
+    if row.blocks_bed and row.bed_id != bed.id:
+        _release_bed(db, row)  # moving the block to a different bed frees the first one
+    if row.room_id is None:
+        row.room_id = bed.room_id
+    row.bed_id, row.blocks_bed = bed.id, True
+    bed.status, bed.maintenance_complaint_id = "maintenance", row.id
+    institution_svc.audit(db, institution.id, user, "hostel.complaint_bed_blocked", f"#{row.id} bed {bed.id}")
+    institution_svc.save(db)
+    return complaint_dict(db, row)
+
+
+def respond_to_resolution(db, institution_id, user, complaint_id, accept):
+    """The resident who raised a resolved ticket confirms the fix (closes it) or says it is not fixed (reopens the work)."""
+    institution, actor = institution_svc.scope(db, institution_id, user, lock=True)
+    row = _get(db, institution, complaint_id)
+    if actor.role != "student" or row.raised_by_member_id != actor.id:
+        raise HTTPException(403, "Only the resident who raised this complaint can confirm it.")
+    if row.status != "resolved":
+        raise HTTPException(409, "Only a resolved complaint can be confirmed or reopened.")
+    if accept:
+        row.status = "closed"
+        _release_bed(db, row)
+    else:
+        row.status, row.resolved_at = "in_progress", None
+    institution_svc.audit(db, institution.id, user, "hostel.complaint_confirmed" if accept else "hostel.complaint_reopened", f"#{row.id}")
     institution_svc.save(db)
     return complaint_dict(db, row)

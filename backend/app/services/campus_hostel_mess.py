@@ -16,6 +16,7 @@ from app.models.campus_hostel import (
     CampusHostelBlock,
     CampusHostelGuestMeal,
     CampusHostelMealPlan,
+    CampusHostelMessFeedback,
     CampusHostelMessMenu,
     CampusHostelMessRebate,
     CampusHostelPass,
@@ -290,3 +291,76 @@ def decide_rebate(db, institution_id, user, rebate_id, approve, note=""):
     institution_svc.audit(db, institution.id, user, f"hostel.rebate_{row.status}", f"#{row.id}")
     institution_svc.save(db)
     return rebate_dict(db, row)
+
+
+# ------------------------------------------------------------- bulk plans
+
+
+def bulk_plans(db, institution_id, user, data):
+    """Set one diet for many residents in a single transaction. All are checked first; any bad id refuses the lot."""
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS, lock=True)
+    ids = list(dict.fromkeys(data.member_ids))
+    residents = {a.member_id for a in db.query(CampusHostelAllocation).filter(CampusHostelAllocation.institution_id == institution.id, CampusHostelAllocation.member_id.in_(ids), CampusHostelAllocation.status == "active")}
+    missing = [m for m in ids if m not in residents]
+    if missing:
+        raise HTTPException(409, f"{len(missing)} of the chosen students are not hostel residents. Nothing was changed.")
+    existing = {p.member_id: p for p in db.query(CampusHostelMealPlan).filter(CampusHostelMealPlan.member_id.in_(ids))}
+    for member_id in ids:
+        row = existing.get(member_id)
+        if row is None:
+            row = CampusHostelMealPlan(institution_id=institution.id, member_id=member_id, note="")
+            db.add(row)
+        row.diet_type, row.active = data.diet_type, data.active
+        if data.note is not None:
+            row.note = data.note.strip()
+    db.flush()
+    institution_svc.audit(db, institution.id, user, "hostel.meal_plans_bulk_set", f"{len(ids)} resident(s) {data.diet_type}")
+    institution_svc.save(db)
+    return [plan_dict(db, p) for p in db.query(CampusHostelMealPlan).filter(CampusHostelMealPlan.member_id.in_(ids)).order_by(CampusHostelMealPlan.id)]
+
+
+# ---------------------------------------------------------------- feedback
+
+
+def feedback_dict(db, row):
+    return {"id": row.id, "member_id": row.member_id, "student_name": _member_name(db, row.member_id), "meal_date": row.meal_date.isoformat(), "meal": row.meal, "rating": row.rating, "comment": row.comment}
+
+
+def give_feedback(db, institution_id, user, data):
+    institution, member = institution_svc.scope(db, institution_id, user, lock=True)
+    if member.role != "student":
+        raise HTTPException(403, "Only hostel residents rate meals.")
+    if not db.query(CampusHostelAllocation).filter_by(member_id=member.id, status="active").first():
+        raise HTTPException(409, "You are not allocated to a hostel room.")
+    today = _today(institution)
+    day = data.meal_date or today
+    if day > today or (today - day).days > 7:
+        raise HTTPException(422, "You can rate meals from the last 7 days.")
+    row = db.query(CampusHostelMessFeedback).filter_by(member_id=member.id, meal_date=day, meal=data.meal).first()
+    if row is None:
+        row = CampusHostelMessFeedback(institution_id=institution.id, member_id=member.id, meal_date=day, meal=data.meal, rating=data.rating)
+        db.add(row)
+    row.rating, row.comment = data.rating, data.comment.strip()
+    institution_svc.save(db)
+    db.refresh(row)
+    return feedback_dict(db, row)
+
+
+def list_feedback(db, institution_id, user, date_from=None, date_to=None):
+    """Ratings for staff. A warden sees only residents of its own blocks."""
+    institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF)
+    query = db.query(CampusHostelMessFeedback).filter_by(institution_id=institution.id)
+    if date_from:
+        query = query.filter(CampusHostelMessFeedback.meal_date >= date_from)
+    if date_to:
+        query = query.filter(CampusHostelMessFeedback.meal_date <= date_to)
+    if actor.role == "warden":
+        mine = (
+            db.query(CampusHostelAllocation.member_id)
+            .join(CampusHostelRoom, CampusHostelRoom.id == CampusHostelAllocation.room_id)
+            .join(CampusHostelBlock, CampusHostelBlock.id == CampusHostelRoom.block_id)
+            .filter(CampusHostelBlock.warden_member_id == actor.id)
+        )
+        query = query.filter(CampusHostelMessFeedback.member_id.in_(mine))
+    rows = query.order_by(CampusHostelMessFeedback.meal_date.desc(), CampusHostelMessFeedback.id.desc()).limit(500).all()
+    return [feedback_dict(db, r) for r in rows]

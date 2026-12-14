@@ -26,6 +26,7 @@ import { hasPermission, type PermissionKey } from "@/config/permissions";
 import { WORKSPACE_BRANCHES } from "@/config/navigation";
 import type { CampusRoleKey } from "@/config/roles";
 import { InfinityTrace } from "@/components/loading/InfinityTrace";
+import { DashboardAlerts, type DashAlert } from "./DashboardAlerts";
 
 type DashKey = "finance" | "hostel" | "transport" | "teacher" | "student";
 
@@ -157,6 +158,7 @@ interface Payload {
   trends?: Trend[];
   bars?: Bar[];
   tables?: QueueTable[];
+  alerts?: DashAlert[];
 }
 
 /** Match a tile to its KPI slot by key fragments. */
@@ -267,6 +269,7 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
           onRangeChange={setRange}
           cta={{ label: "Open my campus", to: `/institutions/${iid}/overview` }}
         />
+        {dash === "hostel" && <DashboardAlerts alerts={data.alerts ?? []} />}
         <KpiStrip items={kpis} loading={analytics.isLoading} />
         <AnalyticsGrid>
           {trends.map((trend) => (

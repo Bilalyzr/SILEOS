@@ -127,6 +127,29 @@ export interface HostelPass {
   decision_note: string;
   returned_at: string | null;
   created_at: string | null;
+  /** True when the student was checked in after the expected return time. */
+  returned_late: boolean;
+}
+
+export interface PassSlip extends HostelPass {
+  institution_name: string;
+  pass_code: string;
+  /** data: URI of an SVG QR code that carries only the pass code. */
+  qr: string;
+  block_name: string;
+  room_number: string;
+  bed_code: string | null;
+  guardian_name: string;
+  guardian_phone: string;
+}
+
+export interface ManualPassInput {
+  member_id: number;
+  kind: PassKind;
+  reason: string;
+  destination?: string;
+  leaves_at: string;
+  returns_at: string;
 }
 
 export interface HostelVisitor {
@@ -141,10 +164,38 @@ export interface HostelVisitor {
   checked_out_at: string | null;
 }
 
+export interface HostelRoomDetails {
+  block_name: string | null;
+  floor: string;
+  room_type: string;
+  curfew_time: string | null;
+  warden: { name: string | null; email: string } | null;
+  /** Names only. */
+  roommates: string[];
+  fee_status: FeeStatus;
+  fee_balance: number;
+}
+
 export interface HostelMe {
   resident: boolean;
   allocation: HostelAllocation | null;
+  details: HostelRoomDetails | null;
   passes: HostelPass[];
+}
+
+export interface HostelDashboard {
+  as_of: string;
+  days: number;
+  occupancy: { occupied: number; beds: number; pct: number | null; available: number; maintenance: number; reserved: number };
+  roll_call: { present_pct: number | null; present: number; answerable: number; unexcused: number; sessions: number };
+  outings: { out: number; overdue: number; pending: number };
+  maintenance: { open: number; urgent: number };
+  blocks: { name: string; occupied: number; available: number; maintenance: number; reserved: number }[];
+  trend: { label: string; roll_call_pct: number | null; dinner_plates: number }[];
+  pass_queue: (HostelPass & { queue: "overdue" | "pending" })[];
+  pass_queue_total: number;
+  tickets: Pick<HostelComplaint, "id" | "title" | "priority" | "status" | "sla_breached" | "sla_due_at" | "block_name" | "room_number" | "category">[];
+  tickets_total: number;
 }
 
 // ------------------------------------------------------------ H1 domain types
@@ -257,7 +308,11 @@ export interface RollCallEntry {
   member_id: number;
   student_name: string | null;
   room_number: string;
+  floor: string;
   bed_code: string | null;
+  /** When the open gate pass says the resident is back; set while they are out. */
+  expected_return_at: string | null;
+  pass_id: number | null;
   /** null until the warden marks the resident. */
   status: RollStatus | null;
   remarks: string;
@@ -287,6 +342,20 @@ export interface RollCallSummary {
   session_type: RollSession;
   locked: boolean;
   marked: number;
+  residents: number;
+  counts: Partial<Record<RollStatus, number>>;
+}
+
+export interface RollAbsence {
+  call_id: number;
+  call_date: string;
+  session_type: RollSession;
+  block_name: string;
+  locked: boolean;
+  member_id: number;
+  student_name: string | null;
+  status: RollStatus;
+  remarks: string;
 }
 
 export type Meal = "breakfast" | "lunch" | "snacks" | "dinner";
@@ -354,18 +423,31 @@ export interface MessHeadcount {
   meals: Record<Meal, MealCount>;
 }
 
+export interface MessFeedback {
+  id: number;
+  member_id: number;
+  student_name: string | null;
+  meal_date: string;
+  meal: Meal;
+  rating: number;
+  comment: string;
+}
+
 export interface MessMe {
   plan: MealPlan | null;
   rebates: MessRebate[];
   menu: MessMenuDay[];
 }
 
-export type ComplaintCategory = "maintenance" | "plumbing" | "electrical" | "cleanliness" | "food" | "security" | "noise" | "other";
+export type ComplaintCategory = "maintenance" | "plumbing" | "electrical" | "carpentry" | "wifi" | "housekeeping" | "cleanliness" | "food" | "security" | "discipline" | "noise" | "other";
 export type ComplaintPriority = "low" | "medium" | "high" | "critical";
 export type ComplaintStatus = "open" | "assigned" | "in_progress" | "resolved" | "closed";
 
 export interface HostelComplaint {
   id: number;
+  /** Through the ticket's room; null for tickets with no room (a Wi-Fi outage, say). */
+  block_id: number | null;
+  block_name: string | null;
   category: ComplaintCategory;
   title: string;
   description: string;
@@ -439,6 +521,8 @@ export const hostelApi = {
   rejectPass: async (id: number, passId: number, note: string) =>
     (await api.post<HostelPass>(`${root(id)}/passes/${passId}/reject`, { note })).data,
   returnPass: async (id: number, passId: number) => (await api.post<HostelPass>(`${root(id)}/passes/${passId}/return`)).data,
+  manualPass: async (id: number, data: ManualPassInput) => (await api.post<HostelPass>(`${root(id)}/passes/manual`, data)).data,
+  passSlip: async (id: number, passId: number) => (await api.get<PassSlip>(`${root(id)}/passes/${passId}/slip`)).data,
   verifyGuardian: async (id: number, passId: number) =>
     (await api.post<HostelPass>(`${root(id)}/passes/${passId}/verify-guardian`)).data,
   gateOut: async (id: number, passId: number) => (await api.post<HostelPass>(`${root(id)}/passes/${passId}/check-out`)).data,
@@ -452,8 +536,10 @@ export const hostelApi = {
     (await api.get<HostelMe>(`${root(id)}/me`, { params: { student_user_id: studentUserId } })).data,
 
   // Roll call
-  rollCalls: async (id: number, params: { block_id?: number; day?: string } = {}) =>
+  rollCalls: async (id: number, params: { block_id?: number; day?: string; date_from?: string; date_to?: string } = {}) =>
     (await api.get<RollCallSummary[]>(`${root(id)}/roll-calls`, { params })).data,
+  rollAbsences: async (id: number, params: { member_id?: number; date_from?: string; date_to?: string } = {}) =>
+    (await api.get<RollAbsence[]>(`${root(id)}/roll-calls/absences`, { params })).data,
   openRollCall: async (id: number, data: { block_id: number; session_type: RollSession; call_date?: string }) =>
     (await api.post<RollCall>(`${root(id)}/roll-calls`, data)).data,
   rollCall: async (id: number, callId: number) => (await api.get<RollCall>(`${root(id)}/roll-calls/${callId}`)).data,
@@ -467,6 +553,15 @@ export const hostelApi = {
   mealPlans: async (id: number) => (await api.get<MealPlan[]>(`${root(id)}/mess/plans`)).data,
   setMealPlan: async (id: number, memberId: number, data: { diet_type: DietType; note?: string; active?: boolean }) =>
     (await api.put<MealPlan>(`${root(id)}/mess/plans/${memberId}`, data)).data,
+  dashboard: async (id: number, days: 1 | 7 | 30) => (await api.get<HostelDashboard>(`${root(id)}/dashboard`, { params: { days } })).data,
+  confirmComplaint: async (id: number, complaintId: number) => (await api.post<HostelComplaint>(`${root(id)}/complaints/${complaintId}/confirm`)).data,
+  reopenComplaint: async (id: number, complaintId: number) => (await api.post<HostelComplaint>(`${root(id)}/complaints/${complaintId}/reopen`)).data,
+  bulkMealPlans: async (id: number, data: { member_ids: number[]; diet_type: DietType; note?: string; active?: boolean }) =>
+    (await api.put<MealPlan[]>(`${root(id)}/mess/plans`, data)).data,
+  messFeedback: async (id: number, params: { date_from?: string; date_to?: string } = {}) =>
+    (await api.get<MessFeedback[]>(`${root(id)}/mess/feedback`, { params })).data,
+  giveFeedback: async (id: number, data: { meal: Meal; rating: number; comment?: string; meal_date?: string }) =>
+    (await api.post<MessFeedback>(`${root(id)}/mess/feedback`, data)).data,
   messMe: async (id: number, studentUserId?: number) =>
     (await api.get<MessMe>(`${root(id)}/mess/me`, { params: { student_user_id: studentUserId } })).data,
   guestMeals: async (id: number, day?: string) => (await api.get<GuestMeal[]>(`${root(id)}/mess/guests`, { params: { day } })).data,
@@ -489,6 +584,8 @@ export const hostelApi = {
   raiseComplaint: async (id: number, data: ComplaintInput) => (await api.post<HostelComplaint>(`${root(id)}/complaints`, data)).data,
   assignComplaint: async (id: number, complaintId: number, memberId: number) =>
     (await api.post<HostelComplaint>(`${root(id)}/complaints/${complaintId}/assign`, { member_id: memberId })).data,
+  setComplaintBed: async (id: number, complaintId: number, data: { blocks_bed: boolean; bed_id?: number }) =>
+    (await api.post<HostelComplaint>(`${root(id)}/complaints/${complaintId}/bed-block`, data)).data,
   moveComplaint: async (id: number, complaintId: number, status: "in_progress" | "resolved" | "closed", note = "") =>
     (await api.post<HostelComplaint>(`${root(id)}/complaints/${complaintId}/status`, { status, note })).data,
 };

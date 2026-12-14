@@ -276,3 +276,18 @@ class CampusHostelMessRebate(Base):
     decided_at = Column(DateTime(timezone=True), nullable=True)
     decision_note = Column(String(300), nullable=False, default="")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class CampusHostelMessFeedback(Base):
+    """A resident's 1-5 rating of one meal. One per resident, day and meal."""
+
+    __tablename__ = "campus_hostel_mess_feedback"
+    __table_args__ = (UniqueConstraint("member_id", "meal_date", "meal", name="uq_campus_hostel_feedback"),)
+    id = Column(Integer, primary_key=True)
+    institution_id = Column(Integer, ForeignKey("institutions.id"), nullable=False, index=True)
+    member_id = Column(Integer, ForeignKey("institution_members.id"), nullable=False, index=True)
+    meal_date = Column(Date, nullable=False, index=True)
+    meal = Column(String(12), nullable=False)
+    rating = Column(Integer, nullable=False)
+    comment = Column(String(300), nullable=False, default="")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

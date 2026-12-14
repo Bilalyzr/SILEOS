@@ -283,6 +283,12 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/hostel/passes/{pass_id}/verify-guardian"): "HOSTEL_STAFF",  # campus_hostel_ops.pass_verify_guardian
     ("POST", "/hostel/passes/{pass_id}/check-out"): "HOSTEL_STAFF",  # campus_hostel_ops.pass_check_out
     ("POST", "/hostel/passes/{pass_id}/check-in"): "HOSTEL_STAFF",  # campus_hostel_ops.pass_check_in
+    ("POST", "/hostel/passes/manual"): "HOSTEL_STAFF",  # campus_hostel_ops.pass_manual
+    ("GET", "/hostel/passes/{pass_id}/slip"): "ANY_MEMBER",  # campus_hostel_ops.pass_slip (staff of the block; a resident only their own approved pass)
+    ("GET", "/hostel/dashboard"): "WARDEN_OPS",  # campus_hostel_ops.hostel_dashboard
+    ("POST", "/hostel/complaints/{complaint_id}/confirm"): "ANY_MEMBER",  # campus_hostel_ops.complaint_confirm (the resident who raised it)
+    ("POST", "/hostel/complaints/{complaint_id}/reopen"): "ANY_MEMBER",  # campus_hostel_ops.complaint_reopen (the resident who raised it)
+    ("GET", "/hostel/roll-calls/absences"): "WARDEN_OPS",  # campus_hostel_ops.roll_call_absences
     ("GET", "/hostel/roll-calls"): "WARDEN_OPS",  # campus_hostel_ops.roll_calls
     ("POST", "/hostel/roll-calls"): "WARDEN_OPS",  # campus_hostel_ops.roll_call_open
     ("GET", "/hostel/roll-calls/{call_id}"): "WARDEN_OPS",  # campus_hostel_ops.roll_call_get
@@ -291,6 +297,10 @@ ENDPOINT_AUDIENCE = {
     ("GET", "/hostel/mess/menu"): "ANY_MEMBER",  # campus_hostel_ops.mess_menu (residents read the menu)
     ("PUT", "/hostel/mess/menu"): "WARDEN_OPS",  # campus_hostel_ops.mess_menu_put
     ("GET", "/hostel/mess/plans"): "HOSTEL_STAFF",  # campus_hostel_ops.mess_plans
+    ("PUT", "/hostel/mess/plans"): "WARDEN_OPS",  # campus_hostel_ops.mess_plans_bulk
+    ("GET", "/hostel/mess/feedback"): "HOSTEL_STAFF",  # campus_hostel_ops.mess_feedback
+    ("POST", "/hostel/mess/feedback"): "ANY_MEMBER",  # campus_hostel_ops.mess_feedback_create (residents only)
+    ("POST", "/hostel/complaints/{complaint_id}/bed-block"): "HOSTEL_STAFF",  # campus_hostel_ops.complaint_bed_block
     ("PUT", "/hostel/mess/plans/{member_id}"): "WARDEN_OPS",  # campus_hostel_ops.mess_plan_set
     ("GET", "/hostel/mess/me"): "ANY_MEMBER",  # campus_hostel_ops.mess_me (own plan and rebates)
     ("GET", "/hostel/mess/guests"): "HOSTEL_STAFF",  # campus_hostel_ops.mess_guests

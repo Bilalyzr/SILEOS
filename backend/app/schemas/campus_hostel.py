@@ -122,6 +122,12 @@ RollSession = Literal["morning", "evening", "night_curfew"]
 RollStatus = Literal["present", "absent", "late", "on_leave", "sick_bay"]
 
 
+class ManualPassCreate(PassCreate):
+    """A warden issues a pass on behalf of a resident (emergency, no request from the student)."""
+
+    member_id: int = Field(gt=0)
+
+
 class RollCallOpen(Command):
     block_id: int = Field(gt=0)
     session_type: RollSession
@@ -187,7 +193,7 @@ class RebateCreate(Command):
 
 # --------------------------------------------------------------- complaints
 
-ComplaintCategory = Literal["maintenance", "plumbing", "electrical", "cleanliness", "food", "security", "noise", "other"]
+ComplaintCategory = Literal["maintenance", "plumbing", "electrical", "carpentry", "wifi", "housekeeping", "cleanliness", "food", "security", "discipline", "noise", "other"]
 Priority = Literal["low", "medium", "high", "critical"]
 ComplaintStatus = Literal["in_progress", "resolved", "closed"]
 
@@ -200,6 +206,27 @@ class ComplaintCreate(Command):
     room_id: int | None = Field(default=None, gt=0)  # staff only; a resident's complaint is always about their own room
     bed_id: int | None = Field(default=None, gt=0)
     blocks_bed: bool = False  # staff only: take the bed out of service until the ticket is resolved
+
+
+class BedBlock(Command):
+    """Take one bed of the ticket's room out of service for this ticket, or release it."""
+
+    blocks_bed: bool
+    bed_id: int | None = Field(default=None, gt=0)  # required when blocking
+
+
+class PlanBulk(Command):
+    member_ids: list[int] = Field(min_length=1, max_length=300)
+    diet_type: Diet = "veg"
+    note: str | None = Field(default=None, max_length=200)  # None keeps each resident's current note
+    active: bool = True
+
+
+class FeedbackCreate(Command):
+    meal: Meal
+    rating: int = Field(ge=1, le=5)
+    comment: str = Field(default="", max_length=300)
+    meal_date: date | None = None  # defaults to today; at most 7 days back
 
 
 class ComplaintAssign(Command):

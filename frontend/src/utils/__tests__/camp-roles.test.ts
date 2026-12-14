@@ -12,11 +12,16 @@ describe("Camp roles", () => {
     expect(campRoleLabel("camp_admin")).toBe("Camp-Admin");
     expect(campRoleLabel("camp_superadmin")).toBe("Campus Superadmin");
   });
+  const CAMPUS_HOME: Record<string, string> = {
+    camp_admin: "/institutions", camp_superadmin: "/institutions", camp_parent: "/institutions", camp_transport: "/institutions",
+    camp_teacher: "/teacher/dashboard", camp_student: "/student/dashboard", camp_finance: "/finance/dashboard", camp_warden: "/hostel/dashboard", camp_manager: "/transport/dashboard",
+  }
   it("treats Camp accounts as Campus-only and routes them to Campus, never the LMS", () => {
     for (const role of ["camp_admin", "camp_teacher", "camp_parent", "camp_student", "camp_finance", "camp_warden", "camp_transport", "camp_manager", "camp_superadmin"]) {
       expect(isCampOnlyRole(role)).toBe(true)
       expect(isNonStudentRole(role)).toBe(true)
-      expect(roleHomePath(role)).toBe("/institutions")
+      // Each account has its own Campus home; the admins keep the executive workspace.
+      expect(roleHomePath(role)).toBe(CAMPUS_HOME[role])
     }
     expect(isCampOnlyRole("campus_admin")).toBe(false) // retired 2026-12-03
     expect(isCampOnlyRole("student")).toBe(false)

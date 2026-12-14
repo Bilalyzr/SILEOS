@@ -667,7 +667,7 @@ def _finance(db, institution, actor, user, days=30, student_user_id=None, compar
 
 
 def _warden(db, institution, actor, user, days=30, student_user_id=None, compare=False):
-    from app.services import campus_hostel
+    from app.services import campus_hostel, campus_hostel_rollcall
 
     today = tuition_service.local_today(institution)
     blocks = [b for b in campus_hostel.list_blocks(db, institution.id, user) if b["active"]]
@@ -689,7 +689,11 @@ def _warden(db, institution, actor, user, days=30, student_user_id=None, compare
         p for p in campus_hostel.list_passes(db, institution.id, user, status="approved", limit=500)
         if datetime.fromisoformat(p["leaves_at"]) <= now and not p["returned_at"]
     ]
+    # Students who went through the gate (checked out) are out too, whether or not they are overdue yet.
+    gate_out = campus_hostel.list_passes(db, institution.id, user, status="checked_out", limit=500) + campus_hostel.list_passes(db, institution.id, user, status="overdue", limit=500)
+    out_now += gate_out
     late = [p for p in out_now if datetime.fromisoformat(p["returns_at"]) < now]
+    unexcused = campus_hostel_rollcall.unexcused_absences(db, institution, actor, today)
     tiles = [
         _tile("occupancy", "Occupancy", f"{_pct(used, beds)}%", f"{used} of {beds} beds in use"),
         _tile("pending_passes", "Passes waiting", str(len(pending)), "Awaiting a decision", "amber" if pending else "green", href="hostel?tab=passes&status=pending"),
@@ -699,6 +703,7 @@ def _warden(db, institution, actor, user, days=30, student_user_id=None, compare
         _tile("residents", "Residents", str(used), f"In {len(blocks)} block{'s' if len(blocks) != 1 else ''}"),
         _tile("out_now", "Out now", str(len(out_now)), "Approved passes, not yet back", href="hostel?tab=passes&status=approved"),
         _tile("overdue_returns", "Overdue returns", str(len(late)), "Past the time they should be back", "red" if late else "green", href="hostel?tab=passes&status=approved"),
+        _tile("unexcused_absences", "Absent today", str(unexcused), "Marked absent with no leave, locked roll calls", "red" if unexcused else "green", href="hostel"),
     ]
     bars = [{
         "key": "occupancy_by_block", "title": "Beds in use by block", "unit": "beds",
@@ -710,6 +715,8 @@ def _warden(db, institution, actor, user, days=30, student_user_id=None, compare
     alerts = []
     if late:
         alerts.append(_alert("late_returns", f"{_plural(len(late), 'student')} not back after the time on their pass", "hostel?tab=passes&status=approved", "red"))
+    if unexcused:
+        alerts.append(_alert("absent_unexcused", f"{_plural(unexcused, 'resident')} marked absent without leave in today's roll call", "hostel", "red"))
     return {"as_of": today.isoformat(), "tiles": tiles, "bars": bars, "trends": [], "funnels": [], "tables": tables, "alerts": alerts}
 
 

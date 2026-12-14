@@ -3,13 +3,13 @@
  * exams, progress, fees, services}. Strictly self-scoped — every endpoint is
  * the "me" variant, so a student only ever sees their own data.
  */
-import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { usePermission } from "@/auth/rbac/usePermission";
 import { WorkspaceFrame, useWorkspace, PendingBackendNotice } from "./workspace-helpers";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { PermissionGate } from "@/auth/rbac/PermissionGate";
 import { Button } from "@/components/ui/button";
+import { StudentHostel } from "@/pages/hostel/student/StudentHostel";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { api } from "@/api/axios";
 
@@ -25,8 +25,6 @@ const myFees = (iid: number) =>
   api.get(`/institutions/${iid}/fees/me`).then((r) => r.data);
 const myTransport = (iid: number) =>
   api.get(`/institutions/${iid}/transport/me`).then((r) => r.data);
-const myHostel = (iid: number) =>
-  api.get(`/institutions/${iid}/hostel/me`).then((r) => r.data);
 const myExams = (iid: number) =>
   api.get<Record<string, unknown>[]>(`/institutions/${iid}/exams`).then((r) => r.data);
 const myCourses = (iid: number) =>
@@ -175,26 +173,15 @@ export function StudentFees() {
 
 export function StudentServices() {
   const { role, ws, loading, permission } = useStudentPage("hostel.gatepass.view");
-  const hostel = useQuery({ queryKey: ["student-hostel", ws?.institutionId], queryFn: () => myHostel(ws!.institutionId), enabled: !!ws });
   const transport = useQuery({ queryKey: ["student-transport", ws?.institutionId], queryFn: () => myTransport(ws!.institutionId), enabled: !!ws });
-  const [passState, setPassState] = React.useState("");
-
-  const gatepass = async () => {
-    const s = await api.post(`/institutions/${ws!.institutionId}/hostel/passes`, {});
-    setPassState(s.status === 201 ? "Gate pass requested — check back for approval." : "Request failed.");
-  };
 
   return (
     <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
       title="My services" subtitle="Hostel, transport and library — your room, route and issued books.">
       <div className="space-y-4">
-        <section className="rounded-xl border border-ink-900/10 bg-limestone-50 p-4">
-          <h3 className="font-semibold text-ink-900">My hostel</h3>
-          <pre className="mt-2 overflow-x-auto rounded-lg border border-ink-900/10 bg-white p-3 text-xs text-ink-700">
-            {JSON.stringify(hostel.data ?? { message: "No hostel allocation" }, null, 2)}
-          </pre>
-          <p className="mt-2 text-xs text-ink-500">{passState}</p>
-          <Button size="sm" variant="outline" onClick={() => void gatepass()}>Submit gate pass</Button>
+        <section aria-label="My hostel">
+          <h3 className="mb-2 font-semibold text-ink-900">My hostel</h3>
+          <StudentHostel iid={ws!.institutionId} />
         </section>
         <section className="rounded-xl border border-ink-900/10 bg-limestone-50 p-4">
           <h3 className="font-semibold text-ink-900">My transport</h3>

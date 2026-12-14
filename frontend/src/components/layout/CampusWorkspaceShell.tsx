@@ -100,6 +100,10 @@ export function itemsForRole(
     ];
   }
   const branchKey = BRANCH_OF_ROLE[role];
+  if (role === "hostel") {
+    // The Hostel Warden's sidebar is the Hostel pages and nothing else.
+    return branchGroup("hostel");
+  }
   if (branchKey) {
     return [overview, ...branchGroup(branchKey)];
   }

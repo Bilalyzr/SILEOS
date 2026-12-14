@@ -568,3 +568,260 @@ def test_archive_and_transfer_labels(client, campus, monkeypatch):
     archived = client.get(f"{campus.base}/archive").json()
     assert [r["id"] for r in archived] == [moved["id"]] and archived[0]["status"] == "vacated"
     assert archived[0]["clearance"]["key_returned"] is True and archived[0]["clearance"]["vacated_at"] and archived[0]["clearance"]["note"] == "Clean"
+
+
+# ------------------------------------------------------------------- H3: roll call and gate pass screens
+
+
+def test_roll_call_entries_carry_floor_and_expected_return(client, campus, as_user):
+    block = make_block(client, campus, rooms=[{"number": "201", "floor": "2", "capacity": 2}])
+    for i in range(2):
+        put(client, campus, block["rooms"][0]["id"], i)
+    pass_id = _approve_and_send_out(client, campus, as_user, 0)
+    out = client.post(f"{campus.base}/passes/{pass_id}/check-out").json()
+    call = client.post(f"{campus.base}/roll-calls", json={"block_id": block["id"], "session_type": "night_curfew"}).json()
+    away = next(e for e in call["entries"] if e["member_id"] == campus.sm[0].id)
+    home = next(e for e in call["entries"] if e["member_id"] == campus.sm[1].id)
+    assert away["floor"] == "2" and away["status"] == "on_leave" and away["pass_id"] == pass_id
+    assert away["expected_return_at"][:16] == out["returns_at"][:16]
+    assert home["expected_return_at"] is None and home["status"] is None
+
+
+def test_manual_pass_is_approved_scoped_and_needs_guardian_for_home_leave(client, campus, as_user):
+    block = make_block(client, campus, rooms=[{"number": "101", "capacity": 2}])
+    put(client, campus, block["rooms"][0]["id"], 0)
+    leaves, returns = future()
+    body = {"member_id": campus.sm[0].id, "kind": "medical", "reason": "Hospital visit", "destination": "City hospital", "leaves_at": leaves, "returns_at": returns}
+    as_user(campus.warden)
+    made = client.post(f"{campus.base}/passes/manual", json=body)
+    assert made.status_code == 201, made.text
+    row = made.json()
+    assert row["status"] == "approved" and row["decision_note"] == "Issued by staff"
+    assert client.post(f"{campus.base}/passes/manual", json=body).status_code == 409  # overlaps the first
+    not_housed = client.post(f"{campus.base}/passes/manual", json={**body, "member_id": campus.sm[3].id})
+    assert not_housed.status_code == 409
+    assert client.post(f"{campus.base}/passes/{row['id']}/check-out").status_code == 200
+    # a student cannot issue passes, and another warden cannot issue for this block
+    as_user(campus.students[0])
+    assert client.post(f"{campus.base}/passes/manual", json=body).status_code == 403
+    as_user(campus.other_warden)
+    assert client.post(f"{campus.base}/passes/manual", json={**body, "kind": "home_leave"}).status_code == 403
+    as_user(campus.warden)
+    home = client.post(f"{campus.base}/passes/manual", json={**body, "kind": "home_leave", "leaves_at": (datetime.now(timezone.utc) + timedelta(days=3)).isoformat(), "returns_at": (datetime.now(timezone.utc) + timedelta(days=5)).isoformat()}).json()
+    blocked = client.post(f"{campus.base}/passes/{home['id']}/check-out")
+    assert blocked.status_code == 409 and "guardian" in blocked.json()["detail"].lower()
+
+
+def test_pass_slip_and_late_return_flag(client, campus, as_user, db):
+    from app.models.campus_hostel import CampusHostelPass
+
+    block = make_block(client, campus, rooms=[{"number": "101", "floor": "1", "capacity": 2}])
+    put(client, campus, block["rooms"][0]["id"], 0)
+    pass_id = _approve_and_send_out(client, campus, as_user, 0)
+    as_user(campus.warden)
+    slip = client.get(f"{campus.base}/passes/{pass_id}/slip").json()
+    assert slip["pass_code"] == f"HP-{campus.iid}-{pass_id:06d}" and slip["room_number"] == "101" and slip["block_name"] == "Block A"
+    assert slip["qr"].startswith("data:image/svg+xml;base64,") and slip["institution_name"] == "H1 College"
+    assert slip["guardian_name"] and "returned_late" in slip
+    as_user(campus.students[0])
+    assert client.get(f"{campus.base}/passes/{pass_id}/slip").status_code == 403
+    as_user(campus.warden)
+    client.post(f"{campus.base}/passes/{pass_id}/check-out")
+    row = db.get(CampusHostelPass, pass_id)
+    row.returns_at = datetime.now(timezone.utc) - timedelta(hours=1)
+    db.commit()
+    listed = next(p for p in client.get(f"{campus.base}/passes?status=overdue").json() if p["id"] == pass_id)
+    assert listed["is_overdue"] and listed["status"] == "overdue" and listed["returned_late"] is False
+    back = client.post(f"{campus.base}/passes/{pass_id}/check-in").json()
+    assert back["status"] == "checked_in" and back["returned_late"] is True
+
+
+def test_history_absences_and_dashboard_alert(client, campus, as_user):
+    block = make_block(client, campus, rooms=[{"number": "101", "capacity": 3}])
+    for i in range(3):
+        put(client, campus, block["rooms"][0]["id"], i)
+    as_user(campus.warden)
+    dash = f"{ROOT}/{campus.iid}/dashboard"
+    assert [a["key"] for a in client.get(dash).json()["alerts"]] == []
+    call = client.post(f"{campus.base}/roll-calls", json={"block_id": block["id"], "session_type": "morning"}).json()
+    marks = [(0, "present", ""), (1, "absent", "Not in room"), (2, "late", "Bus")]
+    client.put(f"{campus.base}/roll-calls/{call['id']}/entries", json={"entries": [{"member_id": campus.sm[i].id, "status": s, "remarks": r} for i, s, r in marks]})
+    # Open (unlocked) sessions do not raise the alert; locking does.
+    assert [a["key"] for a in client.get(dash).json()["alerts"]] == []
+    assert client.post(f"{campus.base}/roll-calls/{call['id']}/lock").status_code == 200
+    body = client.get(dash).json()
+    assert ("absent_unexcused", "red") in [(a["key"], a["tone"]) for a in body["alerts"]]
+    assert next(t for t in body["tiles"] if t["key"] == "unexcused_absences")["value"] == "1"
+    today = date.today().isoformat()
+    sessions = client.get(f"{campus.base}/roll-calls", params={"date_from": today, "date_to": today}).json()
+    mine = next(s for s in sessions if s["id"] == call["id"])
+    assert mine["counts"] == {"present": 1, "absent": 1, "late": 1} and mine["residents"] == 3 and mine["locked"] is True
+    log = client.get(f"{campus.base}/roll-calls/absences", params={"date_from": today}).json()
+    assert sorted((r["status"], r["remarks"]) for r in log) == [("absent", "Not in room"), ("late", "Bus")]
+    one = client.get(f"{campus.base}/roll-calls/absences", params={"member_id": campus.sm[1].id}).json()
+    assert [r["status"] for r in one] == ["absent"]
+    as_user(campus.other_warden)
+    assert client.get(f"{campus.base}/roll-calls/absences").json() == []  # another warden's block stays private
+    as_user(campus.students[0])
+    assert client.get(f"{campus.base}/roll-calls/absences").status_code == 403
+
+
+# ------------------------------------------------------------------- H4: mess and complaints screens
+
+
+def test_bed_block_toggle_on_an_existing_ticket_reaches_the_blocks_api_and_allocation(client, campus, as_user, db):
+    block = make_block(client, campus, rooms=[{"number": "101", "floor": "1", "capacity": 2}])
+    room = block["rooms"][0]
+    taken = put(client, campus, room["id"], 0).json()
+    as_user(campus.warden)
+    ticket = client.post(f"{campus.base}/complaints", json={"category": "carpentry", "title": "Door hinge", "room_id": room["id"]}).json()
+    assert ticket["block_name"] == "Block A" and ticket["blocks_bed"] is False and ticket["category"] == "carpentry"
+    for category in ("wifi", "housekeeping", "discipline"):
+        assert client.post(f"{campus.base}/complaints", json={"category": category, "title": f"{category} issue"}).status_code == 201
+    free = next(b for b in client.get(f"{campus.base}/blocks").json()[0]["rooms"][0]["beds"] if b["status"] == "available")
+    assert client.post(f"{campus.base}/complaints/{ticket['id']}/bed-block", json={"blocks_bed": True}).status_code == 422  # which bed?
+    assert client.post(f"{campus.base}/complaints/{ticket['id']}/bed-block", json={"blocks_bed": True, "bed_id": taken["bed_id"]}).status_code == 409  # occupied
+    held = client.post(f"{campus.base}/complaints/{ticket['id']}/bed-block", json={"blocks_bed": True, "bed_id": free["id"]})
+    assert held.status_code == 200 and held.json()["blocks_bed"] is True and held.json()["status"] == "open"
+    beds = {b["id"]: b for b in client.get(f"{campus.base}/blocks").json()[0]["rooms"][0]["beds"]}  # the matrix reads this
+    assert beds[free["id"]]["status"] == "maintenance" and beds[free["id"]]["maintenance_complaint_id"] == ticket["id"]
+    assert put(client, campus, room["id"], 1).status_code == 409  # nobody can be placed on it
+    other = client.post(f"{campus.base}/complaints", json={"category": "maintenance", "title": "Second ticket", "room_id": room["id"]}).json()
+    assert client.post(f"{campus.base}/complaints/{other['id']}/bed-block", json={"blocks_bed": True, "bed_id": free["id"]}).status_code == 409  # held by another ticket
+    as_user(campus.other_warden)
+    assert client.post(f"{campus.base}/complaints/{ticket['id']}/bed-block", json={"blocks_bed": False}).status_code == 403
+    as_user(campus.warden)
+    released = client.post(f"{campus.base}/complaints/{ticket['id']}/bed-block", json={"blocks_bed": False}).json()
+    assert released["blocks_bed"] is False and released["status"] == "open"  # releasing does not close the ticket
+    assert client.get(f"{campus.base}/blocks").json()[0]["rooms"][0]["beds"][1]["status"] in ("available", "occupied")
+    assert client.post(f"{campus.base}/complaints/{ticket['id']}/bed-block", json={"blocks_bed": False}).status_code == 409  # nothing to release
+    # Block again, then resolving the ticket frees the bed on its own.
+    client.post(f"{campus.base}/complaints/{ticket['id']}/bed-block", json={"blocks_bed": True, "bed_id": free["id"]})
+    client.post(f"{campus.base}/complaints/{ticket['id']}/assign", json={"member_id": campus.warden_member.id})
+    client.post(f"{campus.base}/complaints/{ticket['id']}/status", json={"status": "in_progress"})
+    client.post(f"{campus.base}/complaints/{ticket['id']}/status", json={"status": "resolved", "note": "Hinge replaced"})
+    db.expire_all()
+    assert db.get(CampusHostelBed, free["id"]).status == "available"
+    assert client.post(f"{campus.base}/complaints/{ticket['id']}/bed-block", json={"blocks_bed": True, "bed_id": free["id"]}).status_code == 409  # resolved tickets cannot hold a bed
+    assert put(client, campus, room["id"], 1).status_code == 201
+
+
+def test_bed_block_sets_the_room_when_the_ticket_has_none(client, campus, as_user):
+    block = make_block(client, campus, rooms=[{"number": "101", "capacity": 2}])
+    as_user(campus.warden)
+    ticket = client.post(f"{campus.base}/complaints", json={"category": "wifi", "title": "No signal"}).json()
+    assert ticket["room_id"] is None and ticket["block_name"] is None
+    bed = block["rooms"][0]["beds"][0]
+    out = client.post(f"{campus.base}/complaints/{ticket['id']}/bed-block", json={"blocks_bed": True, "bed_id": bed["id"]}).json()
+    assert out["room_id"] == block["rooms"][0]["id"] and out["block_name"] == "Block A"
+
+
+def test_bulk_meal_plans_are_all_or_nothing_and_keep_notes_unless_given(client, campus, as_user):
+    block = make_block(client, campus, rooms=[{"number": "101", "capacity": 3}])
+    for i in range(3):
+        put(client, campus, block["rooms"][0]["id"], i)
+    as_user(campus.warden)
+    ids = [campus.sm[0].id, campus.sm[1].id]
+    client.put(f"{campus.base}/mess/plans/{ids[0]}", json={"diet_type": "veg", "note": "Peanut allergy"})
+    done = client.put(f"{campus.base}/mess/plans", json={"member_ids": ids, "diet_type": "non_veg"})
+    assert done.status_code == 200 and {p["diet_type"] for p in done.json()} == {"non_veg"}
+    notes = {p["member_id"]: p["note"] for p in done.json()}
+    assert notes[ids[0]] == "Peanut allergy" and notes[ids[1]] == ""  # note kept when not sent
+    refused = client.put(f"{campus.base}/mess/plans", json={"member_ids": [campus.sm[2].id, campus.sm[4].id], "diet_type": "special"})
+    assert refused.status_code == 409  # student 4 has no bed: nothing changed
+    assert all(p["diet_type"] != "special" for p in client.get(f"{campus.base}/mess/plans").json())
+    as_user(campus.students[0])
+    assert client.put(f"{campus.base}/mess/plans", json={"member_ids": ids, "diet_type": "veg"}).status_code == 403
+
+
+def test_mess_feedback_is_resident_only_one_per_meal_and_scoped_for_wardens(client, campus, as_user):
+    block = make_block(client, campus, rooms=[{"number": "101", "capacity": 2}])
+    put(client, campus, block["rooms"][0]["id"], 0)
+    as_user(campus.students[0])
+    first = client.post(f"{campus.base}/mess/feedback", json={"meal": "dinner", "rating": 2, "comment": "Cold"})
+    assert first.status_code == 201, first.text
+    again = client.post(f"{campus.base}/mess/feedback", json={"meal": "dinner", "rating": 4}).json()
+    assert again["id"] == first.json()["id"] and again["rating"] == 4  # the same meal is updated, not duplicated
+    assert client.post(f"{campus.base}/mess/feedback", json={"meal": "lunch", "rating": 6}).status_code == 422
+    assert client.post(f"{campus.base}/mess/feedback", json={"meal": "lunch", "rating": 3, "meal_date": (date.today() - timedelta(days=9)).isoformat()}).status_code == 422
+    as_user(campus.students[3])  # not a hostel resident
+    assert client.post(f"{campus.base}/mess/feedback", json={"meal": "lunch", "rating": 3}).status_code == 409
+    assert client.get(f"{campus.base}/mess/feedback").status_code == 403
+    as_user(campus.warden)
+    assert [(f["meal"], f["rating"], f["comment"]) for f in client.get(f"{campus.base}/mess/feedback").json()] == [("dinner", 4, "")]  # re-rating replaces the earlier comment
+    assert client.post(f"{campus.base}/mess/feedback", json={"meal": "lunch", "rating": 3}).status_code == 403  # staff do not rate
+    as_user(campus.other_warden)
+    assert client.get(f"{campus.base}/mess/feedback").json() == []
+
+
+# ------------------------------------------------------------------- H5: dashboard and student portal
+
+
+def test_dashboard_reports_beds_attendance_outings_and_urgent_tickets(client, campus, as_user, db):
+    from app.models.campus_hostel import CampusHostelComplaint
+
+    block = make_block(client, campus, rooms=[{"number": "101", "floor": "1", "capacity": 3}])
+    other = make_block(client, campus, name="Block B", warden=False, rooms=[{"number": "201", "capacity": 2}])
+    for i in range(3):
+        put(client, campus, block["rooms"][0]["id"], i)
+    as_user(campus.warden)
+    call = client.post(f"{campus.base}/roll-calls", json={"block_id": block["id"], "session_type": "night_curfew"}).json()
+    client.put(f"{campus.base}/roll-calls/{call['id']}/entries", json={"entries": [{"member_id": campus.sm[0].id, "status": "present"}, {"member_id": campus.sm[1].id, "status": "late"}, {"member_id": campus.sm[2].id, "status": "absent"}]})
+    client.post(f"{campus.base}/roll-calls/{call['id']}/lock")
+    pass_id = _approve_and_send_out(client, campus, as_user, 1)  # student 1 goes out; the gate pass is overdue below
+    as_user(campus.warden)
+    client.post(f"{campus.base}/passes/{pass_id}/check-out")
+    from app.models.campus_hostel import CampusHostelPass
+
+    db.get(CampusHostelPass, pass_id).returns_at = datetime.now(timezone.utc) - timedelta(hours=1)
+    ticket = client.post(f"{campus.base}/complaints", json={"category": "electrical", "title": "Sparking socket", "priority": "critical", "room_id": block["rooms"][0]["id"]}).json()
+    client.post(f"{campus.base}/complaints", json={"category": "wifi", "title": "Slow", "priority": "low"})
+    db.commit()
+    data = client.get(f"{campus.base}/dashboard", params={"days": 7}).json()
+    assert data["occupancy"]["beds"] == 5 and data["occupancy"]["occupied"] == 3 and data["occupancy"]["pct"] == 60.0  # both blocks are visible to this warden
+    assert [b["name"] for b in data["blocks"]] == ["Block A", "Block B"]  # Block B has no warden, so this warden sees it
+    assert data["roll_call"]["unexcused"] == 1 and data["roll_call"]["present_pct"] == 66.7  # 2 of 3 answerable (late counts)
+    assert data["outings"] == {"out": 1, "overdue": 1, "pending": 0}
+    assert data["maintenance"] == {"open": 2, "urgent": 1}
+    assert data["pass_queue"][0]["queue"] == "overdue" and data["pass_queue"][0]["id"] == pass_id
+    assert data["tickets"][0]["id"] == ticket["id"] and len(data["trend"]) == 7 and data["trend"][-1]["roll_call_pct"] == 66.7
+    assert len(client.get(f"{campus.base}/dashboard", params={"days": 30}).json()["trend"]) == 30
+    as_user(campus.other_warden)
+    assert [b["name"] for b in client.get(f"{campus.base}/dashboard").json()["blocks"]] == ["Block B"]
+    as_user(campus.students[0])
+    assert client.get(f"{campus.base}/dashboard").status_code == 403
+
+
+def test_student_sees_their_room_prints_their_own_pass_and_confirms_a_fix(client, campus, as_user):
+    block = make_block(client, campus, rooms=[{"number": "101", "floor": "1", "capacity": 2}])
+    put(client, campus, block["rooms"][0]["id"], 0)
+    put(client, campus, block["rooms"][0]["id"], 1)
+    pass_id = _approve_and_send_out(client, campus, as_user, 0)
+    as_user(campus.students[0])
+    me = client.get(f"{campus.base}/me").json()
+    d = me["details"]
+    assert d["block_name"] == "Block A" and d["floor"] == "1" and d["curfew_time"] == "21:30" and len(d["roommates"]) == 1
+    assert d["warden"]["name"] and d["fee_status"] in ("due", "overdue", "paid", "none")
+    assert client.get(f"{campus.base}/passes/{pass_id}/slip").json()["qr"].startswith("data:image/svg+xml")
+    as_user(campus.students[1])
+    assert client.get(f"{campus.base}/passes/{pass_id}/slip").status_code == 403  # not their pass
+    assert client.get(f"{campus.base}/me").json()["details"]["roommates"]
+    as_user(campus.students[3])
+    assert client.get(f"{campus.base}/me").json() == {"resident": False, "allocation": None, "details": None, "passes": []}
+    # resolution loop
+    as_user(campus.students[0])
+    ticket = client.post(f"{campus.base}/complaints", json={"category": "plumbing", "title": "Leaking tap"}).json()
+    assert client.post(f"{campus.base}/complaints/{ticket['id']}/confirm").status_code == 409  # not resolved yet
+    as_user(campus.owner)
+    client.post(f"{campus.base}/complaints/{ticket['id']}/assign", json={"member_id": campus.warden_member.id})
+    as_user(campus.warden)
+    client.post(f"{campus.base}/complaints/{ticket['id']}/status", json={"status": "in_progress"})
+    client.post(f"{campus.base}/complaints/{ticket['id']}/status", json={"status": "resolved", "note": "Washer replaced"})
+    as_user(campus.students[1])
+    assert client.post(f"{campus.base}/complaints/{ticket['id']}/confirm").status_code == 403  # someone else's ticket
+    as_user(campus.students[0])
+    assert client.post(f"{campus.base}/complaints/{ticket['id']}/reopen").json()["status"] == "in_progress"
+    as_user(campus.warden)
+    client.post(f"{campus.base}/complaints/{ticket['id']}/status", json={"status": "resolved", "note": "Tap replaced"})
+    as_user(campus.students[0])
+    assert client.post(f"{campus.base}/complaints/{ticket['id']}/confirm").json()["status"] == "closed"

@@ -7,21 +7,26 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.campus_hostel import (
+    BedBlock,
     ClearanceSave,
     ComplaintAssign,
     ComplaintCreate,
     ComplaintTransition,
+    FeedbackCreate,
     GenderSet,
+    ManualPassCreate,
     GuestMealCreate,
     MealPlanSet,
     MenuPut,
     PassDecision,
+    PlanBulk,
     RebateCreate,
     RollCallOpen,
     RollEntriesPut,
     TransferCreate,
 )
 from app.services import campus_hostel as hostel
+from app.services import campus_hostel_dashboard as dashboard
 from app.services import campus_hostel_directory as directory
 from app.services import campus_hostel_complaints as complaints
 from app.services import campus_hostel_mess as mess
@@ -72,12 +77,27 @@ def residents(institution_id: int, db: Session = Depends(get_db), user=Current):
     return directory.residents(db, institution_id, user)
 
 
+@router.get(P + "/dashboard")
+def hostel_dashboard(institution_id: int, days: int = Query(default=7), db: Session = Depends(get_db), user=Current):
+    return dashboard.dashboard(db, institution_id, user, days)
+
+
 @router.get(P + "/archive")
 def vacated_archive(institution_id: int, db: Session = Depends(get_db), user=Current):
     return directory.archive(db, institution_id, user)
 
 
 # --------------------------------------------------------- gate pass
+
+
+@router.post(P + "/passes/manual", status_code=201)
+def pass_manual(institution_id: int, data: ManualPassCreate, db: Session = Depends(get_db), user=Current):
+    return hostel.manual_pass(db, institution_id, user, data)
+
+
+@router.get(P + "/passes/{pass_id}/slip")
+def pass_slip(institution_id: int, pass_id: int, db: Session = Depends(get_db), user=Current):
+    return hostel.pass_slip(db, institution_id, user, pass_id)
 
 
 @router.post(P + "/passes/{pass_id}/verify-guardian")
@@ -99,8 +119,28 @@ def pass_check_in(institution_id: int, pass_id: int, db: Session = Depends(get_d
 
 
 @router.get(P + "/roll-calls")
-def roll_calls(institution_id: int, block_id: int | None = Query(default=None, gt=0), day: date | None = None, db: Session = Depends(get_db), user=Current):
-    return rollcall.list_sessions(db, institution_id, user, block_id, day)
+def roll_calls(
+    institution_id: int,
+    block_id: int | None = Query(default=None, gt=0),
+    day: date | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    return rollcall.list_sessions(db, institution_id, user, block_id, day, date_from, date_to)
+
+
+@router.get(P + "/roll-calls/absences")
+def roll_call_absences(
+    institution_id: int,
+    member_id: int | None = Query(default=None, gt=0),
+    date_from: date | None = None,
+    date_to: date | None = None,
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    return rollcall.absences(db, institution_id, user, member_id, date_from, date_to)
 
 
 @router.post(P + "/roll-calls", status_code=201)
@@ -139,6 +179,21 @@ def mess_menu_put(institution_id: int, data: MenuPut, db: Session = Depends(get_
 @router.get(P + "/mess/plans")
 def mess_plans(institution_id: int, db: Session = Depends(get_db), user=Current):
     return mess.list_plans(db, institution_id, user)
+
+
+@router.put(P + "/mess/plans")
+def mess_plans_bulk(institution_id: int, data: PlanBulk, db: Session = Depends(get_db), user=Current):
+    return mess.bulk_plans(db, institution_id, user, data)
+
+
+@router.get(P + "/mess/feedback")
+def mess_feedback(institution_id: int, date_from: date | None = None, date_to: date | None = None, db: Session = Depends(get_db), user=Current):
+    return mess.list_feedback(db, institution_id, user, date_from, date_to)
+
+
+@router.post(P + "/mess/feedback", status_code=201)
+def mess_feedback_create(institution_id: int, data: FeedbackCreate, db: Session = Depends(get_db), user=Current):
+    return mess.give_feedback(db, institution_id, user, data)
 
 
 @router.put(P + "/mess/plans/{member_id}")
@@ -213,6 +268,21 @@ def complaint_create(institution_id: int, data: ComplaintCreate, db: Session = D
 @router.post(P + "/complaints/{complaint_id}/assign")
 def complaint_assign(institution_id: int, complaint_id: int, data: ComplaintAssign, db: Session = Depends(get_db), user=Current):
     return complaints.assign(db, institution_id, user, complaint_id, data)
+
+
+@router.post(P + "/complaints/{complaint_id}/confirm")
+def complaint_confirm(institution_id: int, complaint_id: int, db: Session = Depends(get_db), user=Current):
+    return complaints.respond_to_resolution(db, institution_id, user, complaint_id, True)
+
+
+@router.post(P + "/complaints/{complaint_id}/reopen")
+def complaint_reopen(institution_id: int, complaint_id: int, db: Session = Depends(get_db), user=Current):
+    return complaints.respond_to_resolution(db, institution_id, user, complaint_id, False)
+
+
+@router.post(P + "/complaints/{complaint_id}/bed-block")
+def complaint_bed_block(institution_id: int, complaint_id: int, data: BedBlock, db: Session = Depends(get_db), user=Current):
+    return complaints.set_bed_block(db, institution_id, user, complaint_id, data)
 
 
 @router.post(P + "/complaints/{complaint_id}/status")

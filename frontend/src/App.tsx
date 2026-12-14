@@ -3,6 +3,7 @@ import { StudentLiveProvider } from '@/components/live/StudentLiveClasses';
 import { AstraRouteTheme } from "@/components/design-system/AstraRouteTheme";
 import React from "react";
 const LabsPage = lazyPage(() => import("@/pages/labs"));
+import { LegacyCampusRedirect, OwnHomeRedirect } from "@/components/routing/legacy-campus-redirect";
 const InstitutionsPage = lazyPage(() => import("@/pages/institutions"));
 // Phase 3: dedicated Finance / Hostel / Transport workspaces.
 const FinanceCollection = lazyPage(() => import("@/pages/campus/FinanceWorkspace").then((m) => ({ default: m.FinanceCollection })));
@@ -146,7 +147,7 @@ import { RbacProtectedRoute } from "@/auth/rbac/ProtectedRoute"
 // Phase 6 perf: the five role dashboards are lazy — non-active role
 // dashboards never bloat the initial bundle.
 const FinanceDashboard = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.FinanceDashboard })));
-const HostelDashboard = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.HostelDashboard })));
+const HostelDashboard = lazyPage(() => import("@/pages/hostel/Dashboard").then((m) => ({ default: m.HostelDashboard })));
 const TransportDashboard = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.TransportDashboard })));
 const TeacherPortal = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.TeacherPortal })));
 const StudentPortal = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.StudentPortal })));
@@ -1475,11 +1476,12 @@ function App() {
                         <Route path="/administration/impersonation-audit" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.impersonation.view"><ImpersonationAuditPage /></RbacProtectedRoute></CampusRoute>} />
                         <Route
                           path="/institutions"
-                          element={<CampusRoute><InstitutionsPage /></CampusRoute>}
+                          element={<CampusRoute><LegacyCampusRedirect><InstitutionsPage /></LegacyCampusRedirect></CampusRoute>}
                         />
+                        <Route path="/overview" element={<CampusRoute><OwnHomeRedirect /></CampusRoute>} />
                         <Route
                           path="/institutions/:institutionId/*"
-                          element={<CampusRoute><InstitutionsPage /></CampusRoute>}
+                          element={<CampusRoute><LegacyCampusRedirect><InstitutionsPage /></LegacyCampusRedirect></CampusRoute>}
                         />
                         {/* Phase 2: dedicated per-role Campus dashboards. CampusRoute
                            bounces LMS roles; RbacProtectedRoute enforces the permission

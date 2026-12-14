@@ -60,16 +60,19 @@ export function KpiStrip({ items, loading }: { items: readonly CanvasKpi[]; load
 // Header band
 // ---------------------------------------------------------------------------
 
-export interface CanvasHeaderProps {
+export interface CanvasHeaderProps<R extends string = TimeRange> {
   title: string;
   subtitle?: string;
-  range?: TimeRange;
-  onRangeChange?: (range: TimeRange) => void;
+  range?: R;
+  onRangeChange?: (range: R) => void;
+  /** The period buttons, in order. Defaults to 7D / 30D / Term. */
+  rangeOptions?: readonly { value: R; label: string }[];
   /** At most ONE primary CTA is rendered. */
   cta?: { label: string; onClick?: () => void; to?: string };
 }
 
-export function CanvasHeader({ title, subtitle, range, onRangeChange, cta }: CanvasHeaderProps) {
+export function CanvasHeader<R extends string = TimeRange>({ title, subtitle, range, onRangeChange, rangeOptions, cta }: CanvasHeaderProps<R>) {
+  const options = rangeOptions ?? (TIME_RANGES.filter((r) => r !== "YTD").map((r) => ({ value: r, label: r })) as unknown as readonly { value: R; label: string }[]);
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
@@ -98,10 +101,11 @@ export function CanvasHeader({ title, subtitle, range, onRangeChange, cta }: Can
             role="group"
             aria-label="Time range"
           >
-            {TIME_RANGES.filter((r) => r !== "YTD").map((r) => (
+            {options.map(({ value: r, label }) => (
               <button
                 key={r}
                 type="button"
+                aria-pressed={range === r}
                 onClick={() => onRangeChange(r)}
                 className="px-3 py-1.5 text-xs font-medium transition-colors"
                 style={
@@ -110,7 +114,7 @@ export function CanvasHeader({ title, subtitle, range, onRangeChange, cta }: Can
                     : { background: controls.segmentedIdleBg, color: controls.segmentedIdleText }
                 }
               >
-                {r}
+                {label}
               </button>
             ))}
           </div>
@@ -229,6 +233,8 @@ export interface ActionStripItem {
   primary: string;
   secondary?: string;
   status?: React.ReactNode;
+  /** An optional quick action (a button) shown before the status. */
+  action?: React.ReactNode;
 }
 
 export function ActionStripCard({
@@ -274,6 +280,7 @@ export function ActionStripCard({
                   </span>
                 ) : null}
                 {item.status}
+                {item.action}
                 <ChevronRight size={14} style={{ color: "#94a3b8" }} />
               </span>
             </li>

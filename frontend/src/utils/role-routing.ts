@@ -46,13 +46,13 @@ const ROLE_HOME: Record<string, string> = {
   camp_superadmin: '/institutions',
   // Camp-Teacher, Camp-Parent and Camp-Student: Campus-only accounts, never the LMS dashboards.
   camp_admin: '/institutions',
-  camp_teacher: '/institutions',
+  camp_teacher: '/teacher/dashboard',
   camp_parent: '/institutions',
-  camp_student: '/institutions',
-  camp_finance: '/institutions',
-  camp_warden: '/institutions',
+  camp_student: '/student/dashboard',
+  camp_finance: '/finance/dashboard',
+  camp_warden: '/hostel/dashboard',
   camp_transport: '/institutions',
-  camp_manager: '/institutions',
+  camp_manager: '/transport/dashboard',
 }
 
 /**

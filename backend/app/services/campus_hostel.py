@@ -746,6 +746,7 @@ def pass_dict(db, row):
         "decision_note": row.decision_note,
         "returned_at": institution_svc.utc(row.returned_at).isoformat() if row.returned_at else None,
         "created_at": institution_svc.utc(row.created_at).isoformat() if row.created_at else None,
+        "returned_late": bool(row.actual_in_at and institution_svc.utc(row.actual_in_at) > institution_svc.utc(row.returns_at)),
     }
 
 
@@ -1012,8 +1013,10 @@ def me(db, institution_id, user, student_user_id=None):
     row = db.query(CampusHostelAllocation).filter_by(member_id=learner.id, status="active").first()
     passes = list_passes(db, institution_id, user, student_user_id=student_user_id, limit=20)
     if not row:
-        return {"resident": False, "allocation": None, "passes": passes}
-    return {"resident": True, "allocation": allocation_dict(db, row), "passes": passes}
+        return {"resident": False, "allocation": None, "details": None, "passes": passes}
+    from app.services.campus_hostel_dashboard import room_details
+
+    return {"resident": True, "allocation": allocation_dict(db, row), "details": room_details(db, institution, row), "passes": passes}
 
 
 def pending_pass_count(db, institution_id):
@@ -1096,3 +1099,101 @@ def visitors_csv(db, institution_id, user, day=None):
         )
     header = ["Visitor", "Relation", "Phone", "Visiting", "Checked in", "Checked out"]
     return campus_csv.build(header, out)
+
+
+# ------------------------------------------------------ manual pass and slip
+
+
+def member_ref(member_id):
+    """Stands in for a pass row when only the student's block matters (who may act for them)."""
+    from types import SimpleNamespace
+
+    return SimpleNamespace(member_id=member_id)
+
+
+def manual_pass(db, institution_id, user, data):
+    """Staff issue an approved pass for a resident (emergencies). Home leave and vacation still need the
+    guardian check before the student can go out."""
+    institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF, lock=True)
+    member = db.query(InstitutionMember).filter_by(id=data.member_id, institution_id=institution.id, role="student").first()
+    if not member or not db.query(CampusHostelAllocation).filter_by(member_id=member.id, status="active").first():
+        raise HTTPException(409, "That student is not allocated to a hostel room.")
+    _require_pass_decider(db, actor, member_ref(member.id))
+    leaves, returns = data.leaves_at.astimezone(timezone.utc), data.returns_at.astimezone(timezone.utc)
+    overlap = (
+        db.query(CampusHostelPass)
+        .filter(
+            CampusHostelPass.member_id == member.id,
+            CampusHostelPass.status.in_(("pending", "approved", "checked_out")),
+            CampusHostelPass.leaves_at < returns,
+            CampusHostelPass.returns_at > leaves,
+        )
+        .first()
+    )
+    if overlap:
+        raise HTTPException(409, "This student already has a pending, approved or open pass for that time.")
+    row = CampusHostelPass(
+        institution_id=institution.id,
+        member_id=member.id,
+        kind=data.kind,
+        reason=data.reason.strip(),
+        destination=data.destination.strip(),
+        leaves_at=leaves,
+        returns_at=returns,
+        status="approved",
+        decided_by=user.id,
+        decided_at=_now(),
+        decision_note="Issued by staff",
+    )
+    db.add(row)
+    db.flush()
+    institution_svc.audit(db, institution.id, user, "hostel.pass_issued_manually", f"#{row.id} for member {member.id}")
+    institution_svc.save(db)
+    return pass_dict(db, row)
+
+
+def _qr_data_uri(text):
+    import base64
+    import io
+
+    import qrcode
+    import qrcode.image.svg
+
+    image = qrcode.make(text, image_factory=qrcode.image.svg.SvgPathImage, box_size=8, border=2)
+    buffer = io.BytesIO()
+    image.save(buffer)
+    return "data:image/svg+xml;base64," + base64.b64encode(buffer.getvalue()).decode()
+
+
+def pass_slip(db, institution_id, user, pass_id):
+    """Everything on the printed slip. The QR carries only the pass code, never personal details."""
+    from app.services.campus_hostel_directory import _guardians
+
+    institution, actor = institution_svc.scope(db, institution_id, user)
+    row = _pass(db, institution, pass_id)
+    if actor.role == "student":
+        # A resident prints their own approved pass, nobody else's, and only once it has been approved.
+        if row.member_id != actor.id or row.status not in ("approved", "checked_out", "checked_in", "returned"):
+            raise HTTPException(403, "You can print your own approved passes.")
+    elif actor.role in institution_svc.HOSTEL_STAFF:
+        _require_pass_decider(db, actor, row)
+    else:
+        raise HTTPException(403, "You cannot view this pass.")
+    member = db.get(InstitutionMember, row.member_id)
+    allocation = db.query(CampusHostelAllocation).filter_by(member_id=row.member_id, status="active").order_by(CampusHostelAllocation.id.desc()).first()
+    room = db.get(CampusHostelRoom, allocation.room_id) if allocation else None
+    block = db.get(CampusHostelBlock, room.block_id) if room else None
+    bed = db.get(CampusHostelBed, allocation.bed_id) if allocation and allocation.bed_id else None
+    guardians = _guardians(db, [member.user_id]).get(member.user_id, []) if member else []
+    code = f"HP-{institution.id}-{row.id:06d}"
+    return {
+        **pass_dict(db, row),
+        "institution_name": institution.name,
+        "pass_code": code,
+        "qr": _qr_data_uri(code),
+        "block_name": block.name if block else "",
+        "room_number": room.number if room else "",
+        "bed_code": bed.bed_code if bed else None,
+        "guardian_name": guardians[0]["name"] if guardians else "",
+        "guardian_phone": guardians[0]["phone"] if guardians else "",
+    }
