@@ -29,6 +29,9 @@ const PASS_TONE: Record<PassStatus, "warning" | "success" | "danger" | "neutral"
   approved: "success",
   rejected: "danger",
   returned: "neutral",
+  checked_out: "warning",
+  checked_in: "neutral",
+  overdue: "danger",
 };
 const emptyRoom = (): RoomInput => ({ number: "", floor: "", room_type: "double", capacity: 2, active: true });
 

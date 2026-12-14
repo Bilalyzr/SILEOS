@@ -1,0 +1,204 @@
+"""Campus hostel (H1): transfers, checkout clearance, gate-pass gate, roll call, mess, complaints."""
+
+from datetime import date
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.schemas.campus_hostel import (
+    ClearanceSave,
+    ComplaintAssign,
+    ComplaintCreate,
+    ComplaintTransition,
+    GenderSet,
+    GuestMealCreate,
+    MealPlanSet,
+    MenuPut,
+    PassDecision,
+    RebateCreate,
+    RollCallOpen,
+    RollEntriesPut,
+    TransferCreate,
+)
+from app.services import campus_hostel as hostel
+from app.services import campus_hostel_complaints as complaints
+from app.services import campus_hostel_mess as mess
+from app.services import campus_hostel_rollcall as rollcall
+from app.services.auth_service import AuthService
+
+
+router = APIRouter()
+Current = Depends(AuthService.get_current_active_user)
+P = "/{institution_id}/hostel"
+
+
+# ------------------------------------------------- residency lifecycle
+
+
+@router.post(P + "/allocations/{allocation_id}/transfer")
+def allocation_transfer(institution_id: int, allocation_id: int, data: TransferCreate, db: Session = Depends(get_db), user=Current):
+    return hostel.transfer(db, institution_id, user, allocation_id, data)
+
+
+@router.get(P + "/transfers")
+def transfers(institution_id: int, member_id: int | None = Query(default=None, gt=0), db: Session = Depends(get_db), user=Current):
+    return hostel.transfer_history(db, institution_id, user, member_id)
+
+
+@router.get(P + "/allocations/{allocation_id}/clearance")
+def clearance_get(institution_id: int, allocation_id: int, db: Session = Depends(get_db), user=Current):
+    return hostel.get_clearance(db, institution_id, user, allocation_id)
+
+
+@router.put(P + "/allocations/{allocation_id}/clearance")
+def clearance_put(institution_id: int, allocation_id: int, data: ClearanceSave, db: Session = Depends(get_db), user=Current):
+    return hostel.save_clearance(db, institution_id, user, allocation_id, data)
+
+
+@router.put(P + "/residents/{member_id}/gender")
+def resident_gender(institution_id: int, member_id: int, data: GenderSet, db: Session = Depends(get_db), user=Current):
+    return hostel.set_gender(db, institution_id, user, member_id, data.gender)
+
+
+# --------------------------------------------------------- gate pass
+
+
+@router.post(P + "/passes/{pass_id}/verify-guardian")
+def pass_verify_guardian(institution_id: int, pass_id: int, db: Session = Depends(get_db), user=Current):
+    return hostel.verify_guardian(db, institution_id, user, pass_id)
+
+
+@router.post(P + "/passes/{pass_id}/check-out")
+def pass_check_out(institution_id: int, pass_id: int, db: Session = Depends(get_db), user=Current):
+    return hostel.gate_out(db, institution_id, user, pass_id)
+
+
+@router.post(P + "/passes/{pass_id}/check-in")
+def pass_check_in(institution_id: int, pass_id: int, db: Session = Depends(get_db), user=Current):
+    return hostel.gate_in(db, institution_id, user, pass_id)
+
+
+# --------------------------------------------------------- roll call
+
+
+@router.get(P + "/roll-calls")
+def roll_calls(institution_id: int, block_id: int | None = Query(default=None, gt=0), day: date | None = None, db: Session = Depends(get_db), user=Current):
+    return rollcall.list_sessions(db, institution_id, user, block_id, day)
+
+
+@router.post(P + "/roll-calls", status_code=201)
+def roll_call_open(institution_id: int, data: RollCallOpen, db: Session = Depends(get_db), user=Current):
+    return rollcall.open_session(db, institution_id, user, data)
+
+
+@router.get(P + "/roll-calls/{call_id}")
+def roll_call_get(institution_id: int, call_id: int, db: Session = Depends(get_db), user=Current):
+    return rollcall.get_session(db, institution_id, user, call_id)
+
+
+@router.put(P + "/roll-calls/{call_id}/entries")
+def roll_call_entries(institution_id: int, call_id: int, data: RollEntriesPut, db: Session = Depends(get_db), user=Current):
+    return rollcall.put_entries(db, institution_id, user, call_id, data)
+
+
+@router.post(P + "/roll-calls/{call_id}/lock")
+def roll_call_lock(institution_id: int, call_id: int, db: Session = Depends(get_db), user=Current):
+    return rollcall.lock_session(db, institution_id, user, call_id)
+
+
+# -------------------------------------------------------------- mess
+
+
+@router.get(P + "/mess/menu")
+def mess_menu(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return mess.get_menu(db, institution_id, user)
+
+
+@router.put(P + "/mess/menu")
+def mess_menu_put(institution_id: int, data: MenuPut, db: Session = Depends(get_db), user=Current):
+    return mess.put_menu(db, institution_id, user, data)
+
+
+@router.get(P + "/mess/plans")
+def mess_plans(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return mess.list_plans(db, institution_id, user)
+
+
+@router.put(P + "/mess/plans/{member_id}")
+def mess_plan_set(institution_id: int, member_id: int, data: MealPlanSet, db: Session = Depends(get_db), user=Current):
+    return mess.set_plan(db, institution_id, user, member_id, data)
+
+
+@router.get(P + "/mess/me")
+def mess_me(institution_id: int, student_user_id: int | None = Query(default=None, gt=0), db: Session = Depends(get_db), user=Current):
+    return mess.my_mess(db, institution_id, user, student_user_id)
+
+
+@router.get(P + "/mess/guests")
+def mess_guests(institution_id: int, day: date | None = None, db: Session = Depends(get_db), user=Current):
+    return mess.list_guest_meals(db, institution_id, user, day)
+
+
+@router.post(P + "/mess/guests", status_code=201)
+def mess_guest_create(institution_id: int, data: GuestMealCreate, db: Session = Depends(get_db), user=Current):
+    return mess.log_guest_meal(db, institution_id, user, data)
+
+
+@router.get(P + "/mess/headcount")
+def mess_headcount(institution_id: int, day: date | None = None, block_id: int | None = Query(default=None, gt=0), db: Session = Depends(get_db), user=Current):
+    return mess.headcount(db, institution_id, user, day, block_id)
+
+
+@router.get(P + "/mess/rebates")
+def mess_rebates(
+    institution_id: int,
+    status: str | None = Query(default=None, pattern="^(pending|approved|rejected)$"),
+    student_user_id: int | None = Query(default=None, gt=0),
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    return mess.list_rebates(db, institution_id, user, status, student_user_id)
+
+
+@router.post(P + "/mess/rebates", status_code=201)
+def mess_rebate_create(institution_id: int, data: RebateCreate, db: Session = Depends(get_db), user=Current):
+    return mess.create_rebate(db, institution_id, user, data)
+
+
+@router.post(P + "/mess/rebates/{rebate_id}/approve")
+def mess_rebate_approve(institution_id: int, rebate_id: int, data: PassDecision, db: Session = Depends(get_db), user=Current):
+    return mess.decide_rebate(db, institution_id, user, rebate_id, True, data.note)
+
+
+@router.post(P + "/mess/rebates/{rebate_id}/reject")
+def mess_rebate_reject(institution_id: int, rebate_id: int, data: PassDecision, db: Session = Depends(get_db), user=Current):
+    return mess.decide_rebate(db, institution_id, user, rebate_id, False, data.note)
+
+
+# -------------------------------------------------------- complaints
+
+
+@router.get(P + "/complaints")
+def complaint_list(
+    institution_id: int,
+    status: str | None = Query(default=None, pattern="^(open|assigned|in_progress|resolved|closed|overdue)$"),
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    return complaints.list_complaints(db, institution_id, user, status)
+
+
+@router.post(P + "/complaints", status_code=201)
+def complaint_create(institution_id: int, data: ComplaintCreate, db: Session = Depends(get_db), user=Current):
+    return complaints.create_complaint(db, institution_id, user, data)
+
+
+@router.post(P + "/complaints/{complaint_id}/assign")
+def complaint_assign(institution_id: int, complaint_id: int, data: ComplaintAssign, db: Session = Depends(get_db), user=Current):
+    return complaints.assign(db, institution_id, user, complaint_id, data)
+
+
+@router.post(P + "/complaints/{complaint_id}/status")
+def complaint_status(institution_id: int, complaint_id: int, data: ComplaintTransition, db: Session = Depends(get_db), user=Current):
+    return complaints.transition(db, institution_id, user, complaint_id, data)

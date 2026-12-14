@@ -117,6 +117,27 @@ def ensure_schema():
         # campus role structure (2026-12-03): the platform role campus_admin is
         # renamed camp_superadmin; idempotent data patch for existing installs
         "UPDATE users SET role = 'camp_superadmin' WHERE role = 'campus_admin'",
+        # Campus hostel domain (migration 0057): new columns on existing tables. The new tables come
+        # from create_all; beds are backfilled lazily by services.campus_hostel.sync_room_beds.
+        "ALTER TABLE campus_hostel_blocks ADD COLUMN IF NOT EXISTS curfew_time VARCHAR(5)",
+        "ALTER TABLE campus_hostel_blocks ADD COLUMN IF NOT EXISTS total_floors INTEGER",
+        "ALTER TABLE campus_hostel_rooms ADD COLUMN IF NOT EXISTS ac_type VARCHAR(10) NOT NULL DEFAULT 'non_ac'",
+        "ALTER TABLE campus_hostel_rooms ADD COLUMN IF NOT EXISTS fee_plan_id INTEGER REFERENCES tuition_fee_plans(id)",
+        "ALTER TABLE campus_hostel_rooms ADD COLUMN IF NOT EXISTS amenities JSON",
+        "ALTER TABLE campus_hostel_allocations ADD COLUMN IF NOT EXISTS bed_id INTEGER",
+        "ALTER TABLE campus_hostel_allocations ADD COLUMN IF NOT EXISTS security_deposit NUMERIC(13,2)",
+        "ALTER TABLE campus_hostel_allocations ADD COLUMN IF NOT EXISTS handover_items JSON",
+        "ALTER TABLE campus_hostel_passes ADD COLUMN IF NOT EXISTS destination VARCHAR(200) NOT NULL DEFAULT ''",
+        "ALTER TABLE campus_hostel_passes ADD COLUMN IF NOT EXISTS guardian_verified BOOLEAN NOT NULL DEFAULT FALSE",
+        "ALTER TABLE campus_hostel_passes ADD COLUMN IF NOT EXISTS guardian_verified_by INTEGER",
+        "ALTER TABLE campus_hostel_passes ADD COLUMN IF NOT EXISTS guardian_verified_at TIMESTAMP WITH TIME ZONE",
+        "ALTER TABLE campus_hostel_passes ADD COLUMN IF NOT EXISTS actual_out_at TIMESTAMP WITH TIME ZONE",
+        "ALTER TABLE campus_hostel_passes ADD COLUMN IF NOT EXISTS actual_in_at TIMESTAMP WITH TIME ZONE",
+        "ALTER TABLE campus_hostel_visitors ADD COLUMN IF NOT EXISTS id_proof_type VARCHAR(30) NOT NULL DEFAULT ''",
+        "ALTER TABLE institution_members ADD COLUMN IF NOT EXISTS gender VARCHAR(10)",
+        # The database itself refuses a double booking, whatever the application does.
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_hostel_active_bed ON campus_hostel_allocations (bed_id) WHERE status = 'active' AND bed_id IS NOT NULL",
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_hostel_active_member ON campus_hostel_allocations (member_id) WHERE status = 'active'",
     ]
 
     for stmt in statements:

@@ -41,6 +41,8 @@ class InstitutionMember(Base):
     role = Column(String(20), nullable=False)
     department = Column(String(100), nullable=False, default="")
     status = Column(String(20), nullable=False, default="active")
+    # Campus-owned (users is shared with the LMS). Needed by the hostel block gender policy.
+    gender = Column(String(10), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (
         UniqueConstraint("institution_id", "user_id", name="uq_institution_member"),

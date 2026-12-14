@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -10,6 +10,12 @@ class Command(BaseModel):
 
 
 RoomType = Literal["single", "double", "triple", "dormitory"]
+# "any" is the coed block. Boys = male, girls = female; "staff" blocks house staff, not students.
+BlockGender = Literal["any", "male", "female", "staff"]
+MemberGender = Literal["male", "female", "other"]
+PassKind = Literal["outpass", "leave", "day_outing", "home_leave", "medical", "vacation"]
+IdProof = Literal["aadhaar", "passport", "driving_license", "voter_id", "college_id", "other"]
+Curfew = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 
 
 class RoomIn(Command):
@@ -18,12 +24,17 @@ class RoomIn(Command):
     room_type: RoomType = "double"
     capacity: int = Field(default=2, ge=1, le=20)
     active: bool = True
+    ac_type: Literal["non_ac", "ac"] = "non_ac"
+    fee_plan_id: int | None = Field(default=None, gt=0)
+    amenities: list[Annotated[str, Field(min_length=1, max_length=40)]] = Field(default_factory=list, max_length=20)
 
 
 class BlockCreate(Command):
     name: str = Field(min_length=1, max_length=120)
     warden_member_id: int | None = Field(default=None, gt=0)
-    gender: Literal["any", "male", "female"] = "any"
+    gender: BlockGender = "any"
+    curfew_time: Curfew | None = None
+    total_floors: int | None = Field(default=None, ge=1, le=100)
     fee_amount: Annotated[Decimal, Field(ge=0, max_digits=13, decimal_places=2)] | None = None
     currency: str = Field(default="INR", min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$")
     rooms: list[RoomIn] = Field(default_factory=list, max_length=500)
@@ -32,7 +43,9 @@ class BlockCreate(Command):
 class BlockUpdate(Command):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     warden_member_id: int | None = Field(default=None, gt=0)
-    gender: Literal["any", "male", "female"] | None = None
+    gender: BlockGender | None = None
+    curfew_time: Curfew | None = None
+    total_floors: int | None = Field(default=None, ge=1, le=100)
     active: bool | None = None
     fee_amount: Annotated[Decimal, Field(ge=0, max_digits=13, decimal_places=2)] | None = None
 
@@ -43,11 +56,40 @@ class RoomsPut(Command):
 
 class AllocationCreate(Command):
     member_id: int = Field(gt=0)
+    bed_id: int | None = Field(default=None, gt=0)
+    gender: MemberGender | None = None  # records the student's gender when it is not on file yet
+    security_deposit: Annotated[Decimal, Field(ge=0, max_digits=13, decimal_places=2)] | None = None
+    handover_items: list[Annotated[str, Field(max_length=80)]] = Field(default_factory=list, max_length=30)
+
+
+class TransferCreate(Command):
+    room_id: int | None = Field(default=None, gt=0)
+    bed_id: int | None = Field(default=None, gt=0)
+    reason: str = Field(default="", max_length=300)
+
+    @model_validator(mode="after")
+    def target(self):
+        if not self.room_id and not self.bed_id:
+            raise ValueError("Choose the room or bed to move the student to.")
+        return self
+
+
+class ClearanceSave(Command):
+    key_returned: bool = False
+    room_inspected: bool = False
+    damage_charges: Annotated[Decimal, Field(ge=0, max_digits=13, decimal_places=2)] = Decimal("0")
+    damage_settled: bool = False
+    note: str = Field(default="", max_length=500)
+
+
+class GenderSet(Command):
+    gender: MemberGender
 
 
 class PassCreate(Command):
-    kind: Literal["outpass", "leave"] = "outpass"
+    kind: PassKind = "outpass"
     reason: str = Field(min_length=3, max_length=500)
+    destination: str = Field(default="", max_length=200)
     leaves_at: datetime
     returns_at: datetime
 
@@ -71,3 +113,99 @@ class VisitorCreate(Command):
     visitor_name: str = Field(min_length=1, max_length=120)
     relation: str = Field(default="", max_length=60)
     phone: str = Field(default="", max_length=20)
+    id_proof_type: IdProof | None = None
+
+
+# ------------------------------------------------------------------ roll call
+
+RollSession = Literal["morning", "evening", "night_curfew"]
+RollStatus = Literal["present", "absent", "late", "on_leave", "sick_bay"]
+
+
+class RollCallOpen(Command):
+    block_id: int = Field(gt=0)
+    session_type: RollSession
+    call_date: date | None = None  # defaults to today at the campus; never in the future
+
+
+class RollEntry(Command):
+    member_id: int = Field(gt=0)
+    status: RollStatus
+    remarks: str = Field(default="", max_length=300)
+
+
+class RollEntriesPut(Command):
+    entries: list[RollEntry] = Field(min_length=1, max_length=500)
+
+
+# --------------------------------------------------------------------- mess
+
+Meal = Literal["breakfast", "lunch", "snacks", "dinner"]
+Diet = Literal["veg", "non_veg", "special"]
+
+
+class MenuDay(Command):
+    day_of_week: int = Field(ge=0, le=6)  # 0 = Monday
+    breakfast: str = Field(default="", max_length=300)
+    lunch: str = Field(default="", max_length=300)
+    snacks: str = Field(default="", max_length=300)
+    dinner: str = Field(default="", max_length=300)
+
+
+class MenuPut(Command):
+    days: list[MenuDay] = Field(min_length=1, max_length=7)
+
+
+class MealPlanSet(Command):
+    diet_type: Diet = "veg"
+    note: str = Field(default="", max_length=200)
+    active: bool = True
+
+
+class GuestMealCreate(Command):
+    meal: Meal
+    guests: int = Field(default=1, ge=1, le=500)
+    meal_date: date | None = None
+    block_id: int | None = Field(default=None, gt=0)
+    host_member_id: int | None = Field(default=None, gt=0)
+    note: str = Field(default="", max_length=200)
+
+
+class RebateCreate(Command):
+    from_date: date
+    to_date: date
+    reason: str = Field(default="", max_length=300)
+
+    @model_validator(mode="after")
+    def valid(self):
+        if self.to_date < self.from_date:
+            raise ValueError("The last day must not be before the first day.")
+        if (self.to_date - self.from_date).days > 92:
+            raise ValueError("A rebate covers at most 93 days.")
+        return self
+
+
+# --------------------------------------------------------------- complaints
+
+ComplaintCategory = Literal["maintenance", "plumbing", "electrical", "cleanliness", "food", "security", "noise", "other"]
+Priority = Literal["low", "medium", "high", "critical"]
+ComplaintStatus = Literal["in_progress", "resolved", "closed"]
+
+
+class ComplaintCreate(Command):
+    category: ComplaintCategory
+    title: str = Field(min_length=3, max_length=160)
+    description: str = Field(default="", max_length=1000)
+    priority: Priority = "medium"
+    room_id: int | None = Field(default=None, gt=0)  # staff only; a resident's complaint is always about their own room
+    bed_id: int | None = Field(default=None, gt=0)
+    blocks_bed: bool = False  # staff only: take the bed out of service until the ticket is resolved
+
+
+class ComplaintAssign(Command):
+    member_id: int = Field(gt=0)
+
+
+class ComplaintTransition(Command):
+    status: ComplaintStatus
+    note: str = Field(default="", max_length=500)

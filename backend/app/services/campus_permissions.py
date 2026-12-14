@@ -106,6 +106,14 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/billing/{subscription_id}/cancel"): "OWNER",  # campus_billing.cancel
     ("GET", "/billing/{subscription_id}/invoices"): "MANAGERS",  # campus_billing.invoices
     ("GET", "/today"): "ANY_MEMBER",  # campus_action_center.today
+    ("GET", "/saved-views"): "ANY_MEMBER",  # campus_action_center.saved_views_list (own views only)
+    ("POST", "/saved-views"): "ANY_MEMBER",  # campus_action_center.saved_views_create
+    ("DELETE", "/saved-views/{view_id}"): "ANY_MEMBER",  # campus_action_center.saved_views_delete (own views only)
+    ("GET", "/report-schedules"): "MANAGERS",  # campus_action_center.report_schedules_list
+    ("POST", "/report-schedules"): "MANAGERS",  # campus_action_center.report_schedules_create
+    ("PATCH", "/report-schedules/{schedule_id}"): "MANAGERS",  # campus_action_center.report_schedules_update
+    ("POST", "/report-schedules/{schedule_id}/send-now"): "MANAGERS",  # campus_action_center.report_schedules_send_now
+    ("DELETE", "/report-schedules/{schedule_id}"): "MANAGERS",  # campus_action_center.report_schedules_delete
     ("GET", "/dashboard"): "ANY_MEMBER",  # campus_action_center.dashboard: each role gets its own; owner/admin may preview a service role with ?role=
     ("POST", "/today/actions"): "STAFF",  # campus_action_center.create_action
     ("PATCH", "/today/actions/{action_id}"): "STAFF",  # campus_action_center.update_action
@@ -263,6 +271,36 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/hostel/passes/{pass_id}/return"): "HOSTEL_STAFF",  # campus_hostel.pass_return
     ("GET", "/hostel/visitors"): "HOSTEL_STAFF",  # campus_hostel.visitors
     ("POST", "/hostel/visitors"): "HOSTEL_STAFF",  # campus_hostel.visitor_create
+    # H1: residency lifecycle, gate pass, roll call, mess, complaints (routers/campus_hostel_ops.py)
+    ("POST", "/hostel/allocations/{allocation_id}/transfer"): "WARDEN_OPS",  # campus_hostel_ops.allocation_transfer
+    ("GET", "/hostel/transfers"): "WARDEN_OPS",  # campus_hostel_ops.transfers
+    ("GET", "/hostel/allocations/{allocation_id}/clearance"): "WARDEN_OPS",  # campus_hostel_ops.clearance_get
+    ("PUT", "/hostel/allocations/{allocation_id}/clearance"): "WARDEN_OPS",  # campus_hostel_ops.clearance_put
+    ("PUT", "/hostel/residents/{member_id}/gender"): "WARDEN_OPS",  # campus_hostel_ops.resident_gender
+    ("POST", "/hostel/passes/{pass_id}/verify-guardian"): "HOSTEL_STAFF",  # campus_hostel_ops.pass_verify_guardian
+    ("POST", "/hostel/passes/{pass_id}/check-out"): "HOSTEL_STAFF",  # campus_hostel_ops.pass_check_out
+    ("POST", "/hostel/passes/{pass_id}/check-in"): "HOSTEL_STAFF",  # campus_hostel_ops.pass_check_in
+    ("GET", "/hostel/roll-calls"): "WARDEN_OPS",  # campus_hostel_ops.roll_calls
+    ("POST", "/hostel/roll-calls"): "WARDEN_OPS",  # campus_hostel_ops.roll_call_open
+    ("GET", "/hostel/roll-calls/{call_id}"): "WARDEN_OPS",  # campus_hostel_ops.roll_call_get
+    ("PUT", "/hostel/roll-calls/{call_id}/entries"): "WARDEN_OPS",  # campus_hostel_ops.roll_call_entries
+    ("POST", "/hostel/roll-calls/{call_id}/lock"): "WARDEN_OPS",  # campus_hostel_ops.roll_call_lock
+    ("GET", "/hostel/mess/menu"): "ANY_MEMBER",  # campus_hostel_ops.mess_menu (residents read the menu)
+    ("PUT", "/hostel/mess/menu"): "WARDEN_OPS",  # campus_hostel_ops.mess_menu_put
+    ("GET", "/hostel/mess/plans"): "HOSTEL_STAFF",  # campus_hostel_ops.mess_plans
+    ("PUT", "/hostel/mess/plans/{member_id}"): "WARDEN_OPS",  # campus_hostel_ops.mess_plan_set
+    ("GET", "/hostel/mess/me"): "ANY_MEMBER",  # campus_hostel_ops.mess_me (own plan and rebates)
+    ("GET", "/hostel/mess/guests"): "HOSTEL_STAFF",  # campus_hostel_ops.mess_guests
+    ("POST", "/hostel/mess/guests"): "WARDEN_OPS",  # campus_hostel_ops.mess_guest_create
+    ("GET", "/hostel/mess/headcount"): "HOSTEL_STAFF",  # campus_hostel_ops.mess_headcount
+    ("GET", "/hostel/mess/rebates"): "ANY_MEMBER",  # campus_hostel_ops.mess_rebates (own; staff all; finance read-only)
+    ("POST", "/hostel/mess/rebates"): "ANY_MEMBER",  # campus_hostel_ops.mess_rebate_create (residents only)
+    ("POST", "/hostel/mess/rebates/{rebate_id}/approve"): "WARDEN_OPS",  # campus_hostel_ops.mess_rebate_approve
+    ("POST", "/hostel/mess/rebates/{rebate_id}/reject"): "WARDEN_OPS",  # campus_hostel_ops.mess_rebate_reject
+    ("GET", "/hostel/complaints"): "ANY_MEMBER",  # campus_hostel_ops.complaint_list (own; staff all)
+    ("POST", "/hostel/complaints"): "ANY_MEMBER",  # campus_hostel_ops.complaint_create (residents and hostel staff)
+    ("POST", "/hostel/complaints/{complaint_id}/assign"): "WARDEN_OPS",  # campus_hostel_ops.complaint_assign
+    ("POST", "/hostel/complaints/{complaint_id}/status"): "HOSTEL_STAFF",  # campus_hostel_ops.complaint_status
     ("POST", "/hostel/visitors/{visitor_id}/checkout"): "HOSTEL_STAFF",  # campus_hostel.visitor_checkout
     ("GET", "/hostel/me"): "ANY_MEMBER",  # campus_hostel.me
 }

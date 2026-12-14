@@ -69,7 +69,7 @@ def allocation_checkout(institution_id: int, allocation_id: int, db: Session = D
 @router.get("/{institution_id}/hostel/passes.csv")
 def passes_csv(
     institution_id: int,
-    status: str | None = Query(default=None, pattern="^(pending|approved|rejected|returned)$"),
+    status: str | None = Query(default=None, pattern="^(pending|approved|rejected|returned|checked_out|checked_in|overdue)$"),
     fmt: Literal["csv", "xlsx", "pdf"] = Query(default="csv", alias="format"),
     db: Session = Depends(get_db),
     user=Current,
@@ -93,7 +93,7 @@ def visitors_csv(
 @router.get("/{institution_id}/hostel/passes")
 def passes(
     institution_id: int,
-    status: str | None = Query(default=None, pattern="^(pending|approved|rejected|returned)$"),
+    status: str | None = Query(default=None, pattern="^(pending|approved|rejected|returned|checked_out|checked_in|overdue)$"),
     student_user_id: int | None = Query(default=None, gt=0),
     db: Session = Depends(get_db),
     user=Current,

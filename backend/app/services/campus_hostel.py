@@ -2,6 +2,7 @@
 
 import csv
 from datetime import datetime, timezone
+from decimal import Decimal
 from io import StringIO
 
 from fastapi import HTTPException
@@ -9,12 +10,16 @@ from sqlalchemy import func
 
 from app.models.campus_hostel import (
     CampusHostelAllocation,
+    CampusHostelBed,
     CampusHostelBlock,
+    CampusHostelClearance,
     CampusHostelPass,
     CampusHostelRoom,
+    CampusHostelTransfer,
     CampusHostelVisitor,
 )
 from app.models.institution import Institution, InstitutionMember
+from app.models.tuition import TuitionFeeAssignment
 from app.services import institution_service as institution_svc
 from app.services import tuition_service
 from app.services.campus_transport import _assign_fee, _ensure_fee_plan, _learner_member, _member_name, _today
@@ -47,6 +52,129 @@ def _occupancy(db, room_id):
     return db.query(func.count(CampusHostelAllocation.id)).filter_by(room_id=room_id, status="active").scalar() or 0
 
 
+GENDER_LABEL = {"any": "COED", "male": "BOYS", "female": "GIRLS", "staff": "STAFF"}
+ZERO = Decimal("0.00")
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _beds(db, room_id):
+    return db.query(CampusHostelBed).filter_by(room_id=room_id).order_by(CampusHostelBed.id).all()
+
+
+def occupy_bed(bed, member_id):
+    """The only place a bed becomes occupied."""
+    if bed.status != "available":
+        raise HTTPException(409, f"Bed {bed.bed_code} is not available ({bed.status}).")
+    bed.status = "occupied"
+    bed.current_member_id = member_id
+
+
+def free_bed(bed):
+    """The only place an occupied bed is released. A bed under a maintenance ticket stays blocked."""
+    bed.current_member_id = None
+    bed.status = "maintenance" if bed.maintenance_complaint_id else "available"
+
+
+def sync_room_beds(db, room):
+    """Keep beds equal to capacity and give every active allocation a bed.
+
+    Idempotent. It is what backfills rooms created before beds existed, and it is called
+    whenever capacity changes or a room is read for allocation.
+    """
+    beds = _beds(db, room.id)
+    codes = {b.bed_code for b in beds}
+    n = 0
+    while len(beds) < room.capacity:
+        n += 1
+        code = f"B{n}"
+        if code in codes:
+            continue
+        bed = CampusHostelBed(room_id=room.id, bed_code=code, status="available")
+        db.add(bed)
+        db.flush()
+        beds.append(bed)
+        codes.add(code)
+    orphans = db.query(CampusHostelAllocation).filter_by(room_id=room.id, status="active", bed_id=None).order_by(CampusHostelAllocation.id).all()
+    for allocation in orphans:
+        bed = next((b for b in beds if b.status == "available"), None)
+        if bed is None:  # more students than capacity (old data): add a bed instead of losing the allocation
+            n += 1
+            while f"B{n}" in codes:
+                n += 1
+            bed = CampusHostelBed(room_id=room.id, bed_code=f"B{n}", status="available")
+            db.add(bed)
+            db.flush()
+            beds.append(bed)
+            codes.add(bed.bed_code)
+        occupy_bed(bed, allocation.member_id)
+        allocation.bed_id = bed.id
+    db.flush()
+    return beds
+
+
+def _shrink_beds(db, room):
+    beds = _beds(db, room.id)
+    extra = len(beds) - room.capacity
+    for bed in sorted(beds, key=lambda b: b.id, reverse=True):
+        if extra <= 0:
+            break
+        if bed.status == "available":
+            db.delete(bed)
+            extra -= 1
+    if extra > 0:
+        raise HTTPException(409, f"Room {room.number} cannot shrink: its remaining beds are occupied or blocked.")
+    db.flush()
+
+
+def _ensure_beds(db, institution):
+    """Backfill beds for rooms that predate them. Commits only when something changed."""
+    rooms = (
+        db.query(CampusHostelRoom)
+        .join(CampusHostelBlock, CampusHostelBlock.id == CampusHostelRoom.block_id)
+        .filter(CampusHostelBlock.institution_id == institution.id)
+        .all()
+    )
+    changed = False
+    for room in rooms:
+        have = db.query(func.count(CampusHostelBed.id)).filter_by(room_id=room.id).scalar() or 0
+        orphans = db.query(func.count(CampusHostelAllocation.id)).filter_by(room_id=room.id, status="active", bed_id=None).scalar() or 0
+        if have < room.capacity or orphans:
+            sync_room_beds(db, room)
+            changed = True
+    if changed:
+        db.commit()
+
+
+def check_gender_policy(block, member):
+    """Block gender policy: a boys block takes male students, a girls block female, coed takes all.
+
+    A student whose gender has not been recorded cannot be placed in a gendered block: that is a
+    422 (record it first), never a silent allow.
+    """
+    if block.gender == "any":
+        return
+    if block.gender == "staff":
+        raise HTTPException(409, f"{block.name} is a staff block and cannot house students.")
+    if member.gender not in ("male", "female"):
+        raise HTTPException(422, "Record this student's gender before allocating them to a boys or girls block.")
+    if member.gender != block.gender:
+        raise HTTPException(409, f"{block.name} is a {'boys' if block.gender == 'male' else 'girls'} block.")
+
+
+def fee_dues(db, institution, allocation):
+    """What the student still owes on this allocation's hostel fee. Read-only: never writes the ledger."""
+    if not allocation.fee_assignment_id:
+        return ZERO
+    assignment = db.get(TuitionFeeAssignment, allocation.fee_assignment_id)
+    if assignment is None:
+        return ZERO
+    snapshot = tuition_service._snapshot_for(db, assignment, as_of=_today(institution))
+    return max(tuition_service.money(snapshot["balance"]), ZERO)
+
+
 def _reader(db, institution_id, user):
     if user.role == "parent":
         institution = db.get(Institution, institution_id)
@@ -69,6 +197,21 @@ def room_dict(db, row):
         "capacity": row.capacity,
         "occupied": int(_occupancy(db, row.id)),
         "active": bool(row.active),
+        "ac_type": row.ac_type or "non_ac",
+        "fee_plan_id": row.fee_plan_id,
+        "amenities": list(row.amenities or []),
+        "beds": [bed_dict(b) for b in _beds(db, row.id)],
+    }
+
+
+def bed_dict(row):
+    return {
+        "id": row.id,
+        "room_id": row.room_id,
+        "bed_code": row.bed_code,
+        "status": row.status,
+        "current_member_id": row.current_member_id,
+        "maintenance_complaint_id": row.maintenance_complaint_id,
     }
 
 
@@ -81,6 +224,9 @@ def block_dict(db, row):
         "warden_member_id": row.warden_member_id,
         "warden_name": _member_name(db, row.warden_member_id) if row.warden_member_id else None,
         "gender": row.gender,
+        "gender_type": GENDER_LABEL.get(row.gender, "COED"),
+        "curfew_time": row.curfew_time,
+        "total_floors": row.total_floors,
         "fee_amount": tuition_service.number(row.fee_amount) if row.fee_amount is not None else None,
         "currency": row.currency,
         "fee_plan_id": row.fee_plan_id,
@@ -94,6 +240,7 @@ def block_dict(db, row):
 def list_blocks(db, institution_id, user):
     # Finance reads the block list because it sets each block's fee (decision W1).
     institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF + ("finance",))
+    _ensure_beds(db, institution)
     rows = db.query(CampusHostelBlock).filter_by(institution_id=institution.id).order_by(CampusHostelBlock.active.desc(), CampusHostelBlock.name).all()
     return [block_dict(db, row) for row in rows]
 
@@ -111,14 +258,24 @@ def _replace_rooms(db, block, rooms):
         row.room_type = item.room_type
         row.capacity = item.capacity
         row.active = item.active
+        row.ac_type = item.ac_type
+        row.amenities = list(item.amenities)
+        if item.fee_plan_id is not None and not db.get(tuition_service.TuitionFeePlan, item.fee_plan_id):
+            raise HTTPException(422, "That fee tier does not exist.")
+        row.fee_plan_id = item.fee_plan_id
         db.flush()
         if row.capacity < _occupancy(db, row.id):
             raise HTTPException(422, f"Room {row.number} already houses more students than the new capacity.")
+        sync_room_beds(db, row)
+        _shrink_beds(db, row)
         keep.add(row.id)
     for row in existing.values():
         if row.id not in keep:
             if _occupancy(db, row.id):
                 raise HTTPException(409, f"Room {row.number} has students allocated and cannot be removed.")
+            for bed in _beds(db, row.id):
+                db.delete(bed)
+            db.flush()
             db.delete(row)
     db.flush()
 
@@ -138,6 +295,8 @@ def create_block(db, institution_id, user, data):
         name=data.name.strip(),
         warden_member_id=data.warden_member_id,
         gender=data.gender,
+        curfew_time=data.curfew_time,
+        total_floors=data.total_floors,
         fee_amount=tuition_service.money(data.fee_amount) if data.fee_amount is not None else None,
         currency=data.currency.upper(),
         created_by=user.id,
@@ -165,6 +324,19 @@ def update_block(db, institution_id, user, block_id, data):
         warden = db.query(InstitutionMember).filter_by(id=changes["warden_member_id"], institution_id=institution.id, status="active").first()
         if not warden or warden.role != "warden":
             raise HTTPException(422, "The warden must be an active Camp-Warden member.")
+    if changes.get("gender") in ("male", "female"):
+        wrong = (
+            db.query(CampusHostelAllocation)
+            .join(CampusHostelRoom, CampusHostelRoom.id == CampusHostelAllocation.room_id)
+            .join(InstitutionMember, InstitutionMember.id == CampusHostelAllocation.member_id)
+            .filter(CampusHostelRoom.block_id == row.id, CampusHostelAllocation.status == "active")
+            .filter((InstitutionMember.gender.is_(None)) | (InstitutionMember.gender != changes["gender"]))
+            .count()
+        )
+        if wrong:
+            raise HTTPException(409, f"{wrong} current resident(s) do not match that gender policy. Move them first.")
+    if changes.get("gender") == "staff" and _block_has_residents(db, row.id):
+        raise HTTPException(409, "This block still houses students, so it cannot become a staff block.")
     fee_changed = "fee_amount" in changes
     fee_amount = changes.pop("fee_amount", None)
     for key, value in changes.items():
@@ -176,6 +348,16 @@ def update_block(db, institution_id, user, block_id, data):
     institution_svc.audit(db, institution.id, user, "hostel.block_updated", row.name)
     institution_svc.save(db)
     return block_dict(db, row)
+
+
+def _block_has_residents(db, block_id):
+    return (
+        db.query(CampusHostelAllocation)
+        .join(CampusHostelRoom, CampusHostelRoom.id == CampusHostelAllocation.room_id)
+        .filter(CampusHostelRoom.block_id == block_id, CampusHostelAllocation.status == "active")
+        .count()
+        > 0
+    )
 
 
 def put_rooms(db, institution_id, user, block_id, data):
@@ -193,19 +375,44 @@ def put_rooms(db, institution_id, user, block_id, data):
 def allocation_dict(db, row):
     room = db.get(CampusHostelRoom, row.room_id)
     block = db.get(CampusHostelBlock, room.block_id) if room else None
+    bed = db.get(CampusHostelBed, row.bed_id) if row.bed_id else None
     return {
         "id": row.id,
         "room_id": row.room_id,
         "room_number": room.number if room else None,
         "block_id": block.id if block else None,
         "block_name": block.name if block else None,
+        "bed_id": row.bed_id,
+        "bed_code": bed.bed_code if bed else None,
         "member_id": row.member_id,
         "student_name": _member_name(db, row.member_id),
         "fee_assignment_id": row.fee_assignment_id,
+        "security_deposit": tuition_service.number(row.security_deposit) if row.security_deposit is not None else None,
+        "handover_items": list(row.handover_items or []),
         "status": row.status,
         "checked_in_on": row.checked_in_on.isoformat(),
         "checked_out_on": row.checked_out_on.isoformat() if row.checked_out_on else None,
     }
+
+
+def _bed_for(db, room, bed_id):
+    """The bed to put a student on: the one asked for, else the first free one."""
+    beds = sync_room_beds(db, room)
+    if bed_id:
+        bed = next((b for b in beds if b.id == bed_id), None)
+        if bed is None:
+            raise HTTPException(404, "That bed is not in this room.")
+        if bed.status != "available":
+            raise HTTPException(409, f"Bed {bed.bed_code} is not available ({bed.status}).")
+        return bed
+    bed = next((b for b in beds if b.status == "available"), None)
+    if bed is None:
+        raise HTTPException(409, "This room is full.")
+    return bed
+
+
+def _room_fee_plan(room, block):
+    return room.fee_plan_id or block.fee_plan_id
 
 
 def allocate(db, institution_id, user, room_id, data):
@@ -215,36 +422,240 @@ def allocate(db, institution_id, user, room_id, data):
     if not room.active or not block.active:
         raise HTTPException(409, "This room is not available.")
     member, _account = tuition_service._student(db, institution.id, data.member_id)
+    if data.gender:
+        member.gender = data.gender
     if db.query(CampusHostelAllocation).filter_by(member_id=member.id, status="active").first():
         raise HTTPException(409, "This student already has a hostel room.")
+    check_gender_policy(block, member)
     if _occupancy(db, room.id) >= room.capacity:
         raise HTTPException(409, "This room is full.")
+    bed = _bed_for(db, room, data.bed_id)
     row = CampusHostelAllocation(
         institution_id=institution.id,
         room_id=room.id,
+        bed_id=bed.id,
         member_id=member.id,
         status="active",
         checked_in_on=_today(institution),
+        security_deposit=tuition_service.money(data.security_deposit) if data.security_deposit is not None else None,
+        handover_items=[item.strip() for item in data.handover_items if item.strip()],
         created_by=user.id,
     )
     db.add(row)
+    occupy_bed(bed, member.id)
     db.flush()
-    row.fee_assignment_id = _assign_fee(db, institution, user, member, block.fee_plan_id, f"Hostel · {block.name}")
-    institution_svc.audit(db, institution.id, user, "hostel.allocated", f"member {member.id} → {block.name} / {room.number}")
+    row.fee_assignment_id = _assign_fee(db, institution, user, member, _room_fee_plan(room, block), f"Hostel · {block.name}")
+    institution_svc.audit(db, institution.id, user, "hostel.allocated", f"member {member.id} → {block.name} / {room.number} / {bed.bed_code}")
     institution_svc.save(db)
     return allocation_dict(db, row)
 
 
+def transfer(db, institution_id, user, allocation_id, data):
+    """Move a resident to another bed in one transaction: free the old bed, take the new one,
+    end the old allocation as 'transferred', open the new one and log the move."""
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS, lock=True)
+    old = db.query(CampusHostelAllocation).filter_by(id=allocation_id, institution_id=institution.id).with_for_update().first()
+    if not old:
+        raise HTTPException(404, "Allocation not found.")
+    if old.status != "active":
+        raise HTTPException(409, "Only a current allocation can be transferred.")
+    if data.bed_id:
+        bed = db.query(CampusHostelBed).filter_by(id=data.bed_id).with_for_update().first()
+        target = db.get(CampusHostelRoom, bed.room_id) if bed else None
+        room = _room(db, institution, target.id) if target else None
+        if not room:
+            raise HTTPException(404, "Bed not found.")
+    else:
+        room = _room(db, institution, data.room_id)
+        bed = None
+    block = db.get(CampusHostelBlock, room.block_id)
+    if not room.active or not block.active:
+        raise HTTPException(409, "That room is not available.")
+    member = db.get(InstitutionMember, old.member_id)
+    check_gender_policy(block, member)
+    bed = _bed_for(db, room, bed.id if bed else None)
+    if old.bed_id == bed.id:
+        raise HTTPException(409, "The student is already in that bed.")
+    from_bed = db.get(CampusHostelBed, old.bed_id) if old.bed_id else None
+    # Order matters: the old allocation must stop being 'active' before the new one starts,
+    # because the database allows one active allocation per student.
+    old.status = "transferred"
+    old.checked_out_on = _today(institution)
+    if from_bed is not None:
+        free_bed(from_bed)
+    db.flush()
+    new = CampusHostelAllocation(
+        institution_id=institution.id,
+        room_id=room.id,
+        bed_id=bed.id,
+        member_id=old.member_id,
+        fee_assignment_id=old.fee_assignment_id,  # the fee follows the student; Finance adjusts if the tier differs
+        security_deposit=old.security_deposit,
+        handover_items=list(old.handover_items or []),
+        status="active",
+        checked_in_on=_today(institution),
+        created_by=user.id,
+    )
+    db.add(new)
+    occupy_bed(bed, old.member_id)
+    db.flush()
+    db.add(
+        CampusHostelTransfer(
+            institution_id=institution.id,
+            member_id=old.member_id,
+            from_allocation_id=old.id,
+            to_allocation_id=new.id,
+            from_bed_id=old.bed_id,
+            to_bed_id=bed.id,
+            reason=data.reason.strip(),
+            transferred_by=user.id,
+        )
+    )
+    institution_svc.audit(db, institution.id, user, "hostel.transferred", f"member {old.member_id}: {block.name} / {room.number} / {bed.bed_code}")
+    institution_svc.save(db)
+    return allocation_dict(db, new)
+
+
+def transfer_history(db, institution_id, user, member_id=None):
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS)
+    query = db.query(CampusHostelTransfer).filter_by(institution_id=institution.id)
+    if member_id:
+        query = query.filter_by(member_id=member_id)
+    out = []
+    for row in query.order_by(CampusHostelTransfer.id.desc()).limit(200).all():
+        out.append(
+            {
+                "id": row.id,
+                "member_id": row.member_id,
+                "student_name": _member_name(db, row.member_id),
+                "from_allocation_id": row.from_allocation_id,
+                "to_allocation_id": row.to_allocation_id,
+                "from_bed_id": row.from_bed_id,
+                "to_bed_id": row.to_bed_id,
+                "reason": row.reason,
+                "created_at": institution_svc.utc(row.created_at).isoformat() if row.created_at else None,
+            }
+        )
+    return out
+
+
+def set_gender(db, institution_id, user, member_id, gender):
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS, lock=True)
+    member, _account = tuition_service._student(db, institution.id, member_id)
+    active = db.query(CampusHostelAllocation).filter_by(member_id=member.id, status="active").first()
+    if active:
+        room = db.get(CampusHostelRoom, active.room_id)
+        block = db.get(CampusHostelBlock, room.block_id)
+        previous, member.gender = member.gender, gender
+        try:
+            check_gender_policy(block, member)
+        except HTTPException:
+            member.gender = previous
+            raise
+    member.gender = gender
+    institution_svc.audit(db, institution.id, user, "hostel.gender_recorded", f"member {member.id}")
+    institution_svc.save(db)
+    return {"member_id": member.id, "gender": member.gender}
+
+
+# ------------------------------------------------------- clearance, vacate
+
+
+def _clearance_row(db, institution, allocation_id):
+    return db.query(CampusHostelClearance).filter_by(allocation_id=allocation_id, institution_id=institution.id).first()
+
+
+def clearance_dict(row, blockers):
+    return {
+        "allocation_id": row.allocation_id if row else None,
+        "key_returned": bool(row.key_returned) if row else False,
+        "room_inspected": bool(row.room_inspected) if row else False,
+        "damage_charges": tuition_service.number(row.damage_charges) if row else 0.0,
+        "damage_settled": bool(row.damage_settled) if row else False,
+        "finance_dues_cleared": bool(row.finance_dues_cleared) if row else False,
+        "dues_balance": tuition_service.number(row.dues_balance) if row else 0.0,
+        "note": row.note if row else "",
+        "cleared_by": row.cleared_by if row else None,
+        "vacated_at": institution_svc.utc(row.vacated_at).isoformat() if row and row.vacated_at else None,
+        "blockers": blockers,
+        "ready": not blockers,
+    }
+
+
+def _blockers(db, institution, allocation, row):
+    """Why this resident cannot be vacated yet. Dues are recomputed from Finance every time."""
+    out = []
+    if not row or not row.key_returned:
+        out.append("The room key has not been returned.")
+    if not row or not row.room_inspected:
+        out.append("The room has not been inspected.")
+    if row and tuition_service.money(row.damage_charges) > 0 and not row.damage_settled:
+        out.append("Damage charges are not settled.")
+    dues = fee_dues(db, institution, allocation)
+    if dues > 0:
+        out.append(f"Finance shows {dues} still due on the hostel fee.")
+    if db.query(CampusHostelPass).filter_by(member_id=allocation.member_id, status="checked_out").first():
+        out.append("The student is out on a gate pass. Check them in first.")
+    return out, dues
+
+
+def save_clearance(db, institution_id, user, allocation_id, data):
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS, lock=True)
+    allocation = db.query(CampusHostelAllocation).filter_by(id=allocation_id, institution_id=institution.id).with_for_update().first()
+    if not allocation:
+        raise HTTPException(404, "Allocation not found.")
+    if allocation.status != "active":
+        raise HTTPException(409, "This allocation has already ended.")
+    row = _clearance_row(db, institution, allocation.id)
+    if row is None:
+        row = CampusHostelClearance(institution_id=institution.id, allocation_id=allocation.id)
+        db.add(row)
+    row.key_returned = data.key_returned
+    row.room_inspected = data.room_inspected
+    row.damage_charges = tuition_service.money(data.damage_charges)
+    row.damage_settled = data.damage_settled
+    row.note = data.note.strip()
+    row.cleared_by = user.id
+    blockers, dues = _blockers(db, institution, allocation, row)
+    row.dues_balance = dues
+    row.finance_dues_cleared = dues <= 0
+    institution_svc.audit(db, institution.id, user, "hostel.clearance_saved", f"allocation #{allocation.id}")
+    institution_svc.save(db)
+    return clearance_dict(row, blockers)
+
+
+def get_clearance(db, institution_id, user, allocation_id):
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS)
+    allocation = db.query(CampusHostelAllocation).filter_by(id=allocation_id, institution_id=institution.id).first()
+    if not allocation:
+        raise HTTPException(404, "Allocation not found.")
+    row = _clearance_row(db, institution, allocation.id)
+    blockers, _dues = _blockers(db, institution, allocation, row)
+    return clearance_dict(row, blockers)
+
+
 def checkout(db, institution_id, user, allocation_id):
+    """Vacate: only after the checklist is complete and Finance shows nothing due."""
     institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS, lock=True)
     row = db.query(CampusHostelAllocation).filter_by(id=allocation_id, institution_id=institution.id).with_for_update().first()
     if not row:
         raise HTTPException(404, "Allocation not found.")
     if row.status != "active":
         raise HTTPException(409, "This allocation has already ended.")
-    row.status = "ended"
+    clearance = _clearance_row(db, institution, row.id)
+    blockers, dues = _blockers(db, institution, row, clearance)
+    if blockers:
+        raise HTTPException(409, "Checkout is blocked: " + " ".join(blockers))
+    clearance.dues_balance = dues
+    clearance.finance_dues_cleared = True
+    clearance.cleared_by = user.id
+    clearance.vacated_at = _now()
+    row.status = "vacated"
     row.checked_out_on = _today(institution)
-    institution_svc.audit(db, institution.id, user, "hostel.checked_out", f"allocation #{row.id}")
+    bed = db.get(CampusHostelBed, row.bed_id) if row.bed_id else None
+    if bed is not None:
+        free_bed(bed)
+    institution_svc.audit(db, institution.id, user, "hostel.vacated", f"allocation #{row.id}")
     institution_svc.save(db)
     return allocation_dict(db, row)
 
@@ -269,17 +680,38 @@ def occupancy(db, institution_id, user):
 # ----------------------------------------------------------------- passes
 
 
+def is_overdue(row, now=None):
+    """OVERDUE is derived, never stored: still out (checked_out) and past the expected return."""
+    return row.status == "checked_out" and institution_svc.utc(row.returns_at) < (now or _now())
+
+
+def effective_status(row, now=None):
+    return "overdue" if is_overdue(row, now) else row.status
+
+
+def _iso(value):
+    return institution_svc.utc(value).isoformat() if value else None
+
+
 def pass_dict(db, row):
+    now = _now()
     return {
         "id": row.id,
         "member_id": row.member_id,
         "student_name": _member_name(db, row.member_id),
         "kind": row.kind,
         "reason": row.reason,
+        "destination": row.destination or "",
         "leaves_at": institution_svc.utc(row.leaves_at).isoformat(),
         "returns_at": institution_svc.utc(row.returns_at).isoformat(),
-        "status": row.status,
+        "status": effective_status(row, now),
+        "is_overdue": is_overdue(row, now),
+        "guardian_verified": bool(row.guardian_verified),
+        "guardian_verified_at": _iso(row.guardian_verified_at),
+        "actual_out_at": _iso(row.actual_out_at),
+        "actual_in_at": _iso(row.actual_in_at),
         "decided_by": row.decided_by,
+        "approved_by": row.decided_by if row.status in ("approved", "checked_out", "checked_in", "returned") else None,
         "decided_at": institution_svc.utc(row.decided_at).isoformat() if row.decided_at else None,
         "decision_note": row.decision_note,
         "returned_at": institution_svc.utc(row.returned_at).isoformat() if row.returned_at else None,
@@ -293,7 +725,11 @@ def list_passes(db, institution_id, user, status=None, student_user_id=None, lim
     if member is None or member.role not in institution_svc.HOSTEL_STAFF:
         learner = member if member is not None and member.role == "student" else _learner_member(db, institution, user, student_user_id)
         query = query.filter(CampusHostelPass.member_id == learner.id)
-    if status:
+    if status == "overdue":
+        query = query.filter(CampusHostelPass.status == "checked_out", CampusHostelPass.returns_at < _now())
+    elif status == "checked_out":
+        query = query.filter(CampusHostelPass.status == "checked_out", CampusHostelPass.returns_at >= _now())
+    elif status:
         query = query.filter(CampusHostelPass.status == status)
     query = query.order_by(CampusHostelPass.leaves_at.desc(), CampusHostelPass.id.desc())
     if member is not None and member.role == "warden":
@@ -319,7 +755,7 @@ def create_pass(db, institution_id, user, data):
         db.query(CampusHostelPass)
         .filter(
             CampusHostelPass.member_id == member.id,
-            CampusHostelPass.status.in_(("pending", "approved")),
+            CampusHostelPass.status.in_(("pending", "approved", "checked_out")),
             CampusHostelPass.leaves_at < data.returns_at.astimezone(timezone.utc),
             CampusHostelPass.returns_at > data.leaves_at.astimezone(timezone.utc),
         )
@@ -332,6 +768,7 @@ def create_pass(db, institution_id, user, data):
         member_id=member.id,
         kind=data.kind,
         reason=data.reason.strip(),
+        destination=data.destination.strip(),
         leaves_at=data.leaves_at.astimezone(timezone.utc),
         returns_at=data.returns_at.astimezone(timezone.utc),
         status="pending",
@@ -394,17 +831,84 @@ def decide_pass(db, institution_id, user, pass_id, approve, data):
     return pass_dict(db, row)
 
 
-def mark_returned(db, institution_id, user, pass_id):
+def verify_guardian(db, institution_id, user, pass_id):
+    """Staff record that the guardian was contacted and agreed. Required before home leave or vacation."""
+    institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF, lock=True)
+    row = _pass(db, institution, pass_id)
+    _require_pass_decider(db, actor, row)
+    if row.status not in ("pending", "approved"):
+        raise HTTPException(409, "Guardian verification applies to a pending or approved pass.")
+    row.guardian_verified = True
+    row.guardian_verified_by = user.id
+    row.guardian_verified_at = _now()
+    institution_svc.audit(db, institution.id, user, "hostel.pass_guardian_verified", f"#{row.id}")
+    institution_svc.save(db)
+    return pass_dict(db, row)
+
+
+GUARDIAN_REQUIRED = ("home_leave", "vacation")
+
+
+def gate_out(db, institution_id, user, pass_id):
+    """The student walks out: approved -> checked_out. Roll call marks them on leave from here."""
     institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF, lock=True)
     row = _pass(db, institution, pass_id)
     _require_pass_decider(db, actor, row)
     if row.status != "approved":
+        raise HTTPException(409, "Only an approved pass can be checked out.")
+    if row.kind in GUARDIAN_REQUIRED and not row.guardian_verified:
+        raise HTTPException(409, "Verify the guardian before this student leaves.")
+    row.status = "checked_out"
+    row.actual_out_at = _now()
+    from app.services import campus_hostel_rollcall
+
+    campus_hostel_rollcall.sync_on_leave(db, institution, row.member_id)
+    institution_svc.audit(db, institution.id, user, "hostel.pass_checked_out", f"#{row.id}")
+    institution_svc.save(db)
+    return pass_dict(db, row)
+
+
+def gate_in(db, institution_id, user, pass_id):
+    """The student is back: checked_out (or overdue) -> checked_in."""
+    institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF, lock=True)
+    row = _pass(db, institution, pass_id)
+    _require_pass_decider(db, actor, row)
+    if row.status != "checked_out":
+        raise HTTPException(409, "Only a student who is out can be checked in.")
+    row.status = "checked_in"
+    row.actual_in_at = _now()
+    row.returned_at = row.actual_in_at  # pre-H1 consumers read returned_at
+    institution_svc.audit(db, institution.id, user, "hostel.pass_checked_in", f"#{row.id}")
+    institution_svc.save(db)
+    return pass_dict(db, row)
+
+
+def mark_returned(db, institution_id, user, pass_id):
+    """Pre-H1 close. An approved pass that never went through the gate becomes 'returned';
+    one that did is checked in."""
+    institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF, lock=True)
+    row = _pass(db, institution, pass_id)
+    _require_pass_decider(db, actor, row)
+    if row.status == "checked_out":
+        return gate_in(db, institution_id, user, pass_id)
+    if row.status != "approved":
         raise HTTPException(409, "Only approved passes can be marked returned.")
     row.status = "returned"
-    row.returned_at = datetime.now(timezone.utc)
+    row.returned_at = _now()
     institution_svc.audit(db, institution.id, user, "hostel.pass_returned", f"#{row.id}")
     institution_svc.save(db)
     return pass_dict(db, row)
+
+
+def out_member_ids(db, institution_id, member_ids=None):
+    """Residents currently out on a gate pass (stored checked_out, so overdue students still count as away)."""
+    member_ids = None if member_ids is None else list(member_ids)
+    if member_ids == []:
+        return set()
+    query = db.query(CampusHostelPass.member_id).filter_by(institution_id=institution_id, status="checked_out")
+    if member_ids is not None:
+        query = query.filter(CampusHostelPass.member_id.in_(member_ids))
+    return {row[0] for row in query.all()}
 
 
 # --------------------------------------------------------------- visitors
@@ -418,6 +922,7 @@ def visitor_dict(db, row):
         "visitor_name": row.visitor_name,
         "relation": row.relation,
         "phone": row.phone,
+        "id_proof_type": row.id_proof_type or "",
         "checked_in_at": institution_svc.utc(row.checked_in_at).isoformat(),
         "checked_out_at": institution_svc.utc(row.checked_out_at).isoformat() if row.checked_out_at else None,
     }
@@ -446,6 +951,7 @@ def log_visitor(db, institution_id, user, data):
         visitor_name=data.visitor_name.strip(),
         relation=data.relation.strip(),
         phone=data.phone.strip(),
+        id_proof_type=data.id_proof_type or "",
         checked_in_at=datetime.now(timezone.utc),
         recorded_by=user.id,
     )

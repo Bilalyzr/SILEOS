@@ -371,6 +371,16 @@ from .campus_hostel import (  # noqa: F401
     CampusHostelAllocation,
     CampusHostelPass,
     CampusHostelVisitor,
+    CampusHostelBed,
+    CampusHostelClearance,
+    CampusHostelTransfer,
+    CampusHostelRollCall,
+    CampusHostelRollCallEntry,
+    CampusHostelMessMenu,
+    CampusHostelMealPlan,
+    CampusHostelGuestMeal,
+    CampusHostelMessRebate,
+    CampusHostelComplaint,
 )
 from .tuition_collection import TuitionInvoice, TuitionOnlineOrder  # noqa: F401
 from .runtime import RuntimeJob, RuntimeRun  # noqa: F401

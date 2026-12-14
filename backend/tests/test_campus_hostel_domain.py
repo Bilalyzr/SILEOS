@@ -1,0 +1,506 @@
+"""Hostel domain (H1): beds, gender policy, transfers, clearance, gate passes, roll call, mess, complaints."""
+import importlib.util
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from sqlalchemy import create_engine, inspect, text
+
+from app.models.campus_operations import ParentLinkRequest
+from app.models.institution import InstitutionMember
+
+ROOT = "/api/v1/institutions"
+
+
+def _load(name, filename):
+    versions = Path(__file__).parents[1] / "alembic/versions"
+    spec = importlib.util.spec_from_file_location(name, versions / filename)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_migration_0057_backfills_beds_for_a_database_that_already_has_allocations():
+    m42, m57 = _load("m42", "0042_campus_hostel.py"), _load("m57", "0057_hostel_domain.py")
+    engine = create_engine("sqlite://")
+    with engine.begin() as c:
+        for name in ("institutions", "users", "tuition_fee_plans", "tuition_fee_assignments"):
+            c.exec_driver_sql(f"CREATE TABLE {name} (id INTEGER PRIMARY KEY)")
+        c.exec_driver_sql("CREATE TABLE institution_members (id INTEGER PRIMARY KEY)")
+        m42.op = Operations(MigrationContext.configure(c))
+        m42.upgrade()
+        c.exec_driver_sql("INSERT INTO institutions (id) VALUES (1)")
+        c.exec_driver_sql("INSERT INTO users (id) VALUES (1)")
+        for member in (1, 2, 3):
+            c.exec_driver_sql(f"INSERT INTO institution_members (id) VALUES ({member})")
+        c.exec_driver_sql("INSERT INTO campus_hostel_blocks (id, institution_id, name, created_by) VALUES (1, 1, 'A', 1)")
+        c.exec_driver_sql("INSERT INTO campus_hostel_rooms (id, block_id, number, capacity) VALUES (1, 1, '101', 2), (2, 1, '102', 1)")
+        c.exec_driver_sql(
+            "INSERT INTO campus_hostel_allocations (id, institution_id, room_id, member_id, status, checked_in_on, created_by)"
+            " VALUES (1, 1, 1, 1, 'active', '2026-01-01', 1), (2, 1, 1, 2, 'active', '2026-01-01', 1), (3, 1, 2, 3, 'ended', '2026-01-01', 1)"
+        )
+        m57.op = Operations(MigrationContext.configure(c))
+        m57.upgrade()
+        beds = c.execute(text("SELECT room_id, bed_code, status, current_member_id FROM campus_hostel_beds ORDER BY id")).fetchall()
+        assert [(b[0], b[1]) for b in beds] == [(1, "B1"), (1, "B2"), (2, "B1")]
+        assert [b[2] for b in beds] == ["occupied", "occupied", "available"]
+        attached = c.execute(text("SELECT id, bed_id FROM campus_hostel_allocations ORDER BY id")).fetchall()
+        assert attached[0][1] and attached[1][1] and attached[0][1] != attached[1][1] and attached[2][1] is None
+        # the database itself refuses a second active allocation on one bed
+        with pytest.raises(Exception):
+            c.exec_driver_sql(
+                "INSERT INTO campus_hostel_allocations (institution_id, room_id, member_id, status, checked_in_on, created_by, bed_id)"
+                f" VALUES (1, 1, 3, 'active', '2026-01-02', 1, {attached[0][1]})"
+            )
+
+
+# ------------------------------------------------------------------ fixtures
+
+from app.models.campus_hostel import (  # noqa: E402
+    CampusHostelAllocation,
+    CampusHostelBed,
+    CampusHostelPass,
+    CampusHostelTransfer,
+)
+from sqlalchemy.exc import IntegrityError  # noqa: E402
+
+
+@pytest.fixture
+def campus(client, as_user, make_user, db):
+    owner = make_user(role="instructor", email="h1-owner@example.org")
+    as_user(owner)
+    iid = client.post(ROOT, json={"name": "H1 College", "academic_year": "2026-27", "timezone": "Asia/Kolkata"}).json()["id"]
+    people = {"warden": make_user(role="instructor", email="h1-warden@example.org"), "finance": make_user(role="instructor", email="h1-finance@example.org"), "other_warden": make_user(role="instructor", email="h1-warden2@example.org")}
+    students = [make_user(email=f"h1-student-{n}@example.org") for n in range(5)]
+    parent = make_user(role="parent", email="h1-parent@example.org")
+    members = {}
+    for account, role in [(people["warden"], "warden"), (people["finance"], "finance"), (people["other_warden"], "warden")] + [(s, "student") for s in students]:
+        member = InstitutionMember(institution_id=iid, user_id=account.id, role=role, status="active", department="")
+        db.add(member)
+        db.flush()
+        members[account.id] = member
+    db.add(ParentLinkRequest(parent_user_id=parent.id, student_user_id=students[0].id, status="approved"))
+    db.commit()
+    return SimpleNamespace(
+        owner=owner, warden=people["warden"], finance=people["finance"], other_warden=people["other_warden"], students=students, parent=parent, iid=iid,
+        warden_member=members[people["warden"].id], other_warden_member=members[people["other_warden"].id], finance_member=members[people["finance"].id],
+        sm=[members[s.id] for s in students], base=f"{ROOT}/{iid}/hostel",
+    )
+
+
+def make_block(client, c, name="Block A", gender="any", fee="24000.00", rooms=None, warden=True):
+    rooms = rooms or [{"number": "101", "floor": "1", "room_type": "double", "capacity": 2}, {"number": "102", "floor": "1", "room_type": "single", "capacity": 1}]
+    out = client.post(f"{c.base}/blocks", json={"name": name, "gender": gender, "fee_amount": fee, "warden_member_id": c.warden_member.id if warden else None, "rooms": rooms, "curfew_time": "21:30", "total_floors": 3})
+    assert out.status_code == 201, out.text
+    return out.json()
+
+
+def put(client, c, room, student_index, **extra):
+    return client.post(f"{c.base}/rooms/{room}/allocations", json={"member_id": c.sm[student_index].id, **extra})
+
+
+def future(hours=2, length=6):
+    start = datetime.now(timezone.utc) + timedelta(hours=hours)
+    return start.isoformat(), (start + timedelta(hours=length)).isoformat()
+
+
+# -------------------------------------------------------- beds and allocation
+
+
+def test_a_block_comes_with_beds_and_the_new_fields(client, campus):
+    block = make_block(client, campus, rooms=[{"number": "101", "capacity": 3, "ac_type": "ac", "amenities": ["wifi", "fan"]}])
+    room = block["rooms"][0]
+    assert [b["bed_code"] for b in room["beds"]] == ["B1", "B2", "B3"] and {b["status"] for b in room["beds"]} == {"available"}
+    assert room["ac_type"] == "ac" and room["amenities"] == ["wifi", "fan"]
+    assert block["gender_type"] == "COED" and block["curfew_time"] == "21:30" and block["total_floors"] == 3
+    assert client.post(f"{campus.base}/blocks", json={"name": "Bad", "curfew_time": "25:99"}).status_code == 422
+
+
+def test_a_bed_cannot_be_double_booked_in_the_app_or_the_database(client, campus, db):
+    block = make_block(client, campus)
+    room = block["rooms"][0]
+    first = put(client, campus, room["id"], 0)
+    assert first.status_code == 201 and first.json()["bed_code"] == "B1" and first.json()["status"] == "active"
+    bed_id = first.json()["bed_id"]
+    taken = put(client, campus, room["id"], 1, bed_id=bed_id)
+    assert taken.status_code == 409 and "not available" in taken.json()["detail"]
+    assert put(client, campus, room["id"], 0).status_code == 409  # one bed per student
+    second = put(client, campus, room["id"], 1)
+    assert second.json()["bed_code"] == "B2"
+    # Even a writer that skips the service cannot create a second active allocation on the bed.
+    db.add(CampusHostelAllocation(institution_id=campus.iid, room_id=room["id"], bed_id=bed_id, member_id=campus.sm[2].id, status="active", checked_in_on=date.today(), created_by=campus.owner.id))
+    with pytest.raises(IntegrityError):
+        db.flush()
+    db.rollback()
+
+
+def test_shrinking_and_growing_a_room_keeps_beds_in_step(client, campus):
+    block = make_block(client, campus, rooms=[{"number": "101", "capacity": 3}])
+    room = block["rooms"][0]
+    put(client, campus, room["id"], 0)
+    grown = client.put(f"{campus.base}/blocks/{block['id']}/rooms", json={"rooms": [{"number": "101", "capacity": 4}]}).json()
+    assert len(grown["rooms"][0]["beds"]) == 4
+    shrunk = client.put(f"{campus.base}/blocks/{block['id']}/rooms", json={"rooms": [{"number": "101", "capacity": 1}]}).json()
+    beds = shrunk["rooms"][0]["beds"]
+    assert len(beds) == 1 and beds[0]["status"] == "occupied"  # the occupied bed is the one that stays
+
+
+# ------------------------------------------------------------- gender policy
+
+
+def test_block_gender_policy(client, campus):
+    boys = make_block(client, campus, "Boys", gender="male")["rooms"][0]["id"]
+    girls = make_block(client, campus, "Girls", gender="female")["rooms"][0]["id"]
+    staff = make_block(client, campus, "Staff", gender="staff")["rooms"][0]["id"]
+    coed = make_block(client, campus, "Coed", gender="any")["rooms"][0]["id"]
+    unknown = put(client, campus, boys, 0)
+    assert unknown.status_code == 422 and "gender" in unknown.json()["detail"]  # unknown is refused, never silently allowed
+    assert put(client, campus, boys, 0, gender="female").status_code == 409  # does not match, and the refused attempt records nothing
+    assert put(client, campus, girls, 0).status_code == 422  # still unknown
+    assert client.put(f"{campus.base}/residents/{campus.sm[0].id}/gender", json={"gender": "female"}).json()["gender"] == "female"
+    assert put(client, campus, girls, 0).status_code == 201
+    assert put(client, campus, boys, 1, gender="male").status_code == 201
+    assert put(client, campus, staff, 2, gender="male").status_code == 409
+    assert put(client, campus, coed, 2).status_code == 201  # coed needs no gender on file
+    assert client.put(f"{campus.base}/residents/{campus.sm[3].id}/gender", json={"gender": "male"}).json()["gender"] == "male"
+
+
+def test_changing_a_block_policy_cannot_strand_current_residents(client, campus):
+    block = make_block(client, campus, "Mixed", gender="any")
+    put(client, campus, block["rooms"][0]["id"], 0, gender="female")
+    wrong = client.patch(f"{campus.base}/blocks/{block['id']}", json={"gender": "male"})
+    assert wrong.status_code == 409
+    assert client.patch(f"{campus.base}/blocks/{block['id']}", json={"gender": "female"}).status_code == 200
+
+
+# ------------------------------------------------------------------ transfer
+
+
+def test_transfer_is_atomic_and_logged(client, campus, db):
+    a = make_block(client, campus, "A", rooms=[{"number": "101", "capacity": 1}])
+    b = make_block(client, campus, "B", rooms=[{"number": "201", "capacity": 1}])
+    allocation = put(client, campus, a["rooms"][0]["id"], 0).json()
+    other = put(client, campus, b["rooms"][0]["id"], 1)
+    assert other.status_code == 201
+    # The target is full: nothing changes.
+    refused = client.post(f"{campus.base}/allocations/{allocation['id']}/transfer", json={"room_id": b["rooms"][0]["id"], "reason": "noise"})
+    assert refused.status_code == 409
+    assert db.get(CampusHostelAllocation, allocation["id"]).status == "active"
+    assert db.query(CampusHostelBed).filter_by(id=allocation["bed_id"]).one().status == "occupied"
+    # Free the target and move.
+    client.put(f"{campus.base}/blocks/{b['id']}/rooms", json={"rooms": [{"number": "201", "capacity": 2}]})
+    moved = client.post(f"{campus.base}/allocations/{allocation['id']}/transfer", json={"room_id": b["rooms"][0]["id"], "reason": "Closer to lab"})
+    assert moved.status_code == 200, moved.text
+    new = moved.json()
+    assert new["block_name"] == "B" and new["status"] == "active" and new["fee_assignment_id"] == allocation["fee_assignment_id"]
+    db.expire_all()
+    assert db.get(CampusHostelAllocation, allocation["id"]).status == "transferred"
+    assert db.get(CampusHostelBed, allocation["bed_id"]).status == "available" and db.get(CampusHostelBed, allocation["bed_id"]).current_member_id is None
+    assert db.get(CampusHostelBed, new["bed_id"]).status == "occupied"
+    history = client.get(f"{campus.base}/transfers", params={"member_id": campus.sm[0].id}).json()
+    assert len(history) == 1 and history[0]["reason"] == "Closer to lab" and history[0]["from_allocation_id"] == allocation["id"] and history[0]["to_allocation_id"] == new["id"]
+    assert db.query(CampusHostelAllocation).filter_by(member_id=campus.sm[0].id, status="active").count() == 1
+    assert client.post(f"{campus.base}/allocations/{allocation['id']}/transfer", json={"room_id": b["rooms"][0]["id"]}).status_code == 409  # already transferred
+
+
+def test_transfer_respects_gender_policy(client, campus):
+    coed = make_block(client, campus, "Coed", rooms=[{"number": "1", "capacity": 1}])
+    girls = make_block(client, campus, "Girls", gender="female", rooms=[{"number": "2", "capacity": 1}])
+    allocation = put(client, campus, coed["rooms"][0]["id"], 0, gender="male").json()
+    refused = client.post(f"{campus.base}/allocations/{allocation['id']}/transfer", json={"room_id": girls["rooms"][0]["id"]})
+    assert refused.status_code == 409
+
+
+# --------------------------------------------------------- clearance, vacate
+
+
+def test_checkout_needs_the_checklist_and_finance_clearance(client, campus, db, monkeypatch):
+    from app.services import campus_hostel as hostel
+
+    block = make_block(client, campus)
+    allocation = put(client, campus, block["rooms"][0]["id"], 0).json()
+    out = f"{campus.base}/allocations/{allocation['id']}"
+    blocked = client.post(f"{out}/checkout")
+    assert blocked.status_code == 409 and "key" in blocked.json()["detail"] and "inspected" in blocked.json()["detail"]
+    assert "due" in blocked.json()["detail"]  # the 24000 hostel fee is unpaid: Finance says so, computed on the server
+    saved = client.put(f"{out}/clearance", json={"key_returned": True, "room_inspected": True, "damage_charges": "500", "damage_settled": False, "finance_dues_cleared": True}) 
+    assert saved.status_code == 422  # the client cannot assert dues are cleared: unknown field
+    saved = client.put(f"{out}/clearance", json={"key_returned": True, "room_inspected": True, "damage_charges": "500"}).json()
+    assert saved["ready"] is False and saved["finance_dues_cleared"] is False and saved["dues_balance"] == 24000.0
+    assert any("Damage" in b for b in saved["blockers"]) and any("Finance" in b for b in saved["blockers"])
+    # Finance reads, nothing is written to the ledger.
+    from app.models.tuition import TuitionLedgerEntry
+
+    ledger_before = db.query(TuitionLedgerEntry).count()
+    monkeypatch.setattr(hostel, "fee_dues", lambda *a, **k: hostel.ZERO)  # Finance now shows nothing due
+    cleared = client.put(f"{out}/clearance", json={"key_returned": True, "room_inspected": True, "damage_charges": "500", "damage_settled": True}).json()
+    assert cleared["ready"] is True and cleared["finance_dues_cleared"] is True
+    done = client.post(f"{out}/checkout")
+    assert done.status_code == 200 and done.json()["status"] == "vacated" and done.json()["checked_out_on"]
+    assert db.query(TuitionLedgerEntry).count() == ledger_before
+    db.expire_all()
+    assert db.get(CampusHostelBed, allocation["bed_id"]).status == "available"
+    assert client.get(f"{out}/clearance").json()["vacated_at"]
+    assert client.post(f"{out}/checkout").status_code == 409
+    # The bed can be given to someone else.
+    assert put(client, campus, block["rooms"][0]["id"], 1).json()["bed_code"] == "B1"
+
+
+def test_a_student_out_on_a_gate_pass_cannot_be_vacated(client, campus, as_user, monkeypatch):
+    from app.services import campus_hostel as hostel
+
+    monkeypatch.setattr(hostel, "fee_dues", lambda *a, **k: hostel.ZERO)
+    block = make_block(client, campus)
+    allocation = put(client, campus, block["rooms"][0]["id"], 0).json()
+    leaves, returns = future()
+    as_user(campus.students[0])
+    pass_id = client.post(f"{campus.base}/passes", json={"reason": "Home", "kind": "day_outing", "leaves_at": leaves, "returns_at": returns}).json()["id"]
+    as_user(campus.owner)
+    client.post(f"{campus.base}/passes/{pass_id}/approve", json={})
+    client.post(f"{campus.base}/passes/{pass_id}/check-out")
+    client.put(f"{campus.base}/allocations/{allocation['id']}/clearance", json={"key_returned": True, "room_inspected": True})
+    refused = client.post(f"{campus.base}/allocations/{allocation['id']}/checkout")
+    assert refused.status_code == 409 and "gate pass" in refused.json()["detail"]
+    client.post(f"{campus.base}/passes/{pass_id}/check-in")
+    assert client.post(f"{campus.base}/allocations/{allocation['id']}/checkout").status_code == 200
+
+
+# ------------------------------------------------------------------ gate pass
+
+
+def test_gate_pass_lifecycle_overdue_is_derived(client, campus, as_user, db):
+    block = make_block(client, campus)
+    put(client, campus, block["rooms"][0]["id"], 0)
+    leaves, returns = future()
+    as_user(campus.students[0])
+    created = client.post(f"{campus.base}/passes", json={"reason": "Family function", "kind": "home_leave", "destination": "Madurai", "leaves_at": leaves, "returns_at": returns})
+    assert created.status_code == 201 and created.json()["destination"] == "Madurai" and created.json()["guardian_verified"] is False
+    pass_id = created.json()["id"]
+    as_user(campus.owner)
+    assert client.post(f"{campus.base}/passes/{pass_id}/check-out").status_code == 409  # not approved yet
+    client.post(f"{campus.base}/passes/{pass_id}/approve", json={})
+    gate = client.post(f"{campus.base}/passes/{pass_id}/check-out")
+    assert gate.status_code == 409 and "guardian" in gate.json()["detail"].lower()  # home leave needs the guardian first
+    assert client.post(f"{campus.base}/passes/{pass_id}/verify-guardian").json()["guardian_verified"] is True
+    out = client.post(f"{campus.base}/passes/{pass_id}/check-out").json()
+    assert out["status"] == "checked_out" and out["actual_out_at"] and out["is_overdue"] is False and out["approved_by"] == campus.owner.id
+    assert client.post(f"{campus.base}/passes/{pass_id}/check-out").status_code == 409
+    # Time passes: the stored status is still checked_out, the reported one is overdue.
+    row = db.get(CampusHostelPass, pass_id)
+    row.returns_at = datetime.now(timezone.utc) - timedelta(minutes=5)
+    db.commit()
+    listed = client.get(f"{campus.base}/passes", params={"status": "overdue"}).json()
+    assert [p["id"] for p in listed] == [pass_id] and listed[0]["status"] == "overdue" and listed[0]["is_overdue"] is True
+    assert client.get(f"{campus.base}/passes", params={"status": "checked_out"}).json() == []
+    db.expire_all()
+    assert db.get(CampusHostelPass, pass_id).status == "checked_out"
+    back = client.post(f"{campus.base}/passes/{pass_id}/check-in").json()
+    assert back["status"] == "checked_in" and back["actual_in_at"] and back["is_overdue"] is False
+    assert client.post(f"{campus.base}/passes/{pass_id}/check-in").status_code == 409
+
+
+def test_the_old_return_endpoint_still_works(client, campus, as_user):
+    block = make_block(client, campus)
+    put(client, campus, block["rooms"][0]["id"], 0)
+    leaves, returns = future()
+    as_user(campus.students[0])
+    pass_id = client.post(f"{campus.base}/passes", json={"reason": "Errand", "leaves_at": leaves, "returns_at": returns}).json()["id"]
+    as_user(campus.owner)
+    client.post(f"{campus.base}/passes/{pass_id}/approve", json={})
+    assert client.post(f"{campus.base}/passes/{pass_id}/return").json()["status"] == "returned"
+
+
+# ------------------------------------------------------------------- roll call
+
+
+def _approve_and_send_out(client, campus, as_user, student_index, kind="day_outing"):
+    leaves, returns = future()
+    as_user(campus.students[student_index])
+    pass_id = client.post(f"{campus.base}/passes", json={"reason": "Outing", "kind": kind, "leaves_at": leaves, "returns_at": returns}).json()["id"]
+    as_user(campus.owner)
+    client.post(f"{campus.base}/passes/{pass_id}/approve", json={})
+    return pass_id
+
+
+def test_roll_call_marks_students_out_on_a_pass_as_on_leave(client, campus, as_user):
+    block = make_block(client, campus, rooms=[{"number": "101", "capacity": 3}])
+    for i in range(3):
+        put(client, campus, block["rooms"][0]["id"], i)
+    pass_id = _approve_and_send_out(client, campus, as_user, 0)
+    session = client.post(f"{campus.base}/roll-calls", json={"block_id": block["id"], "session_type": "evening"})
+    assert session.status_code == 201
+    call = session.json()
+    assert call["unmarked"] == 3
+    # Sent out after the session is open: the sync still reaches it.
+    client.post(f"{campus.base}/passes/{pass_id}/check-out")
+    call = client.get(f"{campus.base}/roll-calls/{call['id']}").json()
+    away = next(e for e in call["entries"] if e["member_id"] == campus.sm[0].id)
+    assert away["status"] == "on_leave" and away["auto"] is True and call["unmarked"] == 2
+    # The warden cannot mark a student who is out as present.
+    clash = client.put(f"{campus.base}/roll-calls/{call['id']}/entries", json={"entries": [{"member_id": campus.sm[0].id, "status": "present"}]})
+    assert clash.status_code == 409 and "gate pass" in clash.json()["detail"]
+    assert client.post(f"{campus.base}/roll-calls/{call['id']}/lock").status_code == 409  # two still unmarked
+    marked = client.put(f"{campus.base}/roll-calls/{call['id']}/entries", json={"entries": [{"member_id": campus.sm[1].id, "status": "present"}, {"member_id": campus.sm[2].id, "status": "late", "remarks": "Bus"}]})
+    assert marked.status_code == 200 and marked.json()["unmarked"] == 0
+    locked = client.post(f"{campus.base}/roll-calls/{call['id']}/lock").json()
+    assert locked["locked"] is True and locked["locked_by"] == campus.owner.id
+    assert client.put(f"{campus.base}/roll-calls/{call['id']}/entries", json={"entries": [{"member_id": campus.sm[1].id, "status": "absent"}]}).status_code == 409
+    again = client.post(f"{campus.base}/roll-calls", json={"block_id": block["id"], "session_type": "evening"}).json()
+    assert again["id"] == call["id"]  # one session per block, day and type
+    assert client.post(f"{campus.base}/roll-calls", json={"block_id": block["id"], "session_type": "morning", "call_date": "2999-01-01"}).status_code == 422
+
+
+def test_a_warden_takes_roll_only_for_its_own_block(client, campus, as_user):
+    mine = make_block(client, campus, "Mine")
+    other = make_block(client, campus, "Other", warden=False)
+    as_user(campus.warden)
+    assert client.post(f"{campus.base}/roll-calls", json={"block_id": mine["id"], "session_type": "morning"}).status_code == 201
+    as_user(campus.other_warden)
+    assert client.post(f"{campus.base}/roll-calls", json={"block_id": mine["id"], "session_type": "night_curfew"}).status_code == 403
+    assert client.post(f"{campus.base}/roll-calls", json={"block_id": other["id"], "session_type": "night_curfew"}).status_code == 201  # no warden set: open
+
+
+# ------------------------------------------------------------------------ mess
+
+
+def test_mess_headcount_subtracts_students_out_and_adds_guests(client, campus, as_user, db):
+    block = make_block(client, campus, rooms=[{"number": "101", "capacity": 4}])
+    for i in range(4):
+        put(client, campus, block["rooms"][0]["id"], i)
+    for index, diet in enumerate(["veg", "veg", "non_veg"]):  # the fourth resident has no plan
+        assert client.put(f"{campus.base}/mess/plans/{campus.sm[index].id}", json={"diet_type": diet}).status_code == 200
+    assert client.put(f"{campus.base}/mess/plans/{campus.sm[4].id}", json={"diet_type": "veg"}).status_code == 409  # not a resident
+    base = client.get(f"{campus.base}/mess/headcount").json()
+    assert base["on_plan"] == 3 and base["no_plan"] == 1 and base["away"] == 0
+    assert base["meals"]["lunch"]["veg"] == 2 and base["meals"]["lunch"]["non_veg"] == 1 and base["meals"]["lunch"]["total"] == 3
+    pass_id = _approve_and_send_out(client, campus, as_user, 0)
+    client.post(f"{campus.base}/passes/{pass_id}/check-out")
+    assert client.post(f"{campus.base}/mess/guests", json={"meal": "dinner", "guests": 4, "note": "Parents' day"}).status_code == 201
+    after = client.get(f"{campus.base}/mess/headcount").json()
+    assert after["away"] == 1 and after["meals"]["lunch"]["veg"] == 1 and after["meals"]["lunch"]["total"] == 2
+    assert after["meals"]["dinner"]["guests"] == 4 and after["meals"]["dinner"]["total"] == 6 and after["basis"] == "checked_out"
+    # An overdue student is still away.
+    row = db.get(CampusHostelPass, pass_id)
+    row.returns_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    db.commit()
+    assert client.get(f"{campus.base}/mess/headcount").json()["away"] == 1
+    as_user(campus.students[1])
+    assert client.get(f"{campus.base}/mess/headcount").status_code == 403
+
+
+def test_menu_plan_and_rebates_are_scoped(client, campus, as_user):
+    block = make_block(client, campus)
+    put(client, campus, block["rooms"][0]["id"], 0)
+    put(client, campus, block["rooms"][0]["id"], 1)
+    days = [{"day_of_week": d, "breakfast": "Idli", "lunch": "Meals", "snacks": "Tea", "dinner": "Chapati"} for d in range(7)]
+    assert client.put(f"{campus.base}/mess/menu", json={"days": days}).status_code == 200
+    as_user(campus.students[0])
+    menu = client.get(f"{campus.base}/mess/menu").json()
+    assert len(menu) == 7 and menu[0]["lunch"] == "Meals"
+    assert client.put(f"{campus.base}/mess/menu", json={"days": days}).status_code == 403
+    rebate = client.post(f"{campus.base}/mess/rebates", json={"from_date": "2026-12-20", "to_date": "2026-12-25", "reason": "Home"})
+    assert rebate.status_code == 201 and rebate.json()["status"] == "pending"
+    assert client.post(f"{campus.base}/mess/rebates", json={"from_date": "2026-12-22", "to_date": "2026-12-23"}).status_code == 409
+    assert client.post(f"{campus.base}/mess/rebates", json={"from_date": "2026-12-25", "to_date": "2026-12-20"}).status_code == 422
+    assert len(client.get(f"{campus.base}/mess/rebates").json()) == 1
+    assert client.get(f"{campus.base}/mess/me").json()["rebates"][0]["id"] == rebate.json()["id"]
+    as_user(campus.students[1])
+    assert client.get(f"{campus.base}/mess/rebates").json() == []  # another resident sees none of it
+    as_user(campus.finance)
+    assert len(client.get(f"{campus.base}/mess/rebates").json()) == 1  # Finance reads it
+    assert client.post(f"{campus.base}/mess/rebates/{rebate.json()['id']}/approve", json={}).status_code == 403  # and cannot decide it
+    as_user(campus.warden)
+    assert client.post(f"{campus.base}/mess/rebates/{rebate.json()['id']}/reject", json={}).status_code == 422
+    assert client.post(f"{campus.base}/mess/rebates/{rebate.json()['id']}/approve", json={"note": "ok"}).json()["status"] == "approved"
+    assert client.post(f"{campus.base}/mess/rebates/{rebate.json()['id']}/approve", json={}).status_code == 409
+
+
+# ------------------------------------------------------------------ complaints
+
+
+def test_complaints_sla_assignment_and_bed_maintenance(client, campus, as_user, db):
+    block = make_block(client, campus, rooms=[{"number": "101", "capacity": 2}])
+    room = block["rooms"][0]
+    allocation = put(client, campus, room["id"], 0).json()
+    as_user(campus.students[0])
+    raised = client.post(f"{campus.base}/complaints", json={"category": "plumbing", "title": "Tap leaks", "priority": "critical", "room_id": 99999})
+    assert raised.status_code == 201, raised.text
+    complaint = raised.json()
+    assert complaint["room_id"] == room["id"] and complaint["status"] == "open" and complaint["sla_breached"] is False  # room is theirs, not the one they typed
+    hours = (datetime.fromisoformat(complaint["sla_due_at"]) - datetime.now(timezone.utc)).total_seconds() / 3600
+    assert 3.9 < hours <= 4.0  # critical: 4 hours
+    assert client.post(f"{campus.base}/complaints", json={"category": "other", "title": "Bed broken", "blocks_bed": True, "bed_id": allocation["bed_id"]}).status_code == 403
+    as_user(campus.students[1])
+    assert client.get(f"{campus.base}/complaints").json() == []  # another resident sees none of it
+    as_user(campus.warden)
+    assert len(client.get(f"{campus.base}/complaints").json()) == 1
+    assert client.post(f"{campus.base}/complaints/{complaint['id']}/status", json={"status": "in_progress"}).status_code == 409  # assign first
+    assert client.post(f"{campus.base}/complaints/{complaint['id']}/assign", json={"member_id": campus.sm[0].id}).status_code == 422  # a student cannot be assigned
+    as_user(campus.owner)
+    assigned = client.post(f"{campus.base}/complaints/{complaint['id']}/assign", json={"member_id": campus.warden_member.id}).json()
+    assert assigned["status"] == "assigned" and assigned["assigned_to"] == campus.warden_member.id
+    as_user(campus.other_warden)
+    assert client.post(f"{campus.base}/complaints/{complaint['id']}/status", json={"status": "in_progress"}).status_code == 403
+    as_user(campus.warden)
+    assert client.post(f"{campus.base}/complaints/{complaint['id']}/status", json={"status": "in_progress"}).json()["status"] == "in_progress"
+    assert client.post(f"{campus.base}/complaints/{complaint['id']}/status", json={"status": "resolved"}).status_code == 422  # needs a note
+    done = client.post(f"{campus.base}/complaints/{complaint['id']}/status", json={"status": "resolved", "note": "Washer replaced"}).json()
+    assert done["status"] == "resolved" and done["resolved_at"]
+    assert client.post(f"{campus.base}/complaints/{complaint['id']}/status", json={"status": "closed"}).json()["status"] == "closed"
+    # SLA breach is derived from the clock.
+    from app.models.campus_hostel import CampusHostelComplaint
+
+    late = client.post(f"{campus.base}/complaints", json={"category": "electrical", "title": "Fan dead", "priority": "high", "room_id": room["id"]}).json()
+    row = db.get(CampusHostelComplaint, late["id"])
+    row.sla_due_at = datetime.now(timezone.utc) - timedelta(hours=1)
+    db.commit()
+    assert client.get(f"{campus.base}/complaints", params={"status": "overdue"}).json()[0]["sla_breached"] is True
+    # A maintenance ticket takes a free bed out of service until it is resolved.
+    free_bed = next(b for b in client.get(f"{campus.base}/blocks").json()[0]["rooms"][0]["beds"] if b["status"] == "available")
+    held = client.post(f"{campus.base}/complaints", json={"category": "maintenance", "title": "Broken frame", "room_id": room["id"], "bed_id": free_bed["id"], "blocks_bed": True}).json()
+    db.expire_all()
+    assert db.get(CampusHostelBed, free_bed["id"]).status == "maintenance" and db.get(CampusHostelBed, free_bed["id"]).maintenance_complaint_id == held["id"]
+    assert put(client, campus, room["id"], 1).status_code == 409  # no usable bed left
+    occupied = client.post(f"{campus.base}/complaints", json={"category": "maintenance", "title": "Bed check", "room_id": room["id"], "bed_id": allocation["bed_id"], "blocks_bed": True})
+    assert occupied.status_code == 409
+    client.post(f"{campus.base}/complaints/{held['id']}/assign", json={"member_id": campus.warden_member.id})
+    client.post(f"{campus.base}/complaints/{held['id']}/status", json={"status": "in_progress"})
+    client.post(f"{campus.base}/complaints/{held['id']}/status", json={"status": "resolved", "note": "Frame fixed"})
+    db.expire_all()
+    assert db.get(CampusHostelBed, free_bed["id"]).status == "available"
+    assert put(client, campus, room["id"], 1).status_code == 201
+
+
+# ------------------------------------------------------------------------ RBAC
+
+
+def test_roles_are_scoped(client, campus, as_user):
+    block = make_block(client, campus)
+    allocation = put(client, campus, block["rooms"][0]["id"], 0).json()
+    mine = f"{campus.base}/allocations/{allocation['id']}"
+    staff_only = [
+        ("post", f"{mine}/transfer", {"room_id": block["rooms"][1]["id"]}),
+        ("put", f"{mine}/clearance", {}),
+        ("get", f"{mine}/clearance", None),
+        ("get", f"{campus.base}/transfers", None),
+        ("post", f"{campus.base}/roll-calls", {"block_id": block["id"], "session_type": "morning"}),
+        ("get", f"{campus.base}/mess/headcount", None),
+        ("put", f"{campus.base}/mess/plans/{campus.sm[0].id}", {}),
+        ("put", f"{campus.base}/residents/{campus.sm[0].id}/gender", {"gender": "male"}),
+    ]
+    for actor in (campus.students[0], campus.finance, campus.parent):
+        as_user(actor)
+        for method, url, body in staff_only:
+            response = getattr(client, method)(url, **({"json": body} if body is not None else {}))
+            assert response.status_code in (403, 404), (actor.email, method, url, response.status_code)
+    as_user(campus.finance)
+    assert client.get(f"{campus.base}/blocks").status_code == 200  # read-only block and fee view
+    assert client.post(f"{campus.base}/rooms/{block['rooms'][1]['id']}/allocations", json={"member_id": campus.sm[1].id}).status_code == 403
+    as_user(campus.parent)
+    assert client.get(f"{campus.base}/mess/menu").status_code == 200
+    as_user(campus.students[0])
+    me = client.get(f"{campus.base}/me").json()
+    assert me["resident"] is True and me["allocation"]["bed_code"] == "B1"

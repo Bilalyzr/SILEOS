@@ -84,7 +84,7 @@ def test_block_rooms_fee_plan_and_roles(hostel_campus, client, as_user, db):
     assert client.get(f"{ROOT}/{campus.iid}/hostel/blocks").status_code == 403
 
 
-def test_allocate_capacity_fee_rooms_and_checkout(hostel_campus, client, as_user, db):
+def test_allocate_capacity_fee_rooms_and_checkout(hostel_campus, client, as_user, db, monkeypatch):
     campus = hostel_campus
     block = _block(client, campus).json()
     rooms = {r["number"]: r["id"] for r in block["rooms"]}
@@ -105,8 +105,15 @@ def test_allocate_capacity_fee_rooms_and_checkout(hostel_campus, client, as_user
     assert client.put(f"{base}/blocks/{block['id']}/rooms", json={"rooms": [{"number": "101", "capacity": 1}, {"number": "102"}]}).status_code == 422
     grown = client.put(f"{base}/blocks/{block['id']}/rooms", json={"rooms": [{"number": "101", "capacity": 3}, {"number": "102", "room_type": "single", "capacity": 1}, {"number": "201", "floor": "2", "room_type": "dormitory", "capacity": 6}]})
     assert grown.status_code == 200 and grown.json()["capacity"] == 10
+    # Checkout now needs the checklist and Finance clearance (the 24000 fee is unpaid here).
+    blocked = client.post(f"{base}/allocations/{first.json()['id']}/checkout")
+    assert blocked.status_code == 409
+    from app.services import campus_hostel as hostel_service
+
+    monkeypatch.setattr(hostel_service, "fee_dues", lambda *a, **k: hostel_service.ZERO)
+    client.put(f"{base}/allocations/{first.json()['id']}/clearance", json={"key_returned": True, "room_inspected": True})
     out = client.post(f"{base}/allocations/{first.json()['id']}/checkout")
-    assert out.json()["status"] == "ended" and out.json()["checked_out_on"]
+    assert out.json()["status"] == "vacated" and out.json()["checked_out_on"]
     assert client.post(f"{base}/allocations/{first.json()['id']}/checkout").status_code == 409
     csv_response = client.get(f"{base}/occupancy.csv")
     assert csv_response.status_code == 200 and csv_response.text.lstrip("\ufeff").startswith("Block,Room,Floor,Type,Capacity,Occupied,Student,Checked in")
