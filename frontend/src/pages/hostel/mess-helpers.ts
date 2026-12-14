@@ -1,5 +1,6 @@
 /** Pure helpers for the mess screens. */
-import type { DietType, Meal, MessHeadcount, MessMenuDay } from "@/api/campus-hostel";
+import type {
+  MessRebate, DietType, Meal, MessHeadcount, MessMenuDay } from "@/api/campus-hostel";
 
 export const MEALS: readonly Meal[] = ["breakfast", "lunch", "snacks", "dinner"];
 export const MEAL_LABEL: Record<Meal, string> = { breakfast: "Breakfast", lunch: "Lunch", snacks: "Snacks", dinner: "Dinner" };
@@ -27,3 +28,15 @@ export const fullWeek = (days: readonly MessMenuDay[]): MessMenuDay[] =>
 export const rebateDays = (from: string, to: string): number => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
 
 export const average = (ratings: readonly number[]): number | null => (ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null);
+
+/** What happened to the Finance credit for an approved rebate, in words for the table. */
+export function creditText(r: MessRebate): { text: string; tone: string } | null {
+  if (r.status !== "approved") return null;
+  const money = (n: number | null) => (n === null ? "" : n.toLocaleString("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }));
+  switch (r.credit_status) {
+    case "posted": return { text: `Credited ${money(r.credited)}${r.amount !== null && r.credited !== null && r.credited < r.amount ? ` of ${money(r.amount)} (all that was owed)` : ""}`, tone: "text-emerald-800" };
+    case "no_account": return { text: "No hostel fee account to credit", tone: "text-amber-800" };
+    case "nothing_due": return { text: "Nothing was owed, so no credit", tone: "text-ink-700" };
+    default: return { text: "Not credited", tone: "text-amber-800" };
+  }
+}

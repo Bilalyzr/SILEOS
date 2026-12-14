@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { hostelApi } from "@/api/campus-hostel";
 import { CampusOsError, CampusOsLoading } from "@/components/institutions/CampusOsPrimitives";
 import { ComplaintsTab } from "./ComplaintsTab";
-import { DayScholarCard } from "./DayScholarCard";
+import { ApplyForHostel } from "./ApplyForHostel";
 import { MessTab } from "./MessTab";
 import { PassesTab } from "./PassesTab";
 import { RoomCard } from "./RoomCard";
@@ -15,7 +15,7 @@ export function StudentHostel({ iid }: { iid: number }) {
   const me = useQuery({ queryKey: ["hostel", "me", iid], queryFn: () => hostelApi.me(iid) });
   if (me.isLoading) return <CampusOsLoading label="Loading your hostel" />;
   if (me.isError || !me.data) return <CampusOsError message="Your hostel details could not be loaded." retry={() => void me.refetch()} />;
-  if (!me.data.resident) return <DayScholarCard />;
+  if (!me.data.resident) return <ApplyForHostel iid={iid} onAllocated={() => void me.refetch()} />;
   return (
     <div className="space-y-4">
       <div role="tablist" aria-label="My hostel" className="flex flex-wrap gap-1">

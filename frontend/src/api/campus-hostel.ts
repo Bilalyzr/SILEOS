@@ -401,6 +401,26 @@ export interface MessRebate {
   decided_by: number | null;
   decided_at: string | null;
   decision_note: string;
+  /** Set on approval: days x the flat mess rate. */
+  amount: number | null;
+  credited: number | null;
+  credit_status: "none" | "posted" | "no_account" | "nothing_due";
+}
+
+export interface HostelApplication {
+  id: number;
+  member_id: number;
+  student_name: string | null;
+  preferred_block_id: number | null;
+  preferred_block_name: string | null;
+  room_type: "any" | "single" | "shared";
+  reason: string;
+  status: "pending" | "approved" | "rejected" | "withdrawn";
+  decided_by: number | null;
+  decided_at: string | null;
+  decision_note: string;
+  allocation_id: number | null;
+  created_at: string | null;
 }
 
 export interface MealCount extends Record<DietType, number> {
@@ -562,6 +582,17 @@ export const hostelApi = {
     (await api.get<MessFeedback[]>(`${root(id)}/mess/feedback`, { params })).data,
   giveFeedback: async (id: number, data: { meal: Meal; rating: number; comment?: string; meal_date?: string }) =>
     (await api.post<MessFeedback>(`${root(id)}/mess/feedback`, data)).data,
+  messRate: async (id: number) => (await api.get<{ mess_rate_per_day: number | null }>(`${root(id)}/mess/rate`)).data,
+  setMessRate: async (id: number, rate: number) => (await api.put<{ mess_rate_per_day: number | null }>(`${root(id)}/mess/rate`, { mess_rate_per_day: rate })).data,
+  applications: async (id: number, status?: HostelApplication["status"]) => (await api.get<HostelApplication[]>(`${root(id)}/applications`, { params: { status } })).data,
+  applicationBlocks: async (id: number) => (await api.get<{ id: number; name: string; gender_type: string }[]>(`${root(id)}/applications/blocks`)).data,
+  myApplications: async (id: number) => (await api.get<HostelApplication[]>(`${root(id)}/applications/me`)).data,
+  apply: async (id: number, data: { preferred_block_id?: number; room_type: HostelApplication["room_type"]; reason: string }) =>
+    (await api.post<HostelApplication>(`${root(id)}/applications`, data)).data,
+  withdrawApplication: async (id: number, applicationId: number) => (await api.post<HostelApplication>(`${root(id)}/applications/${applicationId}/withdraw`)).data,
+  approveApplication: async (id: number, applicationId: number, data: { room_id: number; bed_id?: number; gender?: MemberGender; note?: string }) =>
+    (await api.post<HostelApplication>(`${root(id)}/applications/${applicationId}/approve`, data)).data,
+  rejectApplication: async (id: number, applicationId: number, note: string) => (await api.post<HostelApplication>(`${root(id)}/applications/${applicationId}/reject`, { note })).data,
   messMe: async (id: number, studentUserId?: number) =>
     (await api.get<MessMe>(`${root(id)}/mess/me`, { params: { student_user_id: studentUserId } })).data,
   guestMeals: async (id: number, day?: string) => (await api.get<GuestMeal[]>(`${root(id)}/mess/guests`, { params: { day } })).data,

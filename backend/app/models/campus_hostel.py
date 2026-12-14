@@ -275,7 +275,20 @@ class CampusHostelMessRebate(Base):
     decided_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     decided_at = Column(DateTime(timezone=True), nullable=True)
     decision_note = Column(String(300), nullable=False, default="")
+    # Set on approval: days x the flat mess rate, and what was actually credited to the hostel fee.
+    amount = Column(MONEY, nullable=True)
+    credited = Column(MONEY, nullable=True)
+    credit_status = Column(String(16), nullable=False, default="none")  # none | posted | no_account | nothing_due
+    adjustment_id = Column(Integer, ForeignKey("tuition_adjustments.id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class CampusHostelSettings(Base):
+    """Per-campus hostel settings. One row per institution."""
+
+    __tablename__ = "campus_hostel_settings"
+    institution_id = Column(Integer, ForeignKey("institutions.id"), primary_key=True)
+    mess_rate_per_day = Column(MONEY, nullable=True)
 
 
 class CampusHostelMessFeedback(Base):
@@ -290,4 +303,22 @@ class CampusHostelMessFeedback(Base):
     meal = Column(String(12), nullable=False)
     rating = Column(Integer, nullable=False)
     comment = Column(String(300), nullable=False, default="")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class CampusHostelApplication(Base):
+    """A student's request for a hostel bed. Approval allocates the bed in the same transaction."""
+
+    __tablename__ = "campus_hostel_applications"
+    id = Column(Integer, primary_key=True)
+    institution_id = Column(Integer, ForeignKey("institutions.id"), nullable=False, index=True)
+    member_id = Column(Integer, ForeignKey("institution_members.id"), nullable=False, index=True)
+    preferred_block_id = Column(Integer, ForeignKey("campus_hostel_blocks.id"), nullable=True)
+    room_type = Column(String(10), nullable=False, default="any")  # any | single | shared
+    reason = Column(String(300), nullable=False, default="")
+    status = Column(String(12), nullable=False, default="pending", index=True)  # pending | approved | rejected | withdrawn
+    decided_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    decided_at = Column(DateTime(timezone=True), nullable=True)
+    decision_note = Column(String(300), nullable=False, default="")
+    allocation_id = Column(Integer, ForeignKey("campus_hostel_allocations.id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.campus_hostel import (
+    ApplicationApprove,
+    ApplicationCreate,
     BedBlock,
     ClearanceSave,
     ComplaintAssign,
@@ -17,6 +19,7 @@ from app.schemas.campus_hostel import (
     ManualPassCreate,
     GuestMealCreate,
     MealPlanSet,
+    MessRate,
     MenuPut,
     PassDecision,
     PlanBulk,
@@ -26,6 +29,7 @@ from app.schemas.campus_hostel import (
     TransferCreate,
 )
 from app.services import campus_hostel as hostel
+from app.services import campus_hostel_applications as applications
 from app.services import campus_hostel_dashboard as dashboard
 from app.services import campus_hostel_directory as directory
 from app.services import campus_hostel_complaints as complaints
@@ -80,6 +84,41 @@ def residents(institution_id: int, db: Session = Depends(get_db), user=Current):
 @router.get(P + "/dashboard")
 def hostel_dashboard(institution_id: int, days: int = Query(default=7), db: Session = Depends(get_db), user=Current):
     return dashboard.dashboard(db, institution_id, user, days)
+
+
+@router.get(P + "/applications")
+def applications_list(institution_id: int, status: str | None = Query(default=None, pattern="^(pending|approved|rejected|withdrawn)$"), db: Session = Depends(get_db), user=Current):
+    return applications.listing(db, institution_id, user, status)
+
+
+@router.post(P + "/applications", status_code=201)
+def application_create(institution_id: int, data: ApplicationCreate, db: Session = Depends(get_db), user=Current):
+    return applications.create(db, institution_id, user, data)
+
+
+@router.get(P + "/applications/blocks")
+def application_blocks(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return applications.block_choices(db, institution_id, user)
+
+
+@router.get(P + "/applications/me")
+def applications_mine(institution_id: int, student_user_id: int | None = Query(default=None, gt=0), db: Session = Depends(get_db), user=Current):
+    return applications.mine(db, institution_id, user, student_user_id)
+
+
+@router.post(P + "/applications/{application_id}/withdraw")
+def application_withdraw(institution_id: int, application_id: int, db: Session = Depends(get_db), user=Current):
+    return applications.withdraw(db, institution_id, user, application_id)
+
+
+@router.post(P + "/applications/{application_id}/approve")
+def application_approve(institution_id: int, application_id: int, data: ApplicationApprove, db: Session = Depends(get_db), user=Current):
+    return applications.approve(db, institution_id, user, application_id, data)
+
+
+@router.post(P + "/applications/{application_id}/reject")
+def application_reject(institution_id: int, application_id: int, data: PassDecision, db: Session = Depends(get_db), user=Current):
+    return applications.reject(db, institution_id, user, application_id, data.note)
 
 
 @router.get(P + "/archive")
@@ -219,6 +258,16 @@ def mess_guest_create(institution_id: int, data: GuestMealCreate, db: Session = 
 @router.get(P + "/mess/headcount")
 def mess_headcount(institution_id: int, day: date | None = None, block_id: int | None = Query(default=None, gt=0), db: Session = Depends(get_db), user=Current):
     return mess.headcount(db, institution_id, user, day, block_id)
+
+
+@router.get(P + "/mess/rate")
+def mess_rate(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return mess.get_rate(db, institution_id, user)
+
+
+@router.put(P + "/mess/rate")
+def mess_rate_set(institution_id: int, data: MessRate, db: Session = Depends(get_db), user=Current):
+    return mess.set_rate(db, institution_id, user, data.mess_rate_per_day)
 
 
 @router.get(P + "/mess/rebates")

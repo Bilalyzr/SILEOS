@@ -381,6 +381,8 @@ from .campus_hostel import (  # noqa: F401
     CampusHostelGuestMeal,
     CampusHostelMessRebate,
     CampusHostelMessFeedback,
+    CampusHostelSettings,
+    CampusHostelApplication,
     CampusHostelComplaint,
 )
 from .tuition_collection import TuitionInvoice, TuitionOnlineOrder  # noqa: F401

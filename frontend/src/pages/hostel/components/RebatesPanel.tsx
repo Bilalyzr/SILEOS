@@ -8,13 +8,19 @@ import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { errorMessage, formatDate } from "@/components/institutions/CampusOsPrimitives";
 import { useRebates, useRefreshHostel } from "../hostel-queries";
-import { rebateDays } from "../mess-helpers";
+import { rebateDays, creditText } from "../mess-helpers";
+import { MessRateBar } from "./MessRateBar";
 import { RejectDialog } from "./RejectDialog";
 
 /**
- * Approve or reject rebate requests. Approval records the decision. It does not post a credit to Finance:
- * there is no mess rate to price the days at, so approved rebates are marked "credit not posted".
+ * Approve or reject rebate requests. Approval prices the days at the flat mess rate and credits the resident's
+ * hostel fee (capped at what is still owed); it is refused until a rate is set.
  */
+function CreditCell({ rebate }: { rebate: MessRebate }) {
+  const t = creditText(rebate);
+  return t ? <span className={`text-xs ${t.tone}`}>{t.text}</span> : <>—</>;
+}
+
 export function RebatesPanel({ iid }: { iid: number }) {
   const rebates = useRebates(iid);
   const refresh = useRefreshHostel(iid);
@@ -36,7 +42,7 @@ export function RebatesPanel({ iid }: { iid: number }) {
     { key: "days", header: "Days", render: (r) => <span className="tabular-nums">{rebateDays(r.from_date, r.to_date)}</span>, searchValue: () => "" },
     { key: "reason", header: "Reason", render: (r) => r.reason || "—" },
     { key: "status", header: "Status", render: (r) => <StatusBadge status={r.status} />, searchValue: (r) => r.status },
-    { key: "credit", header: "Finance credit", render: (r) => (r.status === "approved" ? <span className="text-xs text-amber-800">Not posted</span> : "—"), searchValue: () => "" },
+    { key: "credit", header: "Finance credit", render: (r) => <CreditCell rebate={r} />, searchValue: () => "" },
     {
       key: "act", header: "", searchValue: () => "",
       render: (r) => r.status === "pending" && (
@@ -51,8 +57,9 @@ export function RebatesPanel({ iid }: { iid: number }) {
   ];
   return (
     <div className="space-y-2">
+      <MessRateBar iid={iid} />
       <DataTable<MessRebate> columns={columns} rows={rebates.data ?? []} rowKey={(r) => r.id} loading={rebates.isLoading} searchKeys={["student_name", "reason", "status"]} searchPlaceholder="Search rebates…" emptyTitle="No rebate requests" emptyDescription="Residents on long approved leave can request a mess rebate." pageSize={10} />
-      <p className="text-xs text-ink-500">Approving records the decision. Finance applies the credit; this screen does not post it.</p>
+      <p className="text-xs text-ink-500">Approving credits days x the mess rate to the resident&apos;s hostel fee, up to what they still owe.</p>
       <RejectDialog open={!!rejecting} what="rebate" studentName={rejecting?.student_name ?? "resident"} pending={reject.isPending} error={error} onSubmit={(reason) => reject.mutate(reason)} onClose={() => { setRejecting(null); setError(""); }} />
     </div>
   );

@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from sqlalchemy import func
 
 from app.models.campus_hostel import (
+    CampusHostelSettings,
     CampusHostelAllocation,
     CampusHostelBlock,
     CampusHostelGuestMeal,
@@ -234,7 +235,29 @@ def rebate_dict(db, row):
         "decided_by": row.decided_by,
         "decided_at": institution_svc.utc(row.decided_at).isoformat() if row.decided_at else None,
         "decision_note": row.decision_note,
+        "amount": tuition_service.number(row.amount) if row.amount is not None else None,
+        "credited": tuition_service.number(row.credited) if row.credited is not None else None,
+        "credit_status": row.credit_status or "none",
     }
+
+
+def get_rate(db, institution_id, user):
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS)
+    row = db.get(CampusHostelSettings, institution.id)
+    return {"mess_rate_per_day": tuition_service.number(row.mess_rate_per_day) if row and row.mess_rate_per_day is not None else None}
+
+
+def set_rate(db, institution_id, user, rate):
+    """Owner or admin sets the flat mess rate per day that a rebate is priced at."""
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS, lock=True)
+    row = db.get(CampusHostelSettings, institution.id)
+    if row is None:
+        row = CampusHostelSettings(institution_id=institution.id)
+        db.add(row)
+    row.mess_rate_per_day = tuition_service.money(rate)
+    institution_svc.audit(db, institution.id, user, "hostel.mess_rate_set", f"{rate} per day")
+    institution_svc.save(db)
+    return get_rate(db, institution_id, user)
 
 
 def create_rebate(db, institution_id, user, data):
@@ -277,6 +300,32 @@ def list_rebates(db, institution_id, user, status=None, student_user_id=None):
     return [rebate_dict(db, r) for r in query.order_by(CampusHostelMessRebate.id.desc()).limit(200).all()]
 
 
+def _price_and_credit(db, institution, user, row):
+    """Price the rebate at days x the flat mess rate and credit it to the resident's hostel fee.
+
+    No rate set: the approval is refused, so an approved rebate is never silently unpriced. The credit is
+    capped at what is still owed. A resident with no hostel fee account, or nothing due, is approved with
+    the amount recorded and credit_status saying why nothing was credited."""
+    rate = db.get(CampusHostelSettings, institution.id)
+    if rate is None or rate.mess_rate_per_day is None or rate.mess_rate_per_day <= 0:
+        raise HTTPException(409, "Set the mess rate per day before approving rebates.")
+    days = (row.to_date - row.from_date).days + 1
+    row.amount = tuition_service.money(rate.mess_rate_per_day) * days
+    allocation = db.query(CampusHostelAllocation).filter_by(member_id=row.member_id, status="active").first()
+    assignment = db.get(tuition_service.TuitionFeeAssignment, allocation.fee_assignment_id) if allocation and allocation.fee_assignment_id else None
+    if assignment is None:
+        row.credited, row.credit_status = tuition_service.money(0), "no_account"
+        return
+    balance = tuition_service.money(tuition_service._snapshot_for(db, assignment)["balance"])
+    credit = min(row.amount, balance) if balance > 0 else tuition_service.money(0)
+    if credit <= 0:
+        row.credited, row.credit_status = tuition_service.money(0), "nothing_due"
+        return
+    posted = tuition_service.post_policy_adjustment(db, institution, assignment.id, user, "discount", credit, f"Mess rebate {row.from_date} to {row.to_date} (#{row.id})", f"hostel-rebate-{row.id}")
+    row.adjustment_id = posted.get("adjustment_id") or (posted.get("adjustment") or {}).get("id")
+    row.credited, row.credit_status = credit, "posted"
+
+
 def decide_rebate(db, institution_id, user, rebate_id, approve, note=""):
     institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS, lock=True)
     row = db.query(CampusHostelMessRebate).filter_by(id=rebate_id, institution_id=institution.id).with_for_update().first()
@@ -286,6 +335,8 @@ def decide_rebate(db, institution_id, user, rebate_id, approve, note=""):
         raise HTTPException(409, "Only pending requests can be decided.")
     if not approve and not note.strip():
         raise HTTPException(422, "A rejection needs a reason.")
+    if approve:
+        _price_and_credit(db, institution, user, row)
     row.status = "approved" if approve else "rejected"
     row.decided_by, row.decided_at, row.decision_note = user.id, datetime.now(timezone.utc), note.strip()
     institution_svc.audit(db, institution.id, user, f"hostel.rebate_{row.status}", f"#{row.id}")

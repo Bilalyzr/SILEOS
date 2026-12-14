@@ -5,6 +5,7 @@ import { CampusOsPanel } from "@/components/institutions/CampusOsPrimitives";
 import { WorkspaceFrame, useWorkspace, type WorkspaceContext } from "@/pages/campus/workspace-helpers";
 import type { CampusRoleKey } from "@/config/roles";
 import { useArchive, useBlocks, useCandidates, useRefreshHostel, useResidents, useTransfers } from "./hostel-queries";
+import { ApplicationsPanel } from "./components/ApplicationsPanel";
 import { CheckoutPanel } from "./components/CheckoutPanel";
 import { NewAllocation } from "./components/NewAllocation";
 import { TransferHistory } from "./components/TransferHistory";
@@ -12,6 +13,7 @@ import { TransferPanel } from "./components/TransferPanel";
 import { VacatedArchive } from "./components/VacatedArchive";
 
 const TABS = [
+  { id: "applications", label: "Applications" },
   { id: "new", label: "New allocation" },
   { id: "transfer", label: "Room transfers" },
   { id: "checkout", label: "Vacate & checkout" },
@@ -20,7 +22,7 @@ type TabId = (typeof TABS)[number]["id"];
 
 function Page({ ws, role }: { ws: WorkspaceContext; role: CampusRoleKey }) {
   const iid = ws.institutionId;
-  const [tab, setTab] = useState<TabId>("new");
+  const [tab, setTab] = useState<TabId>("applications");
   const blocks = useBlocks(iid);
   const candidates = useCandidates(iid);
   const residents = useResidents(iid);
@@ -37,6 +39,9 @@ function Page({ ws, role }: { ws: WorkspaceContext; role: CampusRoleKey }) {
           </button>
         ))}
       </div>
+      {tab === "applications" && (
+        <CampusOsPanel title="Hostel applications"><ApplicationsPanel iid={iid} blocks={blocks.data ?? []} onAllocated={refresh} /></CampusOsPanel>
+      )}
       {tab === "new" && (
         <CampusOsPanel title="Allocate a bed">
           <NewAllocation iid={iid} blocks={blocks.data ?? []} candidates={candidates.data ?? []} onDone={refresh} />

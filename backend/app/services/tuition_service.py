@@ -911,6 +911,42 @@ def _existing_adjustment(db, institution_id, key, fingerprint):
     }
 
 
+def post_policy_adjustment(db, institution, assignment_id, user, kind, amount, reason, idempotency_key):
+    """Credit an account because a campus policy says so (a mess rebate, say), not because Finance chose to.
+
+    Same ledger posting as record_adjustment, but without the Finance-manager gate or the owner limit: the
+    caller has already checked its own rules. The credit is capped by the caller at the outstanding balance.
+    Posting the same key twice returns the first posting.
+    """
+    institution_id = institution.id
+    assignment = _assignment(db, institution_id, assignment_id, lock=True)
+    amount = money(amount)
+    fingerprint = _payload_hash({"assignment_id": assignment_id, "kind": kind, "amount": str(amount), "reason": reason, "installment_id": None})
+    existing = _existing_adjustment(db, institution_id, idempotency_key, fingerprint)
+    if existing:
+        return existing
+    if assignment.status == "cancelled":
+        raise HTTPException(409, "A cancelled tuition fee account cannot be adjusted.")
+    snapshot = _snapshot_for(db, assignment)
+    if amount > money(snapshot["balance"]):
+        raise HTTPException(422, "The adjustment exceeds the outstanding tuition balance.")
+    adjustment = TuitionAdjustment(
+        institution_id=institution_id, assignment_id=assignment.id, installment_id=None,
+        idempotency_key=idempotency_key, request_hash=fingerprint, kind=kind, amount=amount,
+        reason=reason, status="posted", approved_by=user.id,
+    )
+    with db.begin_nested():
+        db.add(adjustment)
+        db.flush()
+        _allocate_credit(db, assignment, snapshot, amount, entry_type=kind, source=adjustment, user=user, effective_on=local_today(institution), installment_id=None)
+        db.flush()
+        balance_after = money(_snapshot_for(db, assignment)["balance"])
+        assignment.status = "settled" if balance_after == ZERO else "active"
+        institution_svc.audit(db, institution_id, user, f"tuition.{kind}_recorded", f"Account #{assignment.id} · {assignment.currency} {amount} · {reason}")
+        db.flush()
+    return {"replayed": False, "adjustment_id": adjustment.id}
+
+
 def record_adjustment(db, institution_id, assignment_id, user, data, idempotency_key):
     institution, actor = _manager_scope(db, institution_id, user, lock=True)
     assignment = _assignment(db, institution_id, assignment_id, lock=True)

@@ -119,6 +119,10 @@ def ensure_schema():
         "UPDATE users SET role = 'camp_superadmin' WHERE role = 'campus_admin'",
         # Campus hostel domain (migration 0057): new columns on existing tables. The new tables come
         # from create_all; beds are backfilled lazily by services.campus_hostel.sync_room_beds.
+        "ALTER TABLE campus_hostel_mess_rebates ADD COLUMN IF NOT EXISTS amount NUMERIC(13,2)",
+        "ALTER TABLE campus_hostel_mess_rebates ADD COLUMN IF NOT EXISTS credited NUMERIC(13,2)",
+        "ALTER TABLE campus_hostel_mess_rebates ADD COLUMN IF NOT EXISTS credit_status VARCHAR(16) NOT NULL DEFAULT 'none'",
+        "ALTER TABLE campus_hostel_mess_rebates ADD COLUMN IF NOT EXISTS adjustment_id INTEGER",
         "ALTER TABLE campus_hostel_blocks ADD COLUMN IF NOT EXISTS curfew_time VARCHAR(5)",
         "ALTER TABLE campus_hostel_blocks ADD COLUMN IF NOT EXISTS total_floors INTEGER",
         "ALTER TABLE campus_hostel_rooms ADD COLUMN IF NOT EXISTS ac_type VARCHAR(10) NOT NULL DEFAULT 'non_ac'",

@@ -5,10 +5,10 @@ import { hostelApi, type MessRebate } from "@/api/campus-hostel";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { errorMessage, formatDate } from "@/components/institutions/CampusOsPrimitives";
-import { rebateDays } from "../mess-helpers";
+import { creditText, rebateDays } from "../mess-helpers";
 import { todayLocal } from "./student-helpers";
 
-/** Ask for a mess rebate for days away, and see how earlier requests went. The decision is recorded; no credit is posted yet. */
+/** Ask for a mess rebate for days away, and see how earlier requests went. Once approved, the amount is credited to your hostel fee. */
 export function RebateForm({ iid, rebates, onSent }: { iid: number; rebates: readonly MessRebate[]; onSent: () => void }) {
   const [from, setFrom] = useState(todayLocal(1));
   const [to, setTo] = useState(todayLocal(3));
@@ -37,7 +37,7 @@ export function RebateForm({ iid, rebates, onSent }: { iid: number; rebates: rea
         <ul className="divide-y divide-ink-900/10 text-sm">
           {rebates.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <span>{formatDate(r.from_date)} to {formatDate(r.to_date)} <span className="text-ink-500">({rebateDays(r.from_date, r.to_date)} days)</span>{r.decision_note ? ` · ${r.decision_note}` : ""}</span>
+              <span>{formatDate(r.from_date)} to {formatDate(r.to_date)} <span className="text-ink-500">({rebateDays(r.from_date, r.to_date)} days)</span>{r.decision_note ? ` · ${r.decision_note}` : ""}{creditText(r) ? <span className={`block text-xs ${creditText(r)!.tone}`}>{creditText(r)!.text}</span> : null}</span>
               <StatusBadge status={r.status} />
             </li>
           ))}

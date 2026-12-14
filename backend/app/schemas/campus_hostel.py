@@ -177,6 +177,10 @@ class GuestMealCreate(Command):
     note: str = Field(default="", max_length=200)
 
 
+class MessRate(Command):
+    mess_rate_per_day: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+
+
 class RebateCreate(Command):
     from_date: date
     to_date: date
@@ -236,3 +240,16 @@ class ComplaintAssign(Command):
 class ComplaintTransition(Command):
     status: ComplaintStatus
     note: str = Field(default="", max_length=500)
+
+
+class ApplicationCreate(Command):
+    preferred_block_id: int | None = Field(default=None, gt=0)
+    room_type: Literal["any", "single", "shared"] = "any"
+    reason: str = Field(min_length=3, max_length=300)
+
+
+class ApplicationApprove(Command):
+    room_id: int = Field(gt=0)
+    bed_id: int | None = Field(default=None, gt=0)
+    gender: MemberGender | None = None
+    note: str = Field(default="", max_length=300)

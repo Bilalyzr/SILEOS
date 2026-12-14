@@ -431,6 +431,13 @@ def _room_fee_plan(room, block):
 
 def allocate(db, institution_id, user, room_id, data):
     institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS, lock=True)
+    row = allocate_in_transaction(db, institution, user, room_id, data)
+    institution_svc.save(db)
+    return allocation_dict(db, row)
+
+
+def allocate_in_transaction(db, institution, user, room_id, data):
+    """Every allocation rule, with no commit, so a caller (an approved application) can do more in the same transaction."""
     room = _room(db, institution, room_id)
     block = db.get(CampusHostelBlock, room.block_id)
     if not room.active or not block.active:
@@ -460,8 +467,7 @@ def allocate(db, institution_id, user, room_id, data):
     db.flush()
     row.fee_assignment_id = _assign_fee(db, institution, user, member, _room_fee_plan(room, block), f"Hostel · {block.name}")
     institution_svc.audit(db, institution.id, user, "hostel.allocated", f"member {member.id} → {block.name} / {room.number} / {bed.bed_code}")
-    institution_svc.save(db)
-    return allocation_dict(db, row)
+    return row
 
 
 def transfer(db, institution_id, user, allocation_id, data):

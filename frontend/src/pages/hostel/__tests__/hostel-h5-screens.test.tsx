@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { useAuthStore } from "@/store/auth";
 import type { HostelComplaint, HostelDashboard, HostelMe, HostelPass } from "@/api/campus-hostel";
 
-const api = vi.hoisted(() => ({ me: vi.fn(), passes: vi.fn(), approvePass: vi.fn(), gateIn: vi.fn(), complaints: vi.fn(), confirmComplaint: vi.fn(), reopenComplaint: vi.fn(), messMe: vi.fn(), requestRebate: vi.fn(), giveFeedback: vi.fn(), createPass: vi.fn(), raiseComplaint: vi.fn() }));
+const api = vi.hoisted(() => ({ me: vi.fn(), passes: vi.fn(), approvePass: vi.fn(), gateIn: vi.fn(), complaints: vi.fn(), confirmComplaint: vi.fn(), reopenComplaint: vi.fn(), messMe: vi.fn(), requestRebate: vi.fn(), giveFeedback: vi.fn(), createPass: vi.fn(), raiseComplaint: vi.fn(), applicationBlocks: vi.fn(), myApplications: vi.fn(), apply: vi.fn(), withdrawApplication: vi.fn(), messRate: vi.fn(), setMessRate: vi.fn() }));
 vi.mock("@/api/campus-hostel", async (original) => ({ ...(await original<typeof import("@/api/campus-hostel")>()), hostelApi: api }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
@@ -13,6 +13,8 @@ import { KpiStrip } from "@/components/analytics/DashboardCanvas";
 import { PassQueueCard } from "../components/PassQueueCard";
 import { TicketsStripCard } from "../components/TicketsStripCard";
 import { StudentHostel } from "../student/StudentHostel";
+import { creditText } from "../mess-helpers";
+import { MessRateBar } from "../components/MessRateBar";
 import { hasBeds, hasTrend, kpisFrom } from "../dashboard-helpers";
 import { hasSlip, passSteps } from "../student/student-helpers";
 
@@ -34,7 +36,7 @@ const dash: HostelDashboard = {
 const me = (resident: boolean): HostelMe => ({ resident, allocation: resident ? { id: 1, room_id: 2, room_number: "101", block_id: 1, block_name: "Block A", bed_id: 3, bed_code: "B1", member_id: 5, student_name: "Asha", fee_assignment_id: null, security_deposit: null, handover_items: [], status: "active", checked_in_on: "2026-12-01", checked_out_on: null } : null, details: resident ? { block_name: "Block A", floor: "1", room_type: "double", curfew_time: "21:30", warden: { name: "Ravi", email: "w@x.test" }, roommates: ["Meera"], fee_status: "due", fee_balance: 1200 } : null, passes: [] });
 const ticket = (over: Partial<HostelComplaint> = {}): HostelComplaint => ({ id: 4, block_id: 1, block_name: "Block A", category: "plumbing", title: "Leaking tap", description: "", priority: "medium", room_id: 2, room_number: "101", bed_id: null, blocks_bed: false, raised_by: 5, raised_by_name: "Asha", assigned_to: null, assigned_to_name: null, status: "resolved", sla_due_at: "2026-12-20T10:00:00Z", sla_breached: false, resolved_at: null, resolution_note: "Washer replaced", created_at: "2026-12-10T10:00:00Z", ...over });
 
-beforeEach(() => { vi.clearAllMocks(); api.passes.mockResolvedValue([]); api.complaints.mockResolvedValue([]); });
+beforeEach(() => { vi.clearAllMocks(); api.passes.mockResolvedValue([]); api.complaints.mockResolvedValue([]); api.applicationBlocks.mockResolvedValue([{ id: 1, name: "Block A", gender_type: "COED" }]); api.myApplications.mockResolvedValue([]); });
 afterEach(() => cleanup());
 
 describe("hostel dashboard data", () => {
@@ -131,5 +133,55 @@ describe("pass tracker helpers", () => {
     expect(passSteps(pass({ status: "rejected" })).map((s) => s.label)).toEqual(["Requested", "Rejected"]);
     expect(hasSlip(pass({ status: "pending" }))).toBe(false);
     expect(hasSlip(pass({ status: "approved" }))).toBe(true);
+  });
+});
+
+describe("apply for hostel", () => {
+  it("sends an application with the chosen block, room type and reason", async () => {
+    as("camp_student");
+    api.me.mockResolvedValue(me(false));
+    api.apply.mockResolvedValue({ id: 1 });
+    wrap(<StudentHostel iid={1} />);
+    await screen.findByRole("option", { name: /Block A/ });
+    fireEvent.change(screen.getByLabelText("Preferred block"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Room type"), { target: { value: "single" } });
+    fireEvent.change(screen.getByLabelText(/Why do you need/), { target: { value: "Long commute" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply for hostel" }));
+    await waitFor(() => expect(api.apply).toHaveBeenCalledWith(1, { preferred_block_id: 1, room_type: "single", reason: "Long commute" }));
+  });
+  it("shows a waiting application with a withdraw button instead of the form", async () => {
+    as("camp_student");
+    api.me.mockResolvedValue(me(false));
+    api.myApplications.mockResolvedValue([{ id: 9, status: "pending", preferred_block_name: "Block A", room_type: "any", reason: "x", created_at: "2026-12-10T10:00:00Z", decision_note: "" }]);
+    api.withdrawApplication.mockResolvedValue({});
+    wrap(<StudentHostel iid={1} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Withdraw application" }));
+    await waitFor(() => expect(api.withdrawApplication).toHaveBeenCalledWith(1, 9));
+    expect(screen.queryByRole("button", { name: "Apply for hostel" })).toBeNull();
+  });
+});
+
+describe("rebate credit and the mess rate", () => {
+  const rebate = (over: object) => ({ id: 1, member_id: 5, student_name: "A", from_date: "2026-12-20", to_date: "2026-12-25", reason: "", status: "approved", decided_by: 1, decided_at: null, decision_note: "", amount: 3000, credited: 3000, credit_status: "posted", ...over }) as never;
+  it("words each credit outcome, and says nothing for a pending request", () => {
+    expect(creditText(rebate({}))?.text).toContain("Credited");
+    expect(creditText(rebate({ credited: 1000 }))?.text).toContain("all that was owed");
+    expect(creditText(rebate({ credit_status: "no_account", credited: 0 }))?.text).toContain("No hostel fee account");
+    expect(creditText(rebate({ credit_status: "nothing_due", credited: 0 }))?.text).toContain("Nothing was owed");
+    expect(creditText(rebate({ status: "pending" }))).toBeNull();
+  });
+  it("lets an admin set the rate and shows the warden only the value", async () => {
+    api.messRate.mockResolvedValue({ mess_rate_per_day: null }); api.setMessRate.mockResolvedValue({ mess_rate_per_day: 500 });
+    as("camp_admin");
+    wrap(<MessRateBar iid={1} />);
+    expect(await screen.findByText("not set")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Set rate" }));
+    fireEvent.change(screen.getByLabelText("Mess rate per day"), { target: { value: "500" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.setMessRate).toHaveBeenCalledWith(1, 500));
+    cleanup(); as("camp_warden");
+    wrap(<MessRateBar iid={1} />);
+    await screen.findByText("not set");
+    expect(screen.queryByRole("button", { name: "Set rate" })).toBeNull();
   });
 });

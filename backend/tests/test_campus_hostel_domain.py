@@ -412,6 +412,8 @@ def test_menu_plan_and_rebates_are_scoped(client, campus, as_user):
     as_user(campus.finance)
     assert len(client.get(f"{campus.base}/mess/rebates").json()) == 1  # Finance reads it
     assert client.post(f"{campus.base}/mess/rebates/{rebate.json()['id']}/approve", json={}).status_code == 403  # and cannot decide it
+    as_user(campus.owner)
+    client.put(f"{campus.base}/mess/rate", json={"mess_rate_per_day": "100.00"})  # rebates are priced, so approval needs a rate
     as_user(campus.warden)
     assert client.post(f"{campus.base}/mess/rebates/{rebate.json()['id']}/reject", json={}).status_code == 422
     assert client.post(f"{campus.base}/mess/rebates/{rebate.json()['id']}/approve", json={"note": "ok"}).json()["status"] == "approved"
@@ -827,3 +829,98 @@ def test_student_sees_their_room_prints_their_own_pass_and_confirms_a_fix(client
     client.post(f"{campus.base}/complaints/{ticket['id']}/status", json={"status": "resolved", "note": "Tap replaced"})
     as_user(campus.students[0])
     assert client.post(f"{campus.base}/complaints/{ticket['id']}/confirm").json()["status"] == "closed"
+
+
+# ------------------------------------------------------- H5+: priced rebates and applications
+
+
+def _rebate(client, campus, as_user, index=0, start="2026-12-20", end="2026-12-25"):
+    as_user(campus.students[index])
+    out = client.post(f"{campus.base}/mess/rebates", json={"from_date": start, "to_date": end, "reason": "Home"})
+    assert out.status_code == 201, out.text
+    return out.json()["id"]
+
+
+def test_rebate_is_priced_and_credited_to_the_hostel_fee(client, campus, as_user):
+    block = make_block(client, campus, rooms=[{"number": "101", "floor": "1", "capacity": 2}])
+    put(client, campus, block["rooms"][0]["id"], 0)
+    rid = _rebate(client, campus, as_user)
+    as_user(campus.warden)
+    assert client.get(f"{campus.base}/mess/rate").json() == {"mess_rate_per_day": None}
+    refused = client.post(f"{campus.base}/mess/rebates/{rid}/approve", json={})
+    assert refused.status_code == 409 and "mess rate" in refused.json()["detail"]  # never approved unpriced
+    assert client.put(f"{campus.base}/mess/rate", json={"mess_rate_per_day": "500.00"}).status_code == 403  # a warden does not set prices
+    as_user(campus.owner)
+    assert client.put(f"{campus.base}/mess/rate", json={"mess_rate_per_day": "500.00"}).json() == {"mess_rate_per_day": 500.0}
+    assert client.put(f"{campus.base}/mess/rate", json={"mess_rate_per_day": "0"}).status_code == 422
+    as_user(campus.students[0])
+    before = client.get(f"{campus.base}/me").json()["details"]["fee_balance"]
+    as_user(campus.warden)
+    done = client.post(f"{campus.base}/mess/rebates/{rid}/approve", json={}).json()
+    assert done["status"] == "approved" and done["amount"] == 3000.0 and done["credited"] == 3000.0 and done["credit_status"] == "posted"  # 6 days x 500
+    assert client.post(f"{campus.base}/mess/rebates/{rid}/approve", json={}).status_code == 409  # cannot be credited twice
+    as_user(campus.students[0])
+    assert client.get(f"{campus.base}/me").json()["details"]["fee_balance"] == before - 3000.0
+
+
+def test_rebate_credit_is_capped_at_what_is_owed_and_needs_a_fee_account(client, campus, as_user, db):
+    block = make_block(client, campus, fee="1000.00", rooms=[{"number": "101", "floor": "1", "capacity": 2}])
+    put(client, campus, block["rooms"][0]["id"], 0)
+    put(client, campus, block["rooms"][0]["id"], 1)
+    r0, r1 = _rebate(client, campus, as_user, 0), _rebate(client, campus, as_user, 1)
+    as_user(campus.owner)
+    client.put(f"{campus.base}/mess/rate", json={"mess_rate_per_day": "500.00"})
+    db.query(CampusHostelAllocation).filter_by(member_id=campus.sm[1].id).update({"fee_assignment_id": None})
+    db.commit()
+    as_user(campus.warden)
+    capped = client.post(f"{campus.base}/mess/rebates/{r0}/approve", json={}).json()
+    assert capped["amount"] == 3000.0 and capped["credited"] == 1000.0 and capped["credit_status"] == "posted"  # only 1000 was owed
+    none = client.post(f"{campus.base}/mess/rebates/{r1}/approve", json={}).json()
+    assert none["status"] == "approved" and none["credited"] == 0.0 and none["credit_status"] == "no_account"
+
+
+def test_hostel_application_from_apply_to_allocated_bed(client, campus, as_user):
+    block = make_block(client, campus, rooms=[{"number": "101", "floor": "1", "capacity": 1}, {"number": "102", "floor": "1", "capacity": 1}])
+    other = make_block(client, campus, name="Block B", warden=False, rooms=[{"number": "201", "floor": "1", "capacity": 1}])
+    as_user(campus.students[0])
+    assert [b["name"] for b in client.get(f"{campus.base}/applications/blocks").json()] == ["Block A", "Block B"]  # names only, no rooms or fees
+    assert set(client.get(f"{campus.base}/applications/blocks").json()[0]) == {"id", "name", "gender_type"}
+    sent = client.post(f"{campus.base}/applications", json={"preferred_block_id": block["id"], "room_type": "single", "reason": "Long commute"})
+    assert sent.status_code == 201 and sent.json()["status"] == "pending"
+    assert client.post(f"{campus.base}/applications", json={"reason": "again"}).status_code == 409  # one at a time
+    assert len(client.get(f"{campus.base}/applications/me").json()) == 1
+    as_user(campus.students[1])
+    assert client.get(f"{campus.base}/applications").status_code == 403  # students do not browse applications
+    assert client.get(f"{campus.base}/applications/me").json() == []
+    as_user(campus.other_warden)
+    assert client.get(f"{campus.base}/applications").json() == []  # not their block
+    assert client.post(f"{campus.base}/applications/{sent.json()['id']}/approve", json={"room_id": block["rooms"][0]["id"]}).status_code == 403
+    as_user(campus.warden)
+    assert [a["student_name"] is not None for a in client.get(f"{campus.base}/applications").json()] == [True]
+    # approval runs the allocation rules: a full room refuses and leaves the application waiting
+    put(client, campus, block["rooms"][0]["id"], 2)
+    assert client.post(f"{campus.base}/applications/{sent.json()['id']}/approve", json={"room_id": block["rooms"][0]["id"]}).status_code == 409
+    assert client.get(f"{campus.base}/applications", params={"status": "pending"}).json()[0]["id"] == sent.json()["id"]
+    ok = client.post(f"{campus.base}/applications/{sent.json()['id']}/approve", json={"room_id": block["rooms"][1]["id"], "note": "Welcome"})
+    assert ok.status_code == 200 and ok.json()["status"] == "approved" and ok.json()["allocation_id"]
+    as_user(campus.students[0])
+    me = client.get(f"{campus.base}/me").json()
+    assert me["resident"] and me["allocation"]["room_number"] == "102"
+    assert client.post(f"{campus.base}/applications", json={"reason": "more"}).status_code == 409  # already has a bed
+    assert other["id"]
+
+
+def test_application_reject_needs_a_reason_and_withdraw_is_own_only(client, campus, as_user):
+    make_block(client, campus)
+    as_user(campus.students[3])
+    first = client.post(f"{campus.base}/applications", json={"reason": "Distance"}).json()
+    as_user(campus.students[4])
+    mine = client.post(f"{campus.base}/applications", json={"reason": "Safety"}).json()
+    assert client.post(f"{campus.base}/applications/{first['id']}/withdraw").status_code == 403  # not theirs
+    as_user(campus.warden)
+    assert client.post(f"{campus.base}/applications/{first['id']}/reject", json={"note": " "}).status_code == 422
+    assert client.post(f"{campus.base}/applications/{first['id']}/reject", json={"note": "No beds this term"}).json()["status"] == "rejected"
+    assert client.post(f"{campus.base}/applications/{first['id']}/reject", json={"note": "again"}).status_code == 409
+    as_user(campus.students[4])
+    assert client.post(f"{campus.base}/applications/{mine['id']}/withdraw").json()["status"] == "withdrawn"
+    assert client.post(f"{campus.base}/applications", json={"reason": "Reapply"}).status_code == 201  # may apply again

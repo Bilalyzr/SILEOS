@@ -298,6 +298,15 @@ ENDPOINT_AUDIENCE = {
     ("PUT", "/hostel/mess/menu"): "WARDEN_OPS",  # campus_hostel_ops.mess_menu_put
     ("GET", "/hostel/mess/plans"): "HOSTEL_STAFF",  # campus_hostel_ops.mess_plans
     ("PUT", "/hostel/mess/plans"): "WARDEN_OPS",  # campus_hostel_ops.mess_plans_bulk
+    ("GET", "/hostel/applications"): "WARDEN_OPS",  # campus_hostel_ops.applications_list
+    ("POST", "/hostel/applications"): "ANY_MEMBER",  # campus_hostel_ops.application_create (students only)
+    ("GET", "/hostel/applications/blocks"): "ANY_MEMBER",  # campus_hostel_ops.application_blocks (students only)
+    ("GET", "/hostel/applications/me"): "ANY_MEMBER",  # campus_hostel_ops.applications_mine
+    ("POST", "/hostel/applications/{application_id}/withdraw"): "ANY_MEMBER",  # campus_hostel_ops.application_withdraw (own only)
+    ("POST", "/hostel/applications/{application_id}/approve"): "WARDEN_OPS",  # campus_hostel_ops.application_approve
+    ("POST", "/hostel/applications/{application_id}/reject"): "WARDEN_OPS",  # campus_hostel_ops.application_reject
+    ("GET", "/hostel/mess/rate"): "WARDEN_OPS",  # campus_hostel_ops.mess_rate
+    ("PUT", "/hostel/mess/rate"): "MANAGERS",  # campus_hostel_ops.mess_rate_set (owner or admin)
     ("GET", "/hostel/mess/feedback"): "HOSTEL_STAFF",  # campus_hostel_ops.mess_feedback
     ("POST", "/hostel/mess/feedback"): "ANY_MEMBER",  # campus_hostel_ops.mess_feedback_create (residents only)
     ("POST", "/hostel/complaints/{complaint_id}/bed-block"): "HOSTEL_STAFF",  # campus_hostel_ops.complaint_bed_block
