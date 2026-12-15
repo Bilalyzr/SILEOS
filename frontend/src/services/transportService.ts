@@ -225,6 +225,10 @@ export const transportService = {
     ).data,
 
   // Fuel + maintenance
+  fuelLogsAll: async (institutionId: number) =>
+    (await api.get<FuelLogRow[]>(`${root(institutionId)}/fleet/fuel`)).data,
+  fleetCosts: async (institutionId: number) =>
+    (await api.get<VehicleCostRow[]>(`${root(institutionId)}/fleet/costs`)).data,
   fuelHistory: async (institutionId: number, vehicleId: number) =>
     (await api.get<FuelEntry[]>(`${root(institutionId)}/vehicles/${vehicleId}/fuel`)).data,
   addFuel: async (
@@ -395,4 +399,35 @@ export interface TripIncidentRow {
   description: string;
   resolved: boolean;
   resolution_notes: string;
+}
+
+// ------------------------------------------------- T4: fuel ops + fleet costs
+
+export interface FuelLogRow {
+  id: number;
+  vehicle_id: number;
+  reg_number: string;
+  fueled_on: string;
+  odometer_km: number;
+  liters: number;
+  rate_per_liter: number;
+  total_cost: number;
+  receipt_ref: string;
+  distance_since_last_km?: number | null;
+  km_per_liter?: number | null;
+}
+
+export interface VehicleCostRow {
+  vehicle_id: number;
+  reg_number: string;
+  vehicle_type: string;
+  status: string;
+  fuel_cost: number;
+  maintenance_cost: number;
+  total_cost: number;
+  fuel_liters: number;
+  tracked_distance_km?: number | null;
+  avg_km_per_liter?: number | null;
+  open_tickets: number;
+  cost_per_km?: number | null;
 }

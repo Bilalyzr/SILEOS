@@ -858,3 +858,105 @@ def list_incidents(db: Session, institution_id: int, user, resolved: str = "all"
         }
         for i in query.all()
     ]
+
+
+# ------------------------------------------------------- fleet costs (T4)
+
+def fuel_logs_all(db: Session, institution_id: int, user) -> list[dict]:
+    """Fleet-wide fuel history (T4 tab 1) with per-fill km/L, matching the
+    per-vehicle history in fuel_history."""
+    institution, _ = _fleet_read(db, institution_id, user)
+    vehicles = {
+        v.id: v
+        for v in db.query(CampusTransportVehicle)
+        .filter(CampusTransportVehicle.institution_id == institution.id)
+        .all()
+    }
+    logs = (
+        db.query(CampusTransportFuelLog)
+        .join(CampusTransportVehicle, CampusTransportVehicle.id == CampusTransportFuelLog.vehicle_id)
+        .filter(CampusTransportVehicle.institution_id == institution.id)
+        .order_by(CampusTransportFuelLog.fueled_on.desc(), CampusTransportFuelLog.id.desc())
+        .limit(300)
+        .all()
+    )
+    # km/L needs chronological neighbours — recompute forward per vehicle.
+    by_vehicle: dict[int, list] = {}
+    for log in reversed(logs):
+        by_vehicle.setdefault(log.vehicle_id, []).append(log)
+    computed: dict[int, dict] = {}
+    for vehicle_id, group in by_vehicle.items():
+        previous = None
+        for log in group:
+            distance = efficiency = None
+            if previous is not None and log.odometer_km > previous.odometer_km and log.liters:
+                distance = log.odometer_km - previous.odometer_km
+                efficiency = round(float(distance) / float(log.liters), 2)
+            computed[log.id] = {
+                "vehicle_id": vehicle_id,
+                "reg_number": vehicles[vehicle_id].reg_number,
+                "fueled_on": log.fueled_on.isoformat(),
+                "odometer_km": log.odometer_km,
+                "liters": float(log.liters),
+                "rate_per_liter": float(log.rate_per_liter),
+                "total_cost": float(log.total_cost),
+                "receipt_ref": log.receipt_ref,
+                "distance_since_last_km": distance,
+                "km_per_liter": efficiency,
+            }
+            previous = log
+    return [computed[log.id] for log in logs]
+
+
+def fleet_costs(db: Session, institution_id: int, user) -> list[dict]:
+    """Per-vehicle cost breakdown (T4 tab 3): fuel + maintenance + total +
+    cost per km — the read-only Finance visibility surface."""
+    institution, _ = _fleet_read(db, institution_id, user)
+    vehicles = (
+        db.query(CampusTransportVehicle)
+        .filter(CampusTransportVehicle.institution_id == institution.id)
+        .order_by(CampusTransportVehicle.reg_number)
+        .all()
+    )
+    out = []
+    for vehicle in vehicles:
+        fuel = (
+            db.query(CampusTransportFuelLog)
+            .filter_by(vehicle_id=vehicle.id)
+            .order_by(CampusTransportFuelLog.fueled_on, CampusTransportFuelLog.id)
+            .all()
+        )
+        fuel_cost = sum(float(l.total_cost) for l in fuel)
+        liters = sum(float(l.liters) for l in fuel)
+        distance = 0.0
+        previous = None
+        for l in fuel:
+            if previous is not None and l.odometer_km > previous.odometer_km:
+                distance += l.odometer_km - previous.odometer_km
+            previous = l
+        avg_mileage = round(distance / liters, 2) if liters > 0 else None
+        tickets = (
+            db.query(CampusTransportMaintenanceTicket)
+            .filter_by(vehicle_id=vehicle.id)
+            .all()
+        )
+        maint_cost = sum(float(t.actual_cost or t.estimated_cost or 0) for t in tickets)
+        open_tickets = sum(1 for t in tickets if t.status in ("OPEN", "IN_GARAGE"))
+        total_cost = fuel_cost + maint_cost
+        out.append(
+            {
+                "vehicle_id": vehicle.id,
+                "reg_number": vehicle.reg_number,
+                "vehicle_type": vehicle.vehicle_type,
+                "status": vehicle.status,
+                "fuel_cost": round(fuel_cost, 2),
+                "maintenance_cost": round(maint_cost, 2),
+                "total_cost": round(total_cost, 2),
+                "fuel_liters": round(liters, 1),
+                "tracked_distance_km": distance or None,
+                "avg_km_per_liter": avg_mileage,
+                "open_tickets": open_tickets,
+                "cost_per_km": round(total_cost / distance, 2) if distance > 0 else None,
+            }
+        )
+    return out

@@ -123,6 +123,16 @@ def fuel_create(institution_id: int, vehicle_id: int, data: FuelCreate, db: Sess
     return fleet.add_fuel(db, institution_id, user, vehicle_id, data)
 
 
+@router.get("/{institution_id}/transport/fleet/fuel")
+def fuel_logs_all(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return fleet.fuel_logs_all(db, institution_id, user)
+
+
+@router.get("/{institution_id}/transport/fleet/costs")
+def fleet_costs(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return fleet.fleet_costs(db, institution_id, user)
+
+
 @router.get("/{institution_id}/transport/maintenance")
 def tickets(institution_id: int, db: Session = Depends(get_db), user=Current):
     return fleet.list_tickets(db, institution_id, user)

@@ -1,26 +1,18 @@
 /**
- * Transport workspace sub-pages (Phase 3): /transport/{routes, vehicles,
- * drivers, allocation, trip-logs, maintenance}. The dashboard lives in
- * CampusRoleDashboard (the Manager account runs this workspace).
+ * Transport workspace sub-pages (Phases T2–T4): /transport/{routes, vehicles,
+ * drivers, allocation, trip-logs, maintenance}. Each page composes the
+ * focused components under pages/transport/components/. The dashboard lives
+ * in CampusRoleDashboard (the Manager account runs this workspace).
  */
-import { useQuery } from "@tanstack/react-query";
 import { usePermission } from "@/auth/rbac/usePermission";
-import { PermissionGate } from "@/auth/rbac/PermissionGate";
-import { WorkspaceFrame, PendingBackendNotice, useWorkspace } from "./workspace-helpers";
+import { WorkspaceFrame, useWorkspace } from "./workspace-helpers";
 import { RoutesPage } from "@/pages/transport/components/RoutesPage";
 import { VehiclesPage } from "@/pages/transport/components/VehiclesPage";
 import { DriversPage } from "@/pages/transport/components/DriversPage";
 import { AllocationPage } from "@/pages/transport/components/AllocationPage";
 import { TripLogsPage } from "@/pages/transport/components/TripLogsPage";
-import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
-import { StatusBadge } from "@/components/shared/StatusBadge";
-import { transportWorkspace } from "@/api/campus-workspaces";
-import { Button } from "@/components/ui/button";
+import { MaintenancePage } from "@/pages/transport/components/MaintenancePage";
 
-type Row = Record<string, unknown>;
-
-// ---------------------------------------------------------------------------
-// /transport/routes — routes, stops, timings, fee zones
 // ---------------------------------------------------------------------------
 export function TransportRoutes() {
   const { role } = usePermission();
@@ -38,8 +30,6 @@ export function TransportRoutes() {
 }
 
 // ---------------------------------------------------------------------------
-// /transport/vehicles — fleet registry (TODO(api))
-// ---------------------------------------------------------------------------
 export function TransportVehicles() {
   const { role } = usePermission();
   const { ws, loading } = useWorkspace();
@@ -55,8 +45,6 @@ export function TransportVehicles() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// /transport/drivers — drivers & attendants (TODO(api))
 // ---------------------------------------------------------------------------
 export function TransportDrivers() {
   const { role } = usePermission();
@@ -74,8 +62,6 @@ export function TransportDrivers() {
 }
 
 // ---------------------------------------------------------------------------
-// /transport/allocation — bus pass allocation (TODO(api))
-// ---------------------------------------------------------------------------
 export function TransportAllocation() {
   const { role } = usePermission();
   const { ws, loading } = useWorkspace();
@@ -91,8 +77,6 @@ export function TransportAllocation() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// /transport/trip-logs — daily trips (TODO(api))
 // ---------------------------------------------------------------------------
 export function TransportTripLogs() {
   const { role } = usePermission();
@@ -110,44 +94,17 @@ export function TransportTripLogs() {
 }
 
 // ---------------------------------------------------------------------------
-// /transport/maintenance — fuel, servicing, repairs (TODO(api))
-// ---------------------------------------------------------------------------
 export function TransportMaintenance() {
   const { role } = usePermission();
   const { ws, loading } = useWorkspace();
-  const query = useQuery({
-    queryKey: ["ws-maintenance", ws?.institutionId],
-    queryFn: () => transportWorkspace.maintenance(ws!.institutionId),
-    enabled: !!ws,
-  });
   return (
     <WorkspaceFrame
       role={role} ws={ws} loading={loading}
       permission="transport.maintenance.view"
-      title="Maintenance"
-      subtitle="Fuel logs, servicing schedule and repair tickets."
-      actions={<PendingBackendNotice apiMarker="transportWorkspace.maintenance" />}
+      title="Fuel & maintenance"
+      subtitle="Mileage tracking, garage workflow and fleet costs."
     >
-      <DataTable<Row>
-        rows={query.data ?? []}
-        rowKey={(r) => Number(r.id)}
-        emptyTitle="No maintenance records"
-        emptyDescription="Awaiting the maintenance backend endpoint."
-        columns={[
-          { key: "vehicle", header: "Vehicle" },
-          { key: "kind", header: "Type" },
-          { key: "due_at", header: "Due" },
-          { key: "status", header: "Status", render: (r) => <StatusBadge status={String(r.status ?? "")} /> },
-          {
-            key: "manage", header: "",
-            render: () => (
-              <PermissionGate permission="transport.maintenance.manage">
-                <Button variant="outline" size="sm">Manage</Button>
-              </PermissionGate>
-            ),
-          },
-        ] as DataTableColumn<Row>[]}
-      />
+      {ws ? <MaintenancePage iid={ws.institutionId} /> : null}
     </WorkspaceFrame>
   );
 }

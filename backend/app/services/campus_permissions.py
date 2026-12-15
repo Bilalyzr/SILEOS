@@ -275,6 +275,8 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/transport/incidents/{incident_id}/resolve"): "TRANSPORT_OPS",  # campus_transport_fleet.incident_resolve
     ("GET", "/transport/vehicles/{vehicle_id}/fuel"): "FLEET_READ",  # campus_transport_fleet.fuel_history
     ("POST", "/transport/vehicles/{vehicle_id}/fuel"): "TRANSPORT_OPS",  # campus_transport_fleet.fuel_create
+    ("GET", "/transport/fleet/fuel"): "FLEET_READ",  # campus_transport_fleet.fuel_logs_all (T4)
+    ("GET", "/transport/fleet/costs"): "FLEET_READ",  # campus_transport_fleet.fleet_costs (T4, finance visibility)
     ("GET", "/transport/maintenance"): "FLEET_READ",  # campus_transport_fleet.tickets
     ("POST", "/transport/maintenance"): "TRANSPORT_OPS",  # campus_transport_fleet.ticket_create
     ("PATCH", "/transport/maintenance/{ticket_id}"): "TRANSPORT_OPS",  # campus_transport_fleet.ticket_update
