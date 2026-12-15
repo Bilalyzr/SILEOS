@@ -34,6 +34,10 @@ FEE_OPS = ("owner", "admin", "finance")
 WARDEN_OPS = ("owner", "admin", "warden")
 TRANSPORT_OPS = ("owner", "admin", "transport", "manager")
 TRANSPORT_STAFF = ("owner", "admin", "teacher", "transport", "manager")
+# Phase T1 fleet reads: management plus finance (fee zones / dues / fleet
+# costs, read-only). Camp-teacher and camp-warden are deliberately absent —
+# the transport spec blocks them with 403.
+FLEET_READ = TRANSPORT_OPS + ("finance",)
 HOSTEL_STAFF = ("owner", "admin", "teacher", "warden")
 HOSTEL_BLOCKS = HOSTEL_STAFF + ("finance",)  # finance reads blocks for hostel fees only
 SERVICE_ROLES = ("finance", "warden", "transport")
@@ -52,6 +56,7 @@ AUDIENCES = {
     "FEE_OPS": FEE_OPS,
     "WARDEN_OPS": WARDEN_OPS,
     "TRANSPORT_OPS": TRANSPORT_OPS,
+    "FLEET_READ": FLEET_READ,
     "TRANSPORT_STAFF": TRANSPORT_STAFF,
     "HOSTEL_STAFF": HOSTEL_STAFF,
     "HOSTEL_BLOCKS": HOSTEL_BLOCKS,
@@ -254,6 +259,25 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/transport/routes/{route_id}/assignments"): "TRANSPORT_OPS",  # campus_transport.assignment_create
     ("POST", "/transport/assignments/{assignment_id}/end"): "TRANSPORT_OPS",  # campus_transport.assignment_end
     ("GET", "/transport/me"): "ANY_MEMBER",  # campus_transport.me
+    ("GET", "/transport/fleet/vehicles"): "FLEET_READ",  # campus_transport_fleet.vehicles
+    ("POST", "/transport/fleet/vehicles"): "TRANSPORT_OPS",  # campus_transport_fleet.vehicle_create
+    ("PATCH", "/transport/fleet/vehicles/{vehicle_id}"): "TRANSPORT_OPS",  # campus_transport_fleet.vehicle_update
+    ("POST", "/transport/fleet/vehicles/{vehicle_id}/documents"): "TRANSPORT_OPS",  # campus_transport_fleet.vehicle_document_create
+    ("GET", "/transport/fleet/staff"): "FLEET_READ",  # campus_transport_fleet.staff
+    ("POST", "/transport/fleet/staff"): "TRANSPORT_OPS",  # campus_transport_fleet.staff_create
+    ("PATCH", "/transport/fleet/staff/{staff_id}"): "TRANSPORT_OPS",  # campus_transport_fleet.staff_update
+    ("POST", "/transport/assignments/{assignment_id}/transfer"): "TRANSPORT_OPS",  # campus_transport_fleet.assignment_transfer
+    ("GET", "/transport/trips"): "FLEET_READ",  # campus_transport_fleet.trips
+    ("POST", "/transport/trips"): "TRANSPORT_OPS",  # campus_transport_fleet.trip_create
+    ("PATCH", "/transport/trips/{trip_id}"): "TRANSPORT_OPS",  # campus_transport_fleet.trip_update
+    ("POST", "/transport/incidents"): "TRANSPORT_OPS",  # campus_transport_fleet.incident_create
+    ("POST", "/transport/incidents/{incident_id}/resolve"): "TRANSPORT_OPS",  # campus_transport_fleet.incident_resolve
+    ("GET", "/transport/vehicles/{vehicle_id}/fuel"): "FLEET_READ",  # campus_transport_fleet.fuel_history
+    ("POST", "/transport/vehicles/{vehicle_id}/fuel"): "TRANSPORT_OPS",  # campus_transport_fleet.fuel_create
+    ("GET", "/transport/maintenance"): "FLEET_READ",  # campus_transport_fleet.tickets
+    ("POST", "/transport/maintenance"): "TRANSPORT_OPS",  # campus_transport_fleet.ticket_create
+    ("PATCH", "/transport/maintenance/{ticket_id}"): "TRANSPORT_OPS",  # campus_transport_fleet.ticket_update
+    ("GET", "/transport/my-route"): "ANY_MEMBER",  # campus_transport_fleet.my_route (own pass/route/notices)
     ("GET", "/hostel/blocks"): "HOSTEL_BLOCKS",  # campus_hostel.blocks
     ("POST", "/hostel/blocks"): "WARDEN_OPS",  # campus_hostel.block_create
     ("PATCH", "/hostel/blocks/{block_id}"): "WARDEN_OPS",  # campus_hostel.block_update

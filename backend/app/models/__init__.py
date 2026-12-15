@@ -359,6 +359,17 @@ from .campus_exams import (  # noqa: F401
 )
 from .tuition_reminders import TuitionReminderPolicy, TuitionReminder  # noqa: F401
 from .campus_staff import CampusLeaveType, CampusLeaveRequest, CampusSubstitution  # noqa: F401
+from .campus_transport_fleet import (  # noqa: F401  (Phase T1 fleet domain)
+    CampusTransportVehicle,
+    CampusTransportVehicleDocument,
+    CampusTransportStaff,
+    CampusTransportFeeZone,
+    CampusTransportTripLog,
+    CampusTransportTripIncident,
+    CampusTransportFuelLog,
+    CampusTransportMaintenanceTicket,
+)
+
 from .campus_transport import (  # noqa: F401
     CampusTransportRoute,
     CampusTransportStop,

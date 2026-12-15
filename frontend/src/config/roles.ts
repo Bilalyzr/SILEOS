@@ -78,6 +78,12 @@ const ALIAS_TO_ROLE: Record<string, CampusRoleKey> = {
   hostel: 'hostel',
   camp_manager: 'manager',
   manager: 'manager',
+  // Phase T1: the walkthrough fleet account and membership role both spell
+  // transport differently from camp_manager — they are the SAME account tier
+  // (Transport Manager) and must normalize identically for RBAC, the landing
+  // redirect (/transport/dashboard) and sidebar selection.
+  camp_transport: 'manager',
+  transport: 'manager',
 };
 
 /**

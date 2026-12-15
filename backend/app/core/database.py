@@ -55,6 +55,24 @@ def ensure_schema():
         return
 
     statements = [
+        # Phase T1 — transport fleet domain columns on the operational tables
+        "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS route_code VARCHAR(40) DEFAULT ''",
+        "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS shift VARCHAR(10) DEFAULT 'BOTH'",
+        "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS start_point VARCHAR(160) DEFAULT ''",
+        "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS end_point VARCHAR(160) DEFAULT ''",
+        "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS total_distance_km NUMERIC(8,2)",
+        "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS estimated_minutes INTEGER",
+        "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS assigned_vehicle_id INTEGER",
+        "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS primary_driver_id INTEGER",
+        "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS attendant_id INTEGER",
+        "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS route_status VARCHAR(16) DEFAULT 'ACTIVE'",
+        "ALTER TABLE campus_transport_stops ADD COLUMN IF NOT EXISTS distance_from_campus_km NUMERIC(8,2)",
+        "ALTER TABLE campus_transport_stops ADD COLUMN IF NOT EXISTS fee_zone_id INTEGER",
+        "ALTER TABLE campus_transport_stops ADD COLUMN IF NOT EXISTS monthly_fee NUMERIC(13,2)",
+        "ALTER TABLE campus_transport_assignments ADD COLUMN IF NOT EXISTS pass_number VARCHAR(40) DEFAULT ''",
+        "ALTER TABLE campus_transport_assignments ADD COLUMN IF NOT EXISTS shift VARCHAR(10) DEFAULT 'BOTH'",
+        "ALTER TABLE campus_transport_assignments ADD COLUMN IF NOT EXISTS valid_to DATE",
+        "ALTER TABLE campus_transport_assignments ADD COLUMN IF NOT EXISTS fee_zone_id INTEGER",
         # courses — columns added to the model after the initial deploy
         "ALTER TABLE courses ADD COLUMN IF NOT EXISTS num_offline_workshops INTEGER DEFAULT 0",
         "ALTER TABLE courses ADD COLUMN IF NOT EXISTS num_hours INTEGER DEFAULT 0",
