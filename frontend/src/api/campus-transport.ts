@@ -89,8 +89,8 @@ export const transportApi = {
     (await api.get<Blob>(`${root(id)}/occupancy.csv`, { params: formatParam(format), responseType: "blob" })).data,
   boarding: async (id: number, routeId: number, day: string, entries: { member_id: number; boarded: boolean; dropped: boolean }[]) =>
     (await api.put<TransportRoster>(`${root(id)}/routes/${routeId}/boarding`, { day, entries })).data,
-  assign: async (id: number, routeId: number, memberId: number, stopId: number) =>
-    (await api.post<TransportAssignment>(`${root(id)}/routes/${routeId}/assignments`, { member_id: memberId, stop_id: stopId })).data,
+  assign: async (id: number, routeId: number, memberId: number, stopId: number, shift?: string) =>
+    (await api.post<TransportAssignment>(`${root(id)}/routes/${routeId}/assignments`, { member_id: memberId, stop_id: stopId, shift })).data,
   end: async (id: number, assignmentId: number) =>
     (await api.post<TransportAssignment>(`${root(id)}/assignments/${assignmentId}/end`)).data,
   me: async (id: number, studentUserId?: number) =>

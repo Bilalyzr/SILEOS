@@ -10,6 +10,8 @@ import { WorkspaceFrame, PendingBackendNotice, useWorkspace } from "./workspace-
 import { RoutesPage } from "@/pages/transport/components/RoutesPage";
 import { VehiclesPage } from "@/pages/transport/components/VehiclesPage";
 import { DriversPage } from "@/pages/transport/components/DriversPage";
+import { AllocationPage } from "@/pages/transport/components/AllocationPage";
+import { TripLogsPage } from "@/pages/transport/components/TripLogsPage";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { transportWorkspace } from "@/api/campus-workspaces";
@@ -77,48 +79,14 @@ export function TransportDrivers() {
 export function TransportAllocation() {
   const { role } = usePermission();
   const { ws, loading } = useWorkspace();
-  const query = useQuery({
-    queryKey: ["ws-allocation", ws?.institutionId],
-    queryFn: () => transportWorkspace.allocation(ws!.institutionId),
-    enabled: !!ws,
-  });
   return (
     <WorkspaceFrame
       role={role} ws={ws} loading={loading}
       permission="transport.assignments.view"
-      title="Bus pass allocation"
-      subtitle="Student/staff allocation, route capacity and the bus fee badge."
-      actions={<PendingBackendNotice apiMarker="transportWorkspace.allocation" />}
+      title="Rider allocation & bus passes"
+      subtitle="Seats, digital passes, transfers and cancellations."
     >
-      <DataTable<Row>
-        rows={query.data ?? []}
-        rowKey={(r) => Number(r.id)}
-        filters={[
-          {
-            key: "route", label: "Route",
-            options: Array.from(new Set((query.data ?? []).map((r) => String(r.route ?? "")).filter(Boolean))).map((rt) => ({ label: rt, value: rt })),
-            predicate: (row, value) => String(row.route ?? "") === value,
-          },
-          {
-            key: "pass_status", label: "Pass",
-            options: [
-              { label: "Active", value: "active" },
-              { label: "Pending", value: "pending" },
-              { label: "Expired", value: "expired" },
-            ],
-            predicate: (row, value) => String(row.pass_status ?? "").toLowerCase().includes(value),
-          },
-        ]}
-        exportCsv={{ filename: `bus-passes-${ws?.institutionId ?? "campus"}` }}
-        emptyTitle="No allocations"
-        emptyDescription="Awaiting the allocation backend endpoint."
-        columns={[
-          { key: "student", header: "Passenger" },
-          { key: "route", header: "Route" },
-          { key: "pass_status", header: "Pass", render: (r) => <StatusBadge status={String(r.pass_status ?? "")} /> },
-          { key: "fee_status", header: "Bus fee", render: (r) => <StatusBadge status={String(r.fee_status ?? "")} /> },
-        ] as DataTableColumn<Row>[]}
-      />
+      {ws ? <AllocationPage iid={ws.institutionId} /> : null}
     </WorkspaceFrame>
   );
 }
@@ -129,47 +97,14 @@ export function TransportAllocation() {
 export function TransportTripLogs() {
   const { role } = usePermission();
   const { ws, loading } = useWorkspace();
-  const query = useQuery({
-    queryKey: ["ws-trips", ws?.institutionId],
-    queryFn: () => transportWorkspace.tripLogs(ws!.institutionId),
-    enabled: !!ws,
-  });
   return (
     <WorkspaceFrame
       role={role} ws={ws} loading={loading}
       permission="transport.trips.view"
-      title="Trip logs"
-      subtitle="Daily departure/arrival logs and incident notes."
-      actions={<PendingBackendNotice apiMarker="transportWorkspace.tripLogs" />}
+      title="Daily trips & dispatch"
+      subtitle="Live dispatch board, boarding counts and incident logs."
     >
-      <DataTable<Row>
-        rows={query.data ?? []}
-        rowKey={(r) => Number(r.id)}
-        filters={[
-          {
-            key: "route", label: "Route",
-            options: Array.from(new Set((query.data ?? []).map((r) => String(r.route ?? "")).filter(Boolean))).map((rt) => ({ label: rt, value: rt })),
-            predicate: (row, value) => String(row.route ?? "") === value,
-          },
-        ]}
-        exportCsv={{ filename: `trip-logs-${ws?.institutionId ?? "campus"}` }}
-        emptyTitle="No trip logs"
-        emptyDescription="Awaiting the trip-log backend endpoint."
-        columns={[
-          { key: "route", header: "Route" },
-          { key: "departure", header: "Departure" },
-          { key: "arrival", header: "Arrival" },
-          { key: "incident", header: "Incident notes" },
-          {
-            key: "manage", header: "",
-            render: () => (
-              <PermissionGate permission="transport.trips.manage">
-                <Button variant="outline" size="sm">Log</Button>
-              </PermissionGate>
-            ),
-          },
-        ] as DataTableColumn<Row>[]}
-      />
+      {ws ? <TripLogsPage iid={ws.institutionId} /> : null}
     </WorkspaceFrame>
   );
 }

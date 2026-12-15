@@ -270,6 +270,7 @@ ENDPOINT_AUDIENCE = {
     ("GET", "/transport/trips"): "FLEET_READ",  # campus_transport_fleet.trips
     ("POST", "/transport/trips"): "TRANSPORT_OPS",  # campus_transport_fleet.trip_create
     ("PATCH", "/transport/trips/{trip_id}"): "TRANSPORT_OPS",  # campus_transport_fleet.trip_update
+    ("GET", "/transport/incidents"): "FLEET_READ",  # campus_transport_fleet.incidents
     ("POST", "/transport/incidents"): "TRANSPORT_OPS",  # campus_transport_fleet.incident_create
     ("POST", "/transport/incidents/{incident_id}/resolve"): "TRANSPORT_OPS",  # campus_transport_fleet.incident_resolve
     ("GET", "/transport/vehicles/{vehicle_id}/fuel"): "FLEET_READ",  # campus_transport_fleet.fuel_history
@@ -278,6 +279,8 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/transport/maintenance"): "TRANSPORT_OPS",  # campus_transport_fleet.ticket_create
     ("PATCH", "/transport/maintenance/{ticket_id}"): "TRANSPORT_OPS",  # campus_transport_fleet.ticket_update
     ("GET", "/transport/my-route"): "ANY_MEMBER",  # campus_transport_fleet.my_route (own pass/route/notices)
+    ("GET", "/transport/assignments"): "TRANSPORT_STAFF",  # campus_transport.assignments (rider roster + fee badge)
+    ("POST", "/transport/trips/generate"): "TRANSPORT_OPS",  # campus_transport.trips_generate (dispatch board)
     ("GET", "/transport/fleet/fee-zones"): "FLEET_READ",  # campus_transport_fleet.fee_zones
     ("POST", "/transport/fleet/fee-zones"): "TRANSPORT_OPS",  # campus_transport_fleet.fee_zone_create
     ("PATCH", "/transport/fleet/fee-zones/{zone_id}"): "TRANSPORT_OPS",  # campus_transport_fleet.fee_zone_update

@@ -824,3 +824,37 @@ def update_fee_zone(db: Session, institution_id: int, user, zone_id: int, data) 
         setattr(zone, key, value)
     institution_svc.save(db)
     return {"id": zone.id, "name": zone.name, "monthly_fee": float(zone.monthly_fee), "currency": zone.currency}
+
+
+def list_incidents(db: Session, institution_id: int, user, resolved: str = "all") -> list[dict]:
+    """Incident & breakdown log (spec T3): filterable all | open | resolved."""
+    institution, _ = _fleet_read(db, institution_id, user)
+    query = (
+        db.query(CampusTransportTripIncident)
+        .filter_by(institution_id=institution.id)
+        .order_by(CampusTransportTripIncident.id.desc())
+        .limit(200)
+    )
+    if resolved == "open":
+        query = query.filter(CampusTransportTripIncident.resolved_at.is_(None))
+    elif resolved == "resolved":
+        query = query.filter(CampusTransportTripIncident.resolved_at.isnot(None))
+    routes = {
+        r.id: r.name
+        for r in db.query(CampusTransportRoute).filter_by(institution_id=institution.id).all()
+    }
+    return [
+        {
+            "id": i.id,
+            "trip_id": i.trip_id,
+            "route_id": i.route_id,
+            "route_name": routes.get(i.route_id, ""),
+            "vehicle_id": i.vehicle_id,
+            "incident_type": i.incident_type,
+            "severity": i.severity,
+            "description": i.description,
+            "resolved": i.resolved_at is not None,
+            "resolution_notes": i.resolution_notes,
+        }
+        for i in query.all()
+    ]

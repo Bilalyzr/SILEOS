@@ -88,6 +88,33 @@ def assignment_end(institution_id: int, assignment_id: int, db: Session = Depend
     return service.end_assignment(db, institution_id, user, assignment_id)
 
 
+@router.get("/{institution_id}/transport/assignments")
+def assignments(
+    institution_id: int,
+    status: str = Query(default="active"),
+    route_id: int | None = Query(default=None, gt=0),
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    """Campus-wide rider roster with passes and the Finance fee badge (T3)."""
+    return service.list_assignments(db, institution_id, user, status, route_id)
+
+
+@router.post("/{institution_id}/transport/trips/generate")
+def trips_generate(institution_id: int, data: dict, db: Session = Depends(get_db), user=Current):
+    """Populate the dispatch board for a date+shift (spec T3 'Generate Today's
+    Trips')."""
+    from datetime import date as date_type
+
+    trip_date = data.get("trip_date")
+    shift = data.get("shift", "MORNING")
+    if not trip_date:
+        from fastapi import HTTPException
+
+        raise HTTPException(422, "trip_date is required")
+    return service.generate_trips(db, institution_id, user, date_type.fromisoformat(trip_date), shift)
+
+
 @router.get("/{institution_id}/transport/me")
 def me(
     institution_id: int,

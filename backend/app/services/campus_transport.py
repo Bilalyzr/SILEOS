@@ -283,20 +283,56 @@ def update_route(db, institution_id, user, route_id, data):
 
 def assignment_dict(db, row, log=None):
     stop = db.get(CampusTransportStop, row.stop_id)
+    route = db.get(CampusTransportRoute, row.route_id)
     return {
         "id": row.id,
         "route_id": row.route_id,
+        "route_name": route.name if route else None,
+        "route_code": route.route_code if route else "",
         "stop_id": row.stop_id,
         "stop_name": stop.name if stop else None,
+        "pickup_time": stop.pickup_time if stop else "",
+        "drop_time": stop.drop_time if stop else "",
         "member_id": row.member_id,
         "student_name": _member_name(db, row.member_id),
         "fee_assignment_id": row.fee_assignment_id,
         "status": row.status,
         "started_on": row.started_on.isoformat(),
         "ended_on": row.ended_on.isoformat() if row.ended_on else None,
+        # Phase T3 rider-pass fields
+        "pass_number": row.pass_number or f"TP-{row.route_id}-{row.member_id}",
+        "shift": row.shift or "BOTH",
+        "valid_to": row.valid_to.isoformat() if row.valid_to else None,
+        "fee_zone_id": row.fee_zone_id,
         "boarded": bool(log.boarded) if log else None,
         "dropped": bool(log.dropped) if log else None,
     }
+
+
+def _rider_fee_status(db, fee_assignment_id):
+    """Read-only Finance badge: paid | due | unbilled (spec T3 tab 1)."""
+    from app.models.tuition import (
+        TuitionFeeAssignment,
+        TuitionInstallment,
+        TuitionLedgerEntry,
+    )
+    from decimal import Decimal
+
+    if not fee_assignment_id:
+        return "unbilled"
+    row = db.get(TuitionFeeAssignment, fee_assignment_id)
+    if row is None:
+        return "unbilled"
+    assessed = db.query(func.coalesce(func.sum(TuitionInstallment.amount_due), 0)).filter_by(
+        assignment_id=fee_assignment_id
+    ).scalar() or Decimal(0)
+    credited = db.query(func.coalesce(func.sum(-TuitionLedgerEntry.amount), 0)).filter(
+        TuitionLedgerEntry.assignment_id == fee_assignment_id,
+        TuitionLedgerEntry.entry_type.in_(("payment", "discount", "waiver")),
+    ).scalar() or Decimal(0)
+    if assessed <= 0:
+        return "unbilled"
+    return "paid" if credited >= assessed else "due"
 
 
 def assign_student(db, institution_id, user, route_id, data):
@@ -320,6 +356,10 @@ def assign_student(db, institution_id, user, route_id, data):
         status="active",
         started_on=_today(institution),
         created_by=user.id,
+        pass_number=f"TP-{route.id}-{member.id}-{_today(institution).strftime('%y%m%d')}",
+        shift=data.shift or route.shift or "BOTH",
+        valid_to=getattr(data, "valid_to", None),
+        fee_zone_id=stop.fee_zone_id,
     )
     db.add(row)
     db.flush()
@@ -327,6 +367,71 @@ def assign_student(db, institution_id, user, route_id, data):
     institution_svc.audit(db, institution.id, user, "transport.student_assigned", f"member {member.id} → {route.name} / {stop.name}")
     institution_svc.save(db)
     return assignment_dict(db, row)
+
+
+def list_assignments(db, institution_id, user, status="active", route_id=None):
+    """Campus-wide rider roster (Phase T3 tab 1): every allocation with its
+    pass, route/stop, shift and the read-only Finance fee badge."""
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.TRANSPORT_STAFF)
+    query = db.query(CampusTransportAssignment).filter_by(institution_id=institution.id)
+    if status:
+        query = query.filter_by(status=status)
+    if route_id:
+        query = query.filter_by(route_id=route_id)
+    rows = query.order_by(CampusTransportAssignment.id.desc()).limit(500).all()
+    out = []
+    for row in rows:
+        item = assignment_dict(db, row)
+        item["fee_status"] = _rider_fee_status(db, row.fee_assignment_id)
+        out.append(item)
+    return out
+
+
+def generate_trips(db, institution_id, user, trip_date, shift):
+    """Populate the dispatch board: one scheduled trip per active route for
+    the date+shift (skips duplicates; flags routes whose vehicle is grounded).
+    Spec T3: 'Generate Today's Trips'."""
+    from app.models.campus_transport_fleet import CampusTransportVehicle
+    from app.models.campus_transport_fleet import CampusTransportTripLog as TripLog
+
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.TRANSPORT_OPS, lock=True)
+    routes = (
+        db.query(CampusTransportRoute)
+        .filter_by(institution_id=institution.id, active=True)
+        .all()
+    )
+    created, skipped = 0, 0
+    for route in routes:
+        if route.route_status == "SUSPENDED":
+            skipped += 1
+            continue
+        exists = (
+            db.query(TripLog)
+            .filter_by(route_id=route.id, trip_date=trip_date, shift=shift)
+            .first()
+        )
+        if exists:
+            skipped += 1
+            continue
+        trip = TripLog(
+            institution_id=institution.id,
+            route_id=route.id,
+            trip_date=trip_date,
+            shift=shift,
+            vehicle_id=route.assigned_vehicle_id,
+            driver_id=route.primary_driver_id,
+            planned_departure="",
+            status="SCHEDULED",
+        )
+        if trip.vehicle_id:
+            vehicle = db.get(CampusTransportVehicle, trip.vehicle_id)
+            if vehicle is not None and vehicle.status == "UNDER_MAINTENANCE":
+                trip.needs_substitute_vehicle = True
+        db.add(trip)
+        created += 1
+    institution_svc.audit(db, institution.id, user, "transport.trips_generated", f"{created} trips for {trip_date} {shift}")
+    institution_svc.save(db)
+    return {"created": created, "skipped": skipped}
 
 
 def end_assignment(db, institution_id, user, assignment_id):

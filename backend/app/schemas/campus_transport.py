@@ -79,6 +79,9 @@ class RouteUpdate(Command):
 class AssignmentCreate(Command):
     member_id: int = Field(gt=0)
     stop_id: int = Field(gt=0)
+    # Phase T3 rider-pass fields
+    shift: Literal["MORNING", "EVENING", "BOTH"] | None = None
+    valid_to: date | None = None
 
 
 class BoardingEntry(Command):

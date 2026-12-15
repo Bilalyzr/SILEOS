@@ -198,10 +198,19 @@ export const transportService = {
   // Daily trips + incidents
   trips: async (institutionId: number, day?: string) =>
     (await api.get<TripLog[]>(`${root(institutionId)}/trips`, { params: { day } })).data,
+  generateTrips: async (institutionId: number, tripDate: string, shift: "MORNING" | "EVENING") =>
+    (
+      await api.post<{ created: number; skipped: number }>(`${root(institutionId)}/trips/generate`, {
+        trip_date: tripDate,
+        shift,
+      })
+    ).data,
   createTrip: async (institutionId: number, data: { route_id: number; trip_date: string; shift: TripShift; vehicle_id?: number; driver_id?: number; planned_departure?: string }) =>
     (await api.post<TripLog>(`${root(institutionId)}/trips`, data)).data,
   updateTrip: async (institutionId: number, tripId: number, data: Partial<TripLog>) =>
     (await api.patch<TripLog>(`${root(institutionId)}/trips/${tripId}`, data)).data,
+  incidents: async (institutionId: number, resolved: "all" | "open" | "resolved" = "all") =>
+    (await api.get<TripIncidentRow[]>(`${root(institutionId)}/incidents`, { params: { resolved } })).data,
   createIncident: async (
     institutionId: number,
     data: { trip_id?: number; route_id: number; vehicle_id?: number; incident_type: IncidentType; severity: Severity; description?: string },
@@ -233,6 +242,14 @@ export const transportService = {
         `${root(institutionId)}/maintenance/${ticketId}`,
         data,
       )
+    ).data,
+
+  // Riders & passes (T3)
+  assignments: async (institutionId: number, status = "active", routeId?: number) =>
+    (
+      await api.get<RiderAllocation[]>(`${root(institutionId)}/assignments`, {
+        params: { status, route_id: routeId },
+      })
     ).data,
 
   // Routes & stops (T2): the operational core lives in campus-transport.ts
@@ -327,4 +344,55 @@ export interface FeeZone {
   name: string;
   monthly_fee: number;
   currency: string;
+}
+
+// ------------------------------------------------- T3: riders, passes, trips
+
+export interface RiderAllocation {
+  id: number;
+  route_id: number;
+  route_name?: string | null;
+  route_code: string;
+  stop_id: number;
+  stop_name?: string | null;
+  pickup_time: string;
+  drop_time: string;
+  member_id: number;
+  student_name: string;
+  fee_assignment_id?: number | null;
+  status: string;
+  started_on: string;
+  ended_on?: string | null;
+  pass_number: string;
+  shift: string;
+  valid_to?: string | null;
+  fee_zone_id?: number | null;
+  /** Read-only Finance badge: paid | due | unbilled */
+  fee_status?: string;
+}
+
+export interface BusPass {
+  pass_number: string;
+  rider_name: string;
+  rider_id: number;
+  route_code: string;
+  route_name?: string | null;
+  stop_name?: string | null;
+  pickup_time: string;
+  shift: string;
+  started_on: string;
+  valid_to?: string | null;
+}
+
+export interface TripIncidentRow {
+  id: number;
+  trip_id?: number | null;
+  route_id: number;
+  route_name: string;
+  vehicle_id?: number | null;
+  incident_type: string;
+  severity: string;
+  description: string;
+  resolved: boolean;
+  resolution_notes: string;
 }

@@ -152,3 +152,8 @@ class FeeZoneCreate(BaseModel):
 class FeeZoneUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=80)
     monthly_fee: Optional[float] = Field(default=None, ge=0)
+
+
+class TripGenerate(BaseModel):
+    trip_date: date
+    shift: Literal["MORNING", "EVENING"] = "MORNING"

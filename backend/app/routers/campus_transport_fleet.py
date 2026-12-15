@@ -97,6 +97,11 @@ def trip_update(institution_id: int, trip_id: int, data: TripUpdate, db: Session
     return fleet.update_trip(db, institution_id, user, trip_id, data)
 
 
+@router.get("/{institution_id}/transport/incidents")
+def incidents(institution_id: int, resolved: str = Query(default="all"), db: Session = Depends(get_db), user=Current):
+    return fleet.list_incidents(db, institution_id, user, resolved)
+
+
 @router.post("/{institution_id}/transport/incidents", status_code=201)
 def incident_create(institution_id: int, data: IncidentCreate, db: Session = Depends(get_db), user=Current):
     return fleet.create_incident(db, institution_id, user, data)
