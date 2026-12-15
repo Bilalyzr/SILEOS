@@ -403,3 +403,5 @@ from .growth import (BillingPolicy, BillingOccurrence, CommercialDelivery, Partn
     GrowthRecommendation, GrowthValidation)  # noqa: F401
 from .math_pilot import MathPilotPolicy, MathPilotSession, MathPilotEvent  # noqa: F401
 from .curriculum_workspace import CurriculumChapter, CurriculumCourseLink  # noqa: F401
+
+from .campus_transport_rider_requests import CampusTransportRiderRequest  # noqa: F401

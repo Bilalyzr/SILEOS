@@ -30,6 +30,7 @@ from app.schemas.campus_transport_fleet import (
     VehicleUpdate,
     FeeZoneCreate,
     FeeZoneUpdate,
+    RiderRequestCreate,
 )
 from app.services import campus_transport_fleet as fleet
 from app.services.auth_service import AuthService
@@ -170,3 +171,22 @@ def fee_zone_create(institution_id: int, data: FeeZoneCreate, db: Session = Depe
 @router.patch("/{institution_id}/transport/fleet/fee-zones/{zone_id}")
 def fee_zone_update(institution_id: int, zone_id: int, data: FeeZoneUpdate, db: Session = Depends(get_db), user=Current):
     return fleet.update_fee_zone(db, institution_id, user, zone_id, data)
+
+
+# ------------------------------------------------- rider requests (T5)
+@router.post("/{institution_id}/transport/my-route/requests", status_code=201)
+def rider_request_create(institution_id: int, data: RiderRequestCreate, db: Session = Depends(get_db), user=Current):
+    return fleet.create_rider_request(db, institution_id, user, data)
+
+
+@router.get("/{institution_id}/transport/rider-requests")
+def rider_requests(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return fleet.list_rider_requests(db, institution_id, user)
+
+
+@router.post("/{institution_id}/transport/rider-requests/{request_id}/resolve")
+def rider_request_resolve(institution_id: int, request_id: int, data: dict, db: Session = Depends(get_db), user=Current):
+    return fleet.resolve_rider_request(
+        db, institution_id, user, request_id,
+        data.get("status", "approved"), data.get("note", ""),
+    )

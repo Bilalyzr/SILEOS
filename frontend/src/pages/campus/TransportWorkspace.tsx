@@ -6,12 +6,34 @@
  */
 import { usePermission } from "@/auth/rbac/usePermission";
 import { WorkspaceFrame, useWorkspace } from "./workspace-helpers";
+import { AccessDenied } from "@/auth/rbac/AccessDenied";
+import { hasPermission } from "@/config/permissions";
+import { InfinityTrace } from "@/components/loading/InfinityTrace";
+import { CampusWorkspaceShell } from "@/components/layout/CampusWorkspaceShell";
 import { RoutesPage } from "@/pages/transport/components/RoutesPage";
 import { VehiclesPage } from "@/pages/transport/components/VehiclesPage";
 import { DriversPage } from "@/pages/transport/components/DriversPage";
 import { AllocationPage } from "@/pages/transport/components/AllocationPage";
 import { TripLogsPage } from "@/pages/transport/components/TripLogsPage";
 import { MaintenancePage } from "@/pages/transport/components/MaintenancePage";
+import { TransportDashboardPage } from "@/pages/transport/components/TransportDashboardPage";
+
+// ---------------------------------------------------------------------------
+export function TransportDashboard() {
+  const { role } = usePermission();
+  const { ws, loading } = useWorkspace();
+  // The dashboard renders its own CanvasHeader (Band 1 spec), so it mounts the
+  // shell directly instead of the titled WorkspaceFrame.
+  if (loading || !ws) return <InfinityTrace label="Opening transport operations" fullscreen />;
+  if (!hasPermission(role, "transport.routes.view")) {
+    return <AccessDenied permission="transport.routes.view" />;
+  }
+  return (
+    <CampusWorkspaceShell role={role} institutionId={ws.institutionId} institutionName={ws.institutionName}>
+      <TransportDashboardPage iid={ws.institutionId} />
+    </CampusWorkspaceShell>
+  );
+}
 
 // ---------------------------------------------------------------------------
 export function TransportRoutes() {

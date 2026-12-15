@@ -281,6 +281,9 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/transport/maintenance"): "TRANSPORT_OPS",  # campus_transport_fleet.ticket_create
     ("PATCH", "/transport/maintenance/{ticket_id}"): "TRANSPORT_OPS",  # campus_transport_fleet.ticket_update
     ("GET", "/transport/my-route"): "ANY_MEMBER",  # campus_transport_fleet.my_route (own pass/route/notices)
+    ("POST", "/transport/my-route/requests"): "ANY_MEMBER",  # campus_transport_fleet.rider_request_create (own)
+    ("GET", "/transport/rider-requests"): "TRANSPORT_OPS",  # campus_transport_fleet.rider_requests (triage)
+    ("POST", "/transport/rider-requests/{request_id}/resolve"): "TRANSPORT_OPS",  # campus_transport_fleet.rider_request_resolve
     ("GET", "/transport/assignments"): "TRANSPORT_STAFF",  # campus_transport.assignments (rider roster + fee badge)
     ("POST", "/transport/trips/generate"): "TRANSPORT_OPS",  # campus_transport.trips_generate (dispatch board)
     ("GET", "/transport/fleet/fee-zones"): "FLEET_READ",  # campus_transport_fleet.fee_zones

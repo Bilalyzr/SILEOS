@@ -10,6 +10,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { PermissionGate } from "@/auth/rbac/PermissionGate";
 import { Button } from "@/components/ui/button";
 import { StudentHostel } from "@/pages/hostel/student/StudentHostel";
+import { StudentTransport } from "@/pages/transport/components/student/StudentTransport";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { api } from "@/api/axios";
 
@@ -23,8 +24,6 @@ function useStudentPage(permission: Parameters<ReturnType<typeof usePermission>[
 
 const myFees = (iid: number) =>
   api.get(`/institutions/${iid}/fees/me`).then((r) => r.data);
-const myTransport = (iid: number) =>
-  api.get(`/institutions/${iid}/transport/me`).then((r) => r.data);
 const myExams = (iid: number) =>
   api.get<Record<string, unknown>[]>(`/institutions/${iid}/exams`).then((r) => r.data);
 const myCourses = (iid: number) =>
@@ -173,8 +172,6 @@ export function StudentFees() {
 
 export function StudentServices() {
   const { role, ws, loading, permission } = useStudentPage("hostel.gatepass.view");
-  const transport = useQuery({ queryKey: ["student-transport", ws?.institutionId], queryFn: () => myTransport(ws!.institutionId), enabled: !!ws });
-
   return (
     <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
       title="My services" subtitle="Hostel, transport and library — your room, route and issued books.">
@@ -183,11 +180,9 @@ export function StudentServices() {
           <h3 className="mb-2 font-semibold text-ink-900">My hostel</h3>
           <StudentHostel iid={ws!.institutionId} />
         </section>
-        <section className="rounded-xl border border-ink-900/10 bg-limestone-50 p-4">
-          <h3 className="font-semibold text-ink-900">My transport</h3>
-          <pre className="mt-2 overflow-x-auto rounded-lg border border-ink-900/10 bg-white p-3 text-xs text-ink-700">
-            {JSON.stringify(transport.data ?? { message: "No transport route" }, null, 2)}
-          </pre>
+        <section aria-label="My transport">
+          <h3 className="mb-2 font-semibold text-ink-900">My transport</h3>
+          <StudentTransport iid={ws!.institutionId} />
         </section>
         <section className="rounded-xl border border-ink-900/10 bg-limestone-50 p-4">
           <h3 className="font-semibold text-ink-900">Library</h3>

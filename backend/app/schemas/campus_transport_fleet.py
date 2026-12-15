@@ -157,3 +157,8 @@ class FeeZoneUpdate(BaseModel):
 class TripGenerate(BaseModel):
     trip_date: date
     shift: Literal["MORNING", "EVENING"] = "MORNING"
+
+
+class RiderRequestCreate(BaseModel):
+    request_type: Literal["stop_change", "cancellation"] = "stop_change"
+    note: str = Field(default="", max_length=1000)

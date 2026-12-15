@@ -134,6 +134,8 @@ export interface RiderRouteView {
     started_on?: string | null;
     valid_to?: string | null;
     fee_zone_id?: number | null;
+    fee_zone_name?: string | null;
+    monthly_fee?: number | null;
   } | null;
   route: {
     id: number;
@@ -145,6 +147,11 @@ export interface RiderRouteView {
     stop?: string | null;
     pickup_time: string;
     drop_time: string;
+    stops?: { sequence: number; name: string; pickup_time: string; drop_time: string; landmark: string }[];
+    crew?: {
+      driver?: { name: string; phone: string } | null;
+      attendant?: { name: string; phone: string } | null;
+    } | null;
   } | null;
   today_trips: { trip_date: string; shift: string; status: string; needs_substitute_vehicle: boolean }[];
   notices: { incident_type: string; severity: string; description: string }[];

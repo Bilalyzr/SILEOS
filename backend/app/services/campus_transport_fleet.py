@@ -37,6 +37,9 @@ from app.models.campus_transport_fleet import (
     CampusTransportVehicle,
     CampusTransportVehicleDocument,
 )
+from app.models.campus_transport_rider_requests import CampusTransportRiderRequest
+from app.models.institution import InstitutionMember
+from app.services.campus_transport import _member_name
 from app.services import institution_service as institution_svc
 
 EXPIRING_SOON_DAYS = 30
@@ -53,6 +56,11 @@ TICKET_STATUSES = ("OPEN", "IN_GARAGE", "COMPLETED")
 
 
 # ----------------------------------------------------------------- helpers
+
+
+def svc_utc(value):
+    from app.services import institution_service as _svc
+    return _svc.utc(value).isoformat() if value else None
 
 
 def compliance_status(expires_at: date | None, today: date | None = None) -> str:
@@ -734,6 +742,18 @@ def my_route(db: Session, institution_id: int, user) -> dict:
         .limit(5)
         .all()
     )
+    from app.models.campus_transport import CampusTransportStop
+
+    stops = (
+        db.query(CampusTransportStop)
+        .filter_by(route_id=route.id)
+        .order_by(CampusTransportStop.sequence)
+        .all()
+    )
+    driver = db.get(CampusTransportStaff, route.primary_driver_id) if route.primary_driver_id else None
+    attendant = db.get(CampusTransportStaff, route.attendant_id) if route.attendant_id else None
+    zone = db.get(CampusTransportFeeZone, assignment.fee_zone_id) if assignment.fee_zone_id else None
+
     return {
         "allocated": True,
         "pass": {
@@ -742,6 +762,8 @@ def my_route(db: Session, institution_id: int, user) -> dict:
             "started_on": assignment.started_on.isoformat() if assignment.started_on else None,
             "valid_to": assignment.valid_to.isoformat() if assignment.valid_to else None,
             "fee_zone_id": assignment.fee_zone_id,
+            "fee_zone_name": zone.name if zone else None,
+            "monthly_fee": float(zone.monthly_fee) if zone else None,
         },
         "route": {
             "id": route.id,
@@ -753,6 +775,20 @@ def my_route(db: Session, institution_id: int, user) -> dict:
             "stop": stop.name if stop else None,
             "pickup_time": stop.pickup_time if stop else "",
             "drop_time": stop.drop_time if stop else "",
+            "stops": [
+                {
+                    "sequence": s.sequence,
+                    "name": s.name,
+                    "pickup_time": s.pickup_time,
+                    "drop_time": s.drop_time,
+                    "landmark": s.landmark,
+                }
+                for s in stops
+            ],
+            "crew": {
+                "driver": {"name": driver.name, "phone": driver.phone} if driver else None,
+                "attendant": {"name": attendant.name, "phone": attendant.phone} if attendant else None,
+            },
         },
         "today_trips": [
             {
@@ -960,3 +996,84 @@ def fleet_costs(db: Session, institution_id: int, user) -> list[dict]:
             }
         )
     return out
+
+
+# --------------------------------------------------------- rider requests (T5)
+
+def create_rider_request(db: Session, institution_id: int, user, data) -> dict:
+    """The rider raises a stop-change / cancellation request from the portal
+    (spec T5 student self-service)."""
+    from app.models.campus_transport import CampusTransportAssignment
+
+    institution, member = institution_svc.scope(db, institution_id, user)
+    active = (
+        db.query(CampusTransportAssignment)
+        .filter_by(institution_id=institution.id, member_id=member.id, status="active")
+        .first()
+    )
+    if not active:
+        raise HTTPException(409, "No active transport allocation to change.")
+    request = CampusTransportRiderRequest(
+        institution_id=institution.id,
+        member_id=member.id,
+        request_type=data.request_type,
+        note=data.note or "",
+    )
+    db.add(request)
+    institution_svc.audit(db, institution.id, user, "transport.rider_request", data.request_type)
+    institution_svc.save(db)
+    return {"id": request.id, "request_type": request.request_type, "status": request.status}
+
+
+def list_rider_requests(db: Session, institution_id: int, user) -> list[dict]:
+    """Transport management triage queue for rider requests."""
+    institution, _ = _ops(db, institution_id, user)
+    from app.models.campus_transport import CampusTransportAssignment
+
+    rows = (
+        db.query(CampusTransportRiderRequest)
+        .filter_by(institution_id=institution.id)
+        .order_by(CampusTransportRiderRequest.id.desc())
+        .limit(200)
+        .all()
+    )
+    names = {m.id: _member_name(db, m.id) for m in db.query(InstitutionMember).filter(
+        InstitutionMember.institution_id == institution.id).all()}
+    assignments = {
+        a.member_id: a.pass_number
+        for a in db.query(CampusTransportAssignment)
+        .filter_by(institution_id=institution.id, status="active")
+        .all()
+    }
+    return [
+        {
+            "id": r.id,
+            "member_id": r.member_id,
+            "rider_name": names.get(r.member_id, str(r.member_id)),
+            "pass_number": assignments.get(r.member_id, ""),
+            "request_type": r.request_type,
+            "note": r.note,
+            "status": r.status,
+            "created_at": svc_utc(r.created_at),
+        }
+        for r in rows
+    ]
+
+
+def resolve_rider_request(db: Session, institution_id: int, user, request_id: int, status: str, note: str) -> dict:
+    institution, _ = _ops(db, institution_id, user)
+    from datetime import datetime, timezone
+
+    request = (
+        db.query(CampusTransportRiderRequest)
+        .filter_by(id=request_id, institution_id=institution.id)
+        .first()
+    )
+    if not request:
+        raise HTTPException(404, "Request not found.")
+    request.status = status
+    request.resolution_note = note or ""
+    request.resolved_at = datetime.now(timezone.utc)
+    institution_svc.audit(db, institution.id, user, "transport.rider_request_resolved", f"#{request_id} {status}")
+    institution_svc.save(db)
+    return {"id": request.id, "status": request.status}
