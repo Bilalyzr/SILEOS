@@ -209,38 +209,29 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
 
   const data = analytics.data ?? {};
   const tiles = data.tiles ?? [];
-  const trends = React.useMemo(() => (data.trends ?? []).slice(0, 2), [data.trends]);
-  const bars = React.useMemo(() => (data.bars ?? []).slice(0, 1), [data.bars]);
+  const trends = (data.trends ?? []).slice(0, 2);
+  const bars = (data.bars ?? []).slice(0, 1);
   const queue = (data.tables ?? [])[0];
 
-  const kpis: CanvasKpi[] = React.useMemo(
-    () =>
-      cfg.kpis.map(({ match, label }) => {
-        const tile = pickTile(tiles, match);
-        return tile
-          ? {
-              label,
-              value: tile.value,
-              delta: tile.detail,
-              deltaTone: tile.tone === "green" ? "good" : tile.tone === "amber" ? "neutral" : "neutral",
-            }
-          : { label, value: "—" };
-      }),
-    [cfg.kpis, tiles],
-  );
+  const kpis: CanvasKpi[] = cfg.kpis.map(({ match, label }) => {
+    const tile = pickTile(tiles, match);
+    return tile
+      ? {
+          label,
+          value: tile.value,
+          delta: tile.detail,
+          deltaTone: tile.tone === "green" ? "good" : tile.tone === "amber" ? "neutral" : "neutral",
+        }
+      : { label, value: "—" };
+  });
 
   const branch = WORKSPACE_BRANCHES.find((b) => b.key === cfg.branch);
-  const quickLinks = React.useMemo(
-    () =>
-      (branch?.items ?? []).filter((item) =>
-        hasPermission(role as CampusRoleKey, item.permission),
-      ),
-    [branch, role],
+  const quickLinks = (branch?.items ?? []).filter((item) =>
+    hasPermission(role as CampusRoleKey, item.permission),
   );
 
-  const stripRows = React.useMemo(
-    () =>
-      (queue?.rows ?? []).slice(0, 5).map((cells, i) => {
+  const stripRows =
+    (queue?.rows ?? []).slice(0, 5).map((cells, i) => {
         const cols = Array.isArray(cells) ? cells : [];
         return {
           id: i,
@@ -251,9 +242,7 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
               <span className="text-xs text-ink-500">{String(cols[cols.length - 1])}</span>
             ) : undefined,
         };
-      }),
-    [queue],
-  );
+  });
 
   return (
     <CampusWorkspaceShell
