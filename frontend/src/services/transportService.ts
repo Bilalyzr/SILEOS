@@ -235,7 +235,96 @@ export const transportService = {
       )
     ).data,
 
+  // Routes & stops (T2): the operational core lives in campus-transport.ts
+  // (routes/createRoute/updateRoute accept the full T1 payload incl. stops).
+  routeDetails: async (institutionId: number) =>
+    (await api.get<TransportRouteDetail[]>(`${root(institutionId)}/routes`)).data,
+  updateRouteStops: async (institutionId: number, routeId: number, data: Partial<RouteInput>) =>
+    (await api.patch<TransportRouteDetail>(`${root(institutionId)}/routes/${routeId}`, data)).data,
+
+  feeZones: async (institutionId: number) =>
+    (await api.get<FeeZone[]>(`${root(institutionId)}/fleet/fee-zones`)).data,
+  createFeeZone: async (institutionId: number, data: { name: string; monthly_fee: number }) =>
+    (await api.post<FeeZone>(`${root(institutionId)}/fleet/fee-zones`, data)).data,
+  updateFeeZone: async (institutionId: number, zoneId: number, data: { name?: string; monthly_fee?: number }) =>
+    (await api.patch<FeeZone>(`${root(institutionId)}/fleet/fee-zones/${zoneId}`, data)).data,
+
   // Rider (camp_student): strictly own pass / route / delay notices
   myRoute: async (institutionId: number) =>
     (await api.get<RiderRouteView>(`${root(institutionId)}/my-route`)).data,
 };
+
+// ------------------------------------------------- T2: routes/stops/zones
+
+export interface RouteStop {
+  id: number;
+  sequence: number;
+  name: string;
+  pickup_time: string;
+  drop_time: string;
+  landmark: string;
+  distance_from_campus_km?: number | null;
+  fee_zone_id?: number | null;
+  monthly_fee?: number | null;
+}
+
+export interface TransportRouteDetail {
+  id: number;
+  name: string;
+  vehicle_number: string;
+  driver_name: string;
+  driver_phone: string;
+  capacity: number;
+  occupied: number;
+  fee_amount?: number | null;
+  currency: string;
+  active: boolean;
+  route_code: string;
+  shift: RouteShift;
+  start_point: string;
+  end_point: string;
+  total_distance_km?: number | null;
+  estimated_minutes?: number | null;
+  assigned_vehicle_id?: number | null;
+  primary_driver_id?: number | null;
+  attendant_id?: number | null;
+  route_status: RouteStatus;
+  stops: RouteStop[];
+}
+
+export interface StopInput {
+  name: string;
+  pickup_time?: string;
+  drop_time?: string;
+  landmark?: string;
+  distance_from_campus_km?: number | null;
+  fee_zone_id?: number | null;
+  monthly_fee?: number | null;
+}
+
+export interface RouteInput {
+  name: string;
+  vehicle_number?: string;
+  driver_name?: string;
+  driver_phone?: string;
+  capacity?: number;
+  fee_amount?: number | null;
+  route_code?: string;
+  shift?: RouteShift;
+  start_point?: string;
+  end_point?: string;
+  total_distance_km?: number | null;
+  estimated_minutes?: number | null;
+  assigned_vehicle_id?: number | null;
+  primary_driver_id?: number | null;
+  attendant_id?: number | null;
+  route_status?: RouteStatus;
+  stops?: StopInput[];
+}
+
+export interface FeeZone {
+  id: number;
+  name: string;
+  monthly_fee: number;
+  currency: string;
+}

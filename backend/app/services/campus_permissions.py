@@ -278,6 +278,9 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/transport/maintenance"): "TRANSPORT_OPS",  # campus_transport_fleet.ticket_create
     ("PATCH", "/transport/maintenance/{ticket_id}"): "TRANSPORT_OPS",  # campus_transport_fleet.ticket_update
     ("GET", "/transport/my-route"): "ANY_MEMBER",  # campus_transport_fleet.my_route (own pass/route/notices)
+    ("GET", "/transport/fleet/fee-zones"): "FLEET_READ",  # campus_transport_fleet.fee_zones
+    ("POST", "/transport/fleet/fee-zones"): "TRANSPORT_OPS",  # campus_transport_fleet.fee_zone_create
+    ("PATCH", "/transport/fleet/fee-zones/{zone_id}"): "TRANSPORT_OPS",  # campus_transport_fleet.fee_zone_update
     ("GET", "/hostel/blocks"): "HOSTEL_BLOCKS",  # campus_hostel.blocks
     ("POST", "/hostel/blocks"): "WARDEN_OPS",  # campus_hostel.block_create
     ("PATCH", "/hostel/blocks/{block_id}"): "WARDEN_OPS",  # campus_hostel.block_update

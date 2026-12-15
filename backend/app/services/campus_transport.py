@@ -144,6 +144,9 @@ def stop_dict(row):
         "pickup_time": row.pickup_time,
         "drop_time": row.drop_time,
         "landmark": row.landmark,
+        "distance_from_campus_km": float(row.distance_from_campus_km) if row.distance_from_campus_km is not None else None,
+        "fee_zone_id": row.fee_zone_id,
+        "monthly_fee": tuition_service.number(row.monthly_fee) if row.monthly_fee is not None else None,
     }
 
 
@@ -161,6 +164,16 @@ def route_dict(db, row):
         "currency": row.currency,
         "fee_plan_id": row.fee_plan_id,
         "active": bool(row.active),
+        "route_code": row.route_code,
+        "shift": row.shift,
+        "start_point": row.start_point,
+        "end_point": row.end_point,
+        "total_distance_km": float(row.total_distance_km) if row.total_distance_km is not None else None,
+        "estimated_minutes": row.estimated_minutes,
+        "assigned_vehicle_id": row.assigned_vehicle_id,
+        "primary_driver_id": row.primary_driver_id,
+        "attendant_id": row.attendant_id,
+        "route_status": row.route_status,
         "stops": [stop_dict(s) for s in stops],
     }
 
@@ -193,6 +206,9 @@ def _replace_stops(db, route, stops):
         row.pickup_time = item.pickup_time
         row.drop_time = item.drop_time
         row.landmark = item.landmark.strip()
+        row.distance_from_campus_km = item.distance_from_campus_km
+        row.fee_zone_id = item.fee_zone_id
+        row.monthly_fee = tuition_service.money(item.monthly_fee) if item.monthly_fee is not None else None
         db.flush()
         keep.add(row.id)
     for sid, row in existing.items():
@@ -226,6 +242,16 @@ def create_route(db, institution_id, user, data):
         fee_amount=tuition_service.money(data.fee_amount) if data.fee_amount is not None else None,
         currency=data.currency.upper(),
         created_by=user.id,
+        route_code=data.route_code.strip(),
+        shift=data.shift,
+        start_point=data.start_point.strip(),
+        end_point=data.end_point.strip(),
+        total_distance_km=data.total_distance_km,
+        estimated_minutes=data.estimated_minutes,
+        assigned_vehicle_id=data.assigned_vehicle_id,
+        primary_driver_id=data.primary_driver_id,
+        attendant_id=data.attendant_id,
+        route_status=data.route_status,
     )
     db.add(row)
     db.flush()

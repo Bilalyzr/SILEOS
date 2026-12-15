@@ -141,3 +141,14 @@ class TicketUpdate(BaseModel):
     scheduled_date: Optional[date] = None
     completed_date: Optional[date] = None
     status: Optional[TicketStatus] = None
+
+
+class FeeZoneCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    monthly_fee: float = Field(ge=0)
+    currency: str = Field(default="INR", min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$")
+
+
+class FeeZoneUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    monthly_fee: Optional[float] = Field(default=None, ge=0)

@@ -7,9 +7,12 @@ import { useQuery } from "@tanstack/react-query";
 import { usePermission } from "@/auth/rbac/usePermission";
 import { PermissionGate } from "@/auth/rbac/PermissionGate";
 import { WorkspaceFrame, PendingBackendNotice, useWorkspace } from "./workspace-helpers";
+import { RoutesPage } from "@/pages/transport/components/RoutesPage";
+import { VehiclesPage } from "@/pages/transport/components/VehiclesPage";
+import { DriversPage } from "@/pages/transport/components/DriversPage";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { transportWorkspace, type TransportRoute } from "@/api/campus-workspaces";
+import { transportWorkspace } from "@/api/campus-workspaces";
 import { Button } from "@/components/ui/button";
 
 type Row = Record<string, unknown>;
@@ -20,47 +23,14 @@ type Row = Record<string, unknown>;
 export function TransportRoutes() {
   const { role } = usePermission();
   const { ws, loading } = useWorkspace();
-  const query = useQuery({
-    queryKey: ["ws-routes", ws?.institutionId],
-    queryFn: () => transportWorkspace.routes(ws!.institutionId),
-    enabled: !!ws,
-  });
   return (
     <WorkspaceFrame
       role={role} ws={ws} loading={loading}
       permission="transport.routes.view"
       title="Routes & stops"
       subtitle="Routes, pickup/drop timings, occupancy and fee zones."
-      actions={
-        <PermissionGate permission="transport.routes.edit">
-          <Button size="sm">Add route</Button>
-        </PermissionGate>
-      }
     >
-      <DataTable<TransportRoute>
-        rows={query.data ?? []}
-        loading={query.isLoading}
-        rowKey={(r) => r.id}
-        searchKeys={["name", "fee_zone"]}
-        searchPlaceholder="Search route…"
-        exportCsv={{ filename: `routes-${ws?.institutionId ?? "campus"}` }}
-        emptyTitle="No routes"
-        columns={[
-          { key: "name", header: "Route" },
-          { key: "stops", header: "Stops" },
-          { key: "students", header: "Students" },
-          { key: "capacity", header: "Capacity" },
-          { key: "fee_zone", header: "Fee zone" },
-          {
-            key: "edit", header: "",
-            render: () => (
-              <PermissionGate permission="transport.routes.edit">
-                <Button variant="outline" size="sm">Edit</Button>
-              </PermissionGate>
-            ),
-          },
-        ] as DataTableColumn<TransportRoute>[]}
-      />
+      {ws ? <RoutesPage iid={ws.institutionId} /> : null}
     </WorkspaceFrame>
   );
 }
@@ -71,40 +41,14 @@ export function TransportRoutes() {
 export function TransportVehicles() {
   const { role } = usePermission();
   const { ws, loading } = useWorkspace();
-  const query = useQuery({
-    queryKey: ["ws-vehicles", ws?.institutionId],
-    queryFn: () => transportWorkspace.vehicles(ws!.institutionId),
-    enabled: !!ws,
-  });
   return (
     <WorkspaceFrame
       role={role} ws={ws} loading={loading}
       permission="transport.vehicles.view"
-      title="Fleet registry"
-      subtitle="Vehicles, capacity and insurance/FC expiry alerts."
-      actions={<PendingBackendNotice apiMarker="transportWorkspace.vehicles" />}
+      title="Vehicles & fleet compliance"
+      subtitle="Fleet registry, compliance vault and renewals."
     >
-      <DataTable<Row>
-        rows={query.data ?? []}
-        rowKey={(r) => Number(r.id)}
-        exportCsv={{ filename: `fleet-${ws?.institutionId ?? "campus"}` }}
-        emptyTitle="No vehicles"
-        emptyDescription="Awaiting the fleet backend endpoint."
-        columns={[
-          { key: "registration", header: "Registration" },
-          { key: "capacity", header: "Capacity" },
-          { key: "insurance_expiry", header: "Insurance expiry" },
-          { key: "fc_expiry", header: "FC expiry" },
-          {
-            key: "manage", header: "",
-            render: () => (
-              <PermissionGate permission="transport.vehicles.manage">
-                <Button variant="outline" size="sm">Manage</Button>
-              </PermissionGate>
-            ),
-          },
-        ] as DataTableColumn<Row>[]}
-      />
+      {ws ? <VehiclesPage iid={ws.institutionId} /> : null}
     </WorkspaceFrame>
   );
 }
@@ -115,47 +59,14 @@ export function TransportVehicles() {
 export function TransportDrivers() {
   const { role } = usePermission();
   const { ws, loading } = useWorkspace();
-  const query = useQuery({
-    queryKey: ["ws-drivers", ws?.institutionId],
-    queryFn: () => transportWorkspace.drivers(ws!.institutionId),
-    enabled: !!ws,
-  });
   return (
     <WorkspaceFrame
       role={role} ws={ws} loading={loading}
       permission="transport.drivers.view"
       title="Drivers & attendants"
-      subtitle="Licence expiry tracking and assigned routes."
-      actions={<PendingBackendNotice apiMarker="transportWorkspace.drivers" />}
+      subtitle="Crew directory, licence alerts and the shift roster."
     >
-      <DataTable<Row>
-        rows={query.data ?? []}
-        rowKey={(r) => Number(r.id)}
-        filters={[
-          {
-            key: "route", label: "Route",
-            options: Array.from(new Set((query.data ?? []).map((r) => String(r.route ?? "")).filter(Boolean))).map((rt) => ({ label: rt, value: rt })),
-            predicate: (row, value) => String(row.route ?? "") === value,
-          },
-        ]}
-        exportCsv={{ filename: `drivers-${ws?.institutionId ?? "campus"}` }}
-        emptyTitle="No drivers"
-        emptyDescription="Awaiting the drivers backend endpoint."
-        columns={[
-          { key: "name", header: "Name" },
-          { key: "route", header: "Assigned route" },
-          { key: "attendant", header: "Attendant" },
-          { key: "license_expiry", header: "Licence expiry" },
-          {
-            key: "manage", header: "",
-            render: () => (
-              <PermissionGate permission="transport.drivers.manage">
-                <Button variant="outline" size="sm">Manage</Button>
-              </PermissionGate>
-            ),
-          },
-        ] as DataTableColumn<Row>[]}
-      />
+      {ws ? <DriversPage iid={ws.institutionId} /> : null}
     </WorkspaceFrame>
   );
 }

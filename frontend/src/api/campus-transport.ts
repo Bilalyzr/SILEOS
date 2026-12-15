@@ -77,7 +77,7 @@ export interface TransportMe {
 export const transportApi = {
   routes: async (id: number) => (await api.get<TransportRoute[]>(`${root(id)}/routes`)).data,
   createRoute: async (id: number, data: RouteInput) => (await api.post<TransportRoute>(`${root(id)}/routes`, data)).data,
-  updateRoute: async (id: number, routeId: number, data: Partial<RouteInput> & { active?: boolean }) =>
+  updateRoute: async (id: number, routeId: number, data: Partial<RouteInput> & { active?: boolean } & Record<string, unknown>) =>
     (await api.patch<TransportRoute>(`${root(id)}/routes/${routeId}`, data)).data,
   roster: async (id: number, routeId: number, day?: string) =>
     (await api.get<TransportRoster>(`${root(id)}/routes/${routeId}/roster`, { params: { day } })).data,

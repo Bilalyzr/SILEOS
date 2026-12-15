@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.models.campus_transport import CampusTransportRoute
 from app.models.campus_transport_fleet import (
+    CampusTransportFeeZone,
     CampusTransportFuelLog,
     CampusTransportMaintenanceTicket,
     CampusTransportStaff,
@@ -771,3 +772,55 @@ def my_route(db: Session, institution_id: int, user) -> dict:
             for n in notices
         ],
     }
+
+
+# ------------------------------------------------------------- fee zones
+
+def list_fee_zones(db: Session, institution_id: int, user) -> list[dict]:
+    """Fee zones + slabs — management and finance (read-only) per the spec."""
+    institution, _ = _fleet_read(db, institution_id, user)
+    zones = (
+        db.query(CampusTransportFeeZone)
+        .filter_by(institution_id=institution.id)
+        .order_by(CampusTransportFeeZone.name)
+        .all()
+    )
+    return [
+        {
+            "id": z.id,
+            "name": z.name,
+            "monthly_fee": float(z.monthly_fee),
+            "currency": z.currency,
+        }
+        for z in zones
+    ]
+
+
+def create_fee_zone(db: Session, institution_id: int, user, data) -> dict:
+    institution, _ = _ops(db, institution_id, user)
+    if (
+        db.query(CampusTransportFeeZone)
+        .filter_by(institution_id=institution.id, name=data.name.strip())
+        .first()
+    ):
+        raise HTTPException(409, "A fee zone with this name already exists.")
+    zone = CampusTransportFeeZone(
+        institution_id=institution.id,
+        name=data.name.strip(),
+        monthly_fee=data.monthly_fee,
+        currency=data.currency.upper(),
+    )
+    db.add(zone)
+    institution_svc.save(db)
+    return {"id": zone.id, "name": zone.name, "monthly_fee": float(zone.monthly_fee), "currency": zone.currency}
+
+
+def update_fee_zone(db: Session, institution_id: int, user, zone_id: int, data) -> dict:
+    institution, _ = _ops(db, institution_id, user)
+    zone = db.query(CampusTransportFeeZone).filter_by(id=zone_id, institution_id=institution.id).first()
+    if not zone:
+        raise HTTPException(404, "Fee zone not found.")
+    for key, value in data.model_dump(exclude_unset=True).items():
+        setattr(zone, key, value)
+    institution_svc.save(db)
+    return {"id": zone.id, "name": zone.name, "monthly_fee": float(zone.monthly_fee), "currency": zone.currency}

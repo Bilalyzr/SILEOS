@@ -28,6 +28,8 @@ from app.schemas.campus_transport_fleet import (
     VehicleCreate,
     VehicleDocumentCreate,
     VehicleUpdate,
+    FeeZoneCreate,
+    FeeZoneUpdate,
 )
 from app.services import campus_transport_fleet as fleet
 from app.services.auth_service import AuthService
@@ -137,3 +139,19 @@ def my_route(institution_id: int, db: Session = Depends(get_db), user=Current):
     """The rider's own pass, route board and delay notices — strictly scoped to
     the caller's active allocation (camp_student / any member)."""
     return fleet.my_route(db, institution_id, user)
+
+
+# ------------------------------------------------------------- fee zones
+@router.get("/{institution_id}/transport/fleet/fee-zones")
+def fee_zones(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return fleet.list_fee_zones(db, institution_id, user)
+
+
+@router.post("/{institution_id}/transport/fleet/fee-zones", status_code=201)
+def fee_zone_create(institution_id: int, data: FeeZoneCreate, db: Session = Depends(get_db), user=Current):
+    return fleet.create_fee_zone(db, institution_id, user, data)
+
+
+@router.patch("/{institution_id}/transport/fleet/fee-zones/{zone_id}")
+def fee_zone_update(institution_id: int, zone_id: int, data: FeeZoneUpdate, db: Session = Depends(get_db), user=Current):
+    return fleet.update_fee_zone(db, institution_id, user, zone_id, data)
