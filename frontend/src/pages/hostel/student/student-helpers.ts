@@ -1,10 +1,11 @@
 /** Pure helpers for the resident's own hostel screens. */
 import type { FeeStatus, HostelPass } from "@/api/campus-hostel";
 
-export type StudentTab = "room" | "passes" | "mess" | "complaints";
+export type StudentTab = "room" | "passes" | "attendance" | "mess" | "complaints";
 export const STUDENT_TABS: { id: StudentTab; label: string }[] = [
   { id: "room", label: "My room" },
   { id: "passes", label: "Gate passes" },
+  { id: "attendance", label: "Attendance" },
   { id: "mess", label: "Mess" },
   { id: "complaints", label: "Complaints" },
 ];

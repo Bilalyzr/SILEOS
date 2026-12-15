@@ -228,6 +228,59 @@ def absences(db, institution_id, user, member_id=None, date_from=None, date_to=N
     return out
 
 
+def my_attendance(db, institution_id, user, date_from=None, date_to=None):
+    """The resident's own roll-call history (Excel hostel matrix: View Own
+    Attendance). Any active member may read their own entries; wardens keep
+    the full session views under /roll-calls."""
+    institution, member = institution_svc.scope(db, institution_id, user)
+    if member is None or member.id is None:
+        raise HTTPException(403, "No hostel membership on this campus.")
+    query = (
+        db.query(CampusHostelRollCallEntry, CampusHostelRollCall)
+        .join(CampusHostelRollCall, CampusHostelRollCall.id == CampusHostelRollCallEntry.roll_call_id)
+        .filter(
+            CampusHostelRollCall.institution_id == institution.id,
+            CampusHostelRollCallEntry.member_id == member.id,
+        )
+    )
+    if date_from:
+        query = query.filter(CampusHostelRollCall.call_date >= date_from)
+    if date_to:
+        query = query.filter(CampusHostelRollCall.call_date <= date_to)
+    blocks, out = {}, []
+    for entry, call in query.order_by(CampusHostelRollCall.call_date.desc(), CampusHostelRollCall.id.desc()).limit(120).all():
+        block = blocks.get(call.block_id) or blocks.setdefault(call.block_id, db.get(CampusHostelBlock, call.block_id))
+        out.append(
+            {
+                "call_id": call.id,
+                "call_date": call.call_date.isoformat(),
+                "session_type": call.session_type,
+                "block_name": block.name if block else "",
+                "status": entry.status,
+                "remarks": entry.remarks or "",
+            }
+        )
+    counts = {"present": 0, "absent": 0, "late": 0, "sick": 0, "total": len(out)}
+    for row in out:
+        key = row["status"] if row["status"] in counts else "other"
+        counts[key] = counts.get(key, 0) + 1
+    return {"entries": out, "summary": counts}
+
+
+def entries_csv(db, institution_id, user, call_id):
+    """One roll-call session as CSV (Excel: Mark, Lock & Export)."""
+    from app.services import campus_csv
+
+    detail = get_session(db, institution_id, user, call_id)
+    call = db.get(CampusHostelRollCall, call_id)
+    header = ["Student", "Room", "Status", "Remarks"]
+    out = [
+        [campus_csv.cell(r["student_name"]), campus_csv.cell(r.get("room_number", "")), campus_csv.cell(r["status"]), campus_csv.cell(r.get("remarks") or "")]
+        for r in detail["entries"]
+    ]
+    return campus_csv.build(header, out)
+
+
 def unexcused_absences(db, institution, actor, day):
     """Residents marked absent (no leave) in sessions that were locked on `day`. Feeds the Hostel Dashboard alert."""
     query = (

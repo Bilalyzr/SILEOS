@@ -182,6 +182,32 @@ def roll_call_absences(
     return rollcall.absences(db, institution_id, user, member_id, date_from, date_to)
 
 
+@router.get(P + "/roll-calls/me")
+def my_roll_calls(
+    institution_id: int,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    """The resident's own attendance history (Excel hostel matrix: View Own
+    Attendance). Must stay registered before /roll-calls/{call_id}."""
+    return rollcall.my_attendance(db, institution_id, user, date_from, date_to)
+
+
+@router.get(P + "/roll-calls/{call_id}.csv")
+def roll_call_entries_csv(institution_id: int, call_id: int, db: Session = Depends(get_db), user=Current):
+    """One session's sheet as CSV (Excel: Mark, Lock & Export)."""
+    from fastapi.responses import Response
+
+    rows = rollcall.entries_csv(db, institution_id, user, call_id)
+    return Response(
+        content=rows,
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=roll-call-{call_id}.csv"},
+    )
+
+
 @router.post(P + "/roll-calls", status_code=201)
 def roll_call_open(institution_id: int, data: RollCallOpen, db: Session = Depends(get_db), user=Current):
     return rollcall.open_session(db, institution_id, user, data)

@@ -51,8 +51,9 @@ def _guardians(db, user_ids):
 
 
 def residents(db, institution_id, user):
-    """Everyone with a current bed. A warden sees its own blocks (and blocks with no warden)."""
-    institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_STAFF)
+    """Everyone with a current bed. A warden sees its own blocks (and blocks with no warden).
+    Finance reads the roster read-only for the hostel-fee sync (HOSTEL_BLOCKS)."""
+    institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_BLOCKS)
     rows = (
         db.query(CampusHostelAllocation, CampusHostelRoom, CampusHostelBlock)
         .join(CampusHostelRoom, CampusHostelRoom.id == CampusHostelAllocation.room_id)

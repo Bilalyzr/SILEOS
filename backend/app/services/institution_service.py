@@ -26,6 +26,7 @@ from app.services.campus_permissions import (  # noqa: F401  (re-exported for th
     ADMISSIONS_VIEW,
     CAMP_ID_CREATORS,
     FEE_OPS,
+    HOSTEL_BLOCKS,
     HOSTEL_STAFF,
     MANAGERS,
     OPERATIONS,

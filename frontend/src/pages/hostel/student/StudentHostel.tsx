@@ -8,6 +8,7 @@ import { ApplyForHostel } from "./ApplyForHostel";
 import { MessTab } from "./MessTab";
 import { PassesTab } from "./PassesTab";
 import { RoomCard } from "./RoomCard";
+import { AttendanceTab } from "./AttendanceTab";
 import { STUDENT_TABS, type StudentTab } from "./student-helpers";
 
 export function StudentHostel({ iid }: { iid: number }) {
@@ -25,6 +26,7 @@ export function StudentHostel({ iid }: { iid: number }) {
       </div>
       {tab === "room" && <RoomCard me={me.data} />}
       {tab === "passes" && <PassesTab iid={iid} />}
+      {tab === "attendance" && <AttendanceTab iid={iid} />}
       {tab === "mess" && <MessTab iid={iid} />}
       {tab === "complaints" && <ComplaintsTab iid={iid} />}
     </div>

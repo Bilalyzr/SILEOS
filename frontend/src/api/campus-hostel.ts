@@ -560,6 +560,8 @@ export const hostelApi = {
     (await api.get<RollCallSummary[]>(`${root(id)}/roll-calls`, { params })).data,
   rollAbsences: async (id: number, params: { member_id?: number; date_from?: string; date_to?: string } = {}) =>
     (await api.get<RollAbsence[]>(`${root(id)}/roll-calls/absences`, { params })).data,
+  myRollCalls: async (id: number, params: { date_from?: string; date_to?: string } = {}) =>
+    (await api.get<MyRollCalls>(`${root(id)}/roll-calls/me`, { params })).data,
   openRollCall: async (id: number, data: { block_id: number; session_type: RollSession; call_date?: string }) =>
     (await api.post<RollCall>(`${root(id)}/roll-calls`, data)).data,
   rollCall: async (id: number, callId: number) => (await api.get<RollCall>(`${root(id)}/roll-calls/${callId}`)).data,
@@ -620,3 +622,17 @@ export const hostelApi = {
   moveComplaint: async (id: number, complaintId: number, status: "in_progress" | "resolved" | "closed", note = "") =>
     (await api.post<HostelComplaint>(`${root(id)}/complaints/${complaintId}/status`, { status, note })).data,
 };
+
+/** The resident's own roll-call history (Excel hostel matrix: View Own Attendance). */
+export interface MyRollCallEntry {
+  call_id: number;
+  call_date: string;
+  session_type: string;
+  block_name: string;
+  status: string;
+  remarks: string;
+}
+export interface MyRollCalls {
+  entries: MyRollCallEntry[];
+  summary: { present: number; absent: number; late: number; sick?: number; total: number };
+}

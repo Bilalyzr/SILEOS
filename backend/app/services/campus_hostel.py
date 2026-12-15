@@ -661,7 +661,9 @@ def save_clearance(db, institution_id, user, allocation_id, data):
 
 
 def get_clearance(db, institution_id, user, allocation_id):
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.WARDEN_OPS)
+    # Read is HOSTEL_BLOCKS (finance checks dues clearance for checkout);
+    # save_clearance below stays WARDEN_OPS.
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.HOSTEL_BLOCKS)
     allocation = db.query(CampusHostelAllocation).filter_by(id=allocation_id, institution_id=institution.id).first()
     if not allocation:
         raise HTTPException(404, "Allocation not found.")

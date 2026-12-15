@@ -274,11 +274,11 @@ ENDPOINT_AUDIENCE = {
     # H1: residency lifecycle, gate pass, roll call, mess, complaints (routers/campus_hostel_ops.py)
     ("POST", "/hostel/allocations/{allocation_id}/transfer"): "WARDEN_OPS",  # campus_hostel_ops.allocation_transfer
     ("GET", "/hostel/transfers"): "WARDEN_OPS",  # campus_hostel_ops.transfers
-    ("GET", "/hostel/allocations/{allocation_id}/clearance"): "WARDEN_OPS",  # campus_hostel_ops.clearance_get
+    ("GET", "/hostel/allocations/{allocation_id}/clearance"): "HOSTEL_BLOCKS",  # campus_hostel_ops.clearance_get (finance reads for dues clearance)
     ("PUT", "/hostel/allocations/{allocation_id}/clearance"): "WARDEN_OPS",  # campus_hostel_ops.clearance_put
     ("PUT", "/hostel/residents/{member_id}/gender"): "WARDEN_OPS",  # campus_hostel_ops.resident_gender
     ("GET", "/hostel/candidates"): "WARDEN_OPS",  # campus_hostel_ops.allocation_candidates (students with no bed)
-    ("GET", "/hostel/residents"): "HOSTEL_STAFF",  # campus_hostel_ops.residents (warden: own blocks)
+    ("GET", "/hostel/residents"): "HOSTEL_BLOCKS",  # campus_hostel_ops.residents (warden: own blocks; finance: read-only fee sync)
     ("GET", "/hostel/archive"): "WARDEN_OPS",  # campus_hostel_ops.vacated_archive
     ("POST", "/hostel/passes/{pass_id}/verify-guardian"): "HOSTEL_STAFF",  # campus_hostel_ops.pass_verify_guardian
     ("POST", "/hostel/passes/{pass_id}/check-out"): "HOSTEL_STAFF",  # campus_hostel_ops.pass_check_out
@@ -289,6 +289,8 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/hostel/complaints/{complaint_id}/confirm"): "ANY_MEMBER",  # campus_hostel_ops.complaint_confirm (the resident who raised it)
     ("POST", "/hostel/complaints/{complaint_id}/reopen"): "ANY_MEMBER",  # campus_hostel_ops.complaint_reopen (the resident who raised it)
     ("GET", "/hostel/roll-calls/absences"): "WARDEN_OPS",  # campus_hostel_ops.roll_call_absences
+    ("GET", "/hostel/roll-calls/me"): "ANY_MEMBER",  # campus_hostel_ops.my_roll_calls (resident's own attendance)
+    ("GET", "/hostel/roll-calls/{call_id}.csv"): "WARDEN_OPS",  # campus_hostel_ops.roll_call_entries_csv (Excel: Mark, Lock & Export)
     ("GET", "/hostel/roll-calls"): "WARDEN_OPS",  # campus_hostel_ops.roll_calls
     ("POST", "/hostel/roll-calls"): "WARDEN_OPS",  # campus_hostel_ops.roll_call_open
     ("GET", "/hostel/roll-calls/{call_id}"): "WARDEN_OPS",  # campus_hostel_ops.roll_call_get
