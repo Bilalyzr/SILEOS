@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { roleHomePath, normalizeRole } from "@/utils/role-routing"
 import { isCampOnlyRole } from "@/utils/camp-roles"
 import { InfinityTrace } from "@/components/loading/InfinityTrace"
+import { prefetchCampusWorkspaces } from "@/components/routing/prefetch-campus"
 
 /**
  * Guard for every Campus workspace route (/institutions/*).
@@ -16,6 +17,13 @@ import { InfinityTrace } from "@/components/loading/InfinityTrace"
 export const CampusRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, isLoading, hasResolvedAuth, user } = useAuth()
   const location = useLocation()
+  const isCampUser = isAuthenticated && isCampOnlyRole(user?.role)
+
+  // Signed-in campus session: warm every workspace chunk during idle so page
+  // switches never wait on a cold chunk fetch (perceived-speed phase).
+  React.useEffect(() => {
+    if (isCampUser) prefetchCampusWorkspaces()
+  }, [isCampUser])
 
   if (isLoading || !hasResolvedAuth) {
     return <InfinityTrace label="Checking your session" fullscreen />
