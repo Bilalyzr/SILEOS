@@ -124,6 +124,13 @@ const MODULE_PAGES: Record<CampusModule, PermissionSpec> = {
     expenses: ['view', 'manage'],
     receipts: ['view', 'reverse'], // reverse: Finance Head (admin) / superadmin only
     followups: ['view', 'manage'], // promise-to-pay follow-ups (Phase F2)
+    invoices: ['view', 'manage'], // F3 invoices & billing
+    schemes: ['view', 'manage'], // F3 scholarship/concession schemes
+    concessions: ['view', 'manage'], // F3 concession maker-checker
+    refunds: ['view', 'manage'], // F3 refunds & security deposits
+    bulk_billing: ['view', 'manage'], // F3 bulk term billing
+    adhoc_invoices: ['view', 'manage'], // F3 ad-hoc invoices
+    sync_queue: ['view', 'manage'], // F3 cross-module sync
   },
   hostel: {
     blocks: ['view', 'manage'],
@@ -241,6 +248,13 @@ const ADMIN: readonly PermissionKey[] = (
     'finance.scholarships.view', 'finance.scholarships.manage',
     'finance.receipts.view', 'finance.receipts.reverse',
     'finance.followups.view', 'finance.followups.manage',
+    'finance.invoices.view', 'finance.invoices.manage',
+    'finance.schemes.view', 'finance.schemes.manage',
+    'finance.concessions.view', 'finance.concessions.manage',
+    'finance.refunds.view', 'finance.refunds.manage',
+    'finance.bulk_billing.view', 'finance.bulk_billing.manage',
+    'finance.adhoc_invoices.view', 'finance.adhoc_invoices.manage',
+    'finance.sync_queue.view', 'finance.sync_queue.manage',
     'finance.expenses.view',
     // Hostel — oversight (view + approve)
     'hostel.blocks.view', 'hostel.rooms.allocate',
@@ -311,6 +325,13 @@ const FINANCE: readonly PermissionKey[] = (
     'finance.expenses.view', 'finance.expenses.manage',
     'finance.receipts.view', // reversal stays with Finance Head / superadmin
     'finance.followups.view', 'finance.followups.manage',
+    'finance.invoices.view', 'finance.invoices.manage',
+    'finance.schemes.view', 'finance.schemes.manage',
+    'finance.concessions.view', 'finance.concessions.manage',
+    'finance.refunds.view', 'finance.refunds.manage',
+    'finance.bulk_billing.view', 'finance.bulk_billing.manage',
+    'finance.adhoc_invoices.view', 'finance.adhoc_invoices.manage',
+    'finance.sync_queue.view', 'finance.sync_queue.manage',
     // Read-only context outside the workspace (fee handoff / billing info /
     // payroll visibility per the 7-account matrix)
     'admissions.applications.view',

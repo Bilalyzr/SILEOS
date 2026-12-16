@@ -908,3 +908,483 @@ def list_counter_batches(db: Session, institution_id: int, user, limit: int = 30
         }
         for r in rows
     ]
+
+
+# --------------------------------------------------- Phase F3: invoices, scholarships, refunds
+
+
+def invoice_detail(db: Session, institution_id: int, user, invoice_id: int) -> dict:
+    """Full invoice detail for DetailDrawer: line items, concessions, late fees,
+    linked receipts, and ledger mini-timeline."""
+    institution, _ = _ops(db, institution_id, user)
+    invoice = db.query(StudentInvoice).filter_by(id=invoice_id, institution_id=institution.id).first()
+    if not invoice:
+        raise HTTPException(404, "Invoice not found.")
+    base = invoice_dict(invoice)
+    # Concession requests for this invoice
+    concessions = (
+        db.query(ConcessionRequest)
+        .filter_by(institution_id=institution.id, invoice_id=invoice.id)
+        .order_by(ConcessionRequest.id.desc())
+        .all()
+    )
+    base["concessions"] = [
+        {
+            "id": c.id,
+            "request_type": c.request_type,
+            "amount": float(c.amount),
+            "status": c.status,
+            "reason": c.reason,
+            "created_at": c.created_at.isoformat() if c.created_at else None,
+        }
+        for c in concessions
+    ]
+    # Linked receipts
+    receipts = (
+        db.query(PaymentReceipt)
+        .filter(PaymentReceipt.invoice_allocations.like(f"%{invoice.id}%"))
+        .order_by(PaymentReceipt.id.desc())
+        .all()
+    )
+    base["receipts"] = [receipt_dict(r) for r in receipts]
+    # Ledger timeline for this invoice
+    ledger = (
+        db.query(FinanceLedgerEntry)
+        .filter_by(institution_id=institution.id, invoice_id=invoice.id)
+        .order_by(FinanceLedgerEntry.id.desc())
+        .all()
+    )
+    base["ledger"] = [
+        {
+            "id": e.id,
+            "entry_type": e.entry_type,
+            "category": e.category,
+            "amount": float(e.amount),
+            "running_balance": float(e.running_balance),
+            "reference_no": e.reference_no,
+            "remarks": e.remarks,
+            "created_at": e.created_at.isoformat() if e.created_at else None,
+        }
+        for e in ledger
+    ]
+    return base
+
+
+def list_invoices_paginated(
+    db: Session,
+    institution_id: int,
+    user,
+    academic_year: str | None = None,
+    term_label: str | None = None,
+    source_module: str | None = None,
+    status: str | None = None,
+    batch_id: int | None = None,
+    limit: int = 200,
+    offset: int = 0,
+) -> list[dict]:
+    """Filterable invoices list (Tab 1)."""
+    institution, _ = _ops(db, institution_id, user)
+    query = db.query(StudentInvoice).filter_by(institution_id=institution.id)
+    if academic_year:
+        query = query.filter(StudentInvoice.academic_year == academic_year)
+    if term_label:
+        query = query.filter(StudentInvoice.term_label == term_label)
+    if source_module:
+        query = query.filter(StudentInvoice.source_module == source_module)
+    if status:
+        query = query.filter(StudentInvoice.status == status)
+    if batch_id:
+        from app.models.institution import InstitutionMember
+        query = query.join(InstitutionMember, InstitutionMember.id == StudentInvoice.student_member_id).filter(
+            InstitutionMember.department == str(batch_id)
+        )
+    rows = query.order_by(StudentInvoice.id.desc()).limit(limit).offset(offset).all()
+    return [invoice_dict(i) for i in rows]
+
+
+def bulk_term_billing_preview(
+    db: Session,
+    institution_id: int,
+    user,
+    academic_year: str,
+    fee_structure_id: int,
+    term_label: str,
+    installment_label: str | None = None,
+    due_date: date | None = None,
+) -> dict:
+    """Preview step for bulk term billing: student count, active scholarships,
+    duplicate protection, total value."""
+    institution, _ = _ops(db, institution_id, user)
+    structure = db.query(FeeStructure).filter_by(id=fee_structure_id, institution_id=institution.id).first()
+    if not structure:
+        raise HTTPException(404, "Fee structure not found.")
+    # Students eligible for this structure (by program/batch)
+    from app.models.institution import InstitutionMember
+    students = (
+        db.query(InstitutionMember)
+        .filter_by(institution_id=institution.id, role="student", status="active")
+        .all()
+    )
+    if structure.program_or_grade:
+        students = [s for s in students if s.department == structure.program_or_grade]
+    if structure.batch_id:
+        students = [s for s in students if s.department == str(structure.batch_id)]
+    # Duplicate protection: already billed for this academic_year + term_label
+    existing = (
+        db.query(StudentInvoice.student_member_id)
+        .filter_by(institution_id=institution.id, academic_year=academic_year, term_label=term_label)
+        .all()
+    )
+    existing_ids = {e[0] for e in existing}
+    eligible = [s for s in students if s.id not in existing_ids]
+    # Build preview per student
+    items = _json_loads(structure.items, [])
+    installments = _json_loads(structure.installments, [])
+    target_installment = None
+    if installment_label:
+        target_installment = next((i for i in installments if i.get("label") == installment_label), None)
+    elif installments:
+        target_installment = installments[0]
+    if not target_installment:
+        raise HTTPException(422, "No installment selected in the fee structure.")
+    amount_per_student = float(target_installment.get("amount", 0))
+    if amount_per_student <= 0:
+        raise HTTPException(422, "Installment amount must be > 0.")
+    # Active scholarships (concession schemes that are active and applicable)
+    from app.models.campus_finance import ScholarshipScheme
+    active_schemes = db.query(ScholarshipScheme).filter_by(institution_id=institution.id).all()
+    # Apply first matching active scheme per student (simplified; real impl would have allocation logic)
+    total = 0
+    preview = []
+    for student in eligible:
+        gross = amount_per_student
+        concession = 0
+        for scheme in active_schemes:
+            if scheme.applicable_fee_heads and items:
+                head_ids = _json_loads(scheme.applicable_fee_heads, [])
+                if any(item.get("feeHeadId") in head_ids for item in items):
+                    if scheme.scheme_type == "PERCENTAGE":
+                        concession = gross * (float(scheme.value) / 100)
+                    else:
+                        concession = min(float(scheme.value), gross)
+                    break
+        net = gross - concession
+        total += net
+        # Fetch display name via User join
+        from app.models.user import User
+        student_user = db.query(User).filter_by(id=student.user_id).first()
+        preview.append({
+            "student_member_id": student.id,
+            "student_name": student_user.display_name if student_user else "Unknown",
+            "gross": gross,
+            "concession": round(concession, 2),
+            "net": round(net, 2),
+        })
+    return {
+        "structure_id": structure.id,
+        "structure_name": structure.program_or_grade or "All",
+        "term_label": term_label,
+        "installment_label": target_installment.get("label", "Installment"),
+        "due_date": due_date.isoformat() if due_date else None,
+        "eligible_count": len(eligible),
+        "skipped_duplicate_count": len(students) - len(eligible),
+        "total_billing_value": round(total, 2),
+        "preview": preview[:50],  # cap preview rows
+    }
+
+
+def bulk_term_billing_generate(
+    db: Session,
+    institution_id: int,
+    user,
+    academic_year: str,
+    fee_structure_id: int,
+    term_label: str,
+    installment_label: str | None = None,
+    due_date: date | None = None,
+) -> dict:
+    """Generate invoices for all eligible students (bulk term billing)."""
+    institution, _ = _ops(db, institution_id, user)
+    structure = db.query(FeeStructure).filter_by(id=fee_structure_id, institution_id=institution.id).first()
+    if not structure:
+        raise HTTPException(404, "Fee structure not found.")
+    from app.models.institution import InstitutionMember
+    from app.models.campus_finance import ScholarshipScheme
+    students = (
+        db.query(InstitutionMember)
+        .filter_by(institution_id=institution.id, role="student", status="active")
+        .all()
+    )
+    if structure.program_or_grade:
+        students = [s for s in students if s.department == structure.program_or_grade]
+    if structure.batch_id:
+        students = [s for s in students if s.department == str(structure.batch_id)]
+    existing = (
+        db.query(StudentInvoice.student_member_id)
+        .filter_by(institution_id=institution.id, academic_year=academic_year, term_label=term_label)
+        .all()
+    )
+    existing_ids = {e[0] for e in existing}
+    eligible = [s for s in students if s.id not in existing_ids]
+    items = _json_loads(structure.items, [])
+    installments = _json_loads(structure.installments, [])
+    target_installment = None
+    if installment_label:
+        target_installment = next((i for i in installments if i.get("label") == installment_label), None)
+    elif installments:
+        target_installment = installments[0]
+    if not target_installment:
+        raise HTTPException(422, "No installment selected in the fee structure.")
+    amount_per_student = float(target_installment.get("amount", 0))
+    if amount_per_student <= 0:
+        raise HTTPException(422, "Installment amount must be > 0.")
+    active_schemes = db.query(ScholarshipScheme).filter_by(institution_id=institution.id).all()
+    created = 0
+    for student in eligible:
+        gross = amount_per_student
+        concession = 0
+        for scheme in active_schemes:
+            if scheme.applicable_fee_heads and items:
+                head_ids = _json_loads(scheme.applicable_fee_heads, [])
+                if any(item.get("feeHeadId") in head_ids for item in items):
+                    if scheme.scheme_type == "PERCENTAGE":
+                        concession = gross * (float(scheme.value) / 100)
+                    else:
+                        concession = min(float(scheme.value), gross)
+                    break
+        net = max(gross - concession, 0)
+        invoice = StudentInvoice(
+            institution_id=institution.id,
+            invoice_number=next_number(db, institution.id, "INV", StudentInvoice, StudentInvoice.invoice_number),
+            student_member_id=student.id,
+            academic_year=academic_year,
+            term_label=term_label,
+            line_items=json.dumps([{"feeHeadId": item.get("feeHeadId"), "description": item.get("description", ""), "amount": item.get("amount", 0)} for item in items]),
+            gross_amount=gross,
+            concession_amount=concession,
+            net_payable=net,
+            balance_due=net,
+            due_date=due_date or (date.today() + timedelta(days=30)),
+            status="ISSUED",
+            source_module="ACADEMICS",
+            created_by=user.id,
+        )
+        db.add(invoice)
+        db.flush()
+        _append_entry(
+            db, institution.id, invoice.student_member_id, invoice.id,
+            "DEBIT", "INVOICE", _money(gross), invoice.invoice_number,
+            f"{term_label} bulk billing", user.id,
+        )
+        created += 1
+    institution_svc.audit(db, institution.id, user, "finance.bulk_billing", f"{created} invoices for {term_label}")
+    institution_svc.save(db)
+    return {"created": created, "skipped_duplicates": len(students) - len(eligible)}
+
+
+def create_adhoc_invoice(
+    db: Session,
+    institution_id: int,
+    user,
+    data,
+) -> dict:
+    """Create a single ad-hoc invoice (fine, exam re-eval, cert fee, custom)."""
+    institution, _ = _ops(db, institution_id, user)
+    _student_exists(db, institution.id, data.student_member_id)
+    items = data.line_items or []
+    gross = sum(_money(i.get("amount", 0)) for i in items)
+    if gross <= 0:
+        raise HTTPException(422, "An invoice needs at least one priced line item.")
+    invoice = StudentInvoice(
+        institution_id=institution.id,
+        invoice_number=next_number(db, institution.id, "INV", StudentInvoice, StudentInvoice.invoice_number),
+        student_member_id=data.student_member_id,
+        academic_year=data.academic_year,
+        term_label=data.term_label or "Ad-hoc",
+        line_items=json.dumps(items),
+        gross_amount=gross,
+        net_payable=gross,
+        balance_due=gross,
+        due_date=data.due_date,
+        status="ISSUED",
+        source_module=data.source_module or "MANUAL",
+        created_by=user.id,
+    )
+    db.add(invoice)
+    db.flush()
+    _append_entry(
+        db, institution.id, invoice.student_member_id, invoice.id,
+        "DEBIT", "INVOICE", gross, invoice.invoice_number,
+        f"Ad-hoc: {data.term_label or 'Custom charge'}", user.id,
+    )
+    institution_svc.audit(db, institution.id, user, "finance.adhoc_invoice", invoice.invoice_number)
+    institution_svc.save(db)
+    return invoice_dict(invoice)
+
+
+def sync_log_create(db: Session, institution_id: int, user, source_module: str, source_ref: str, student_member_id: int, payload: dict) -> dict:
+    """Log a cross-module sync attempt (Admissions/Hostel/Transport → Finance)."""
+    from app.models.campus_finance import FinanceSyncLog
+    institution, _ = _ops(db, institution_id, user)
+    log = FinanceSyncLog(
+        institution_id=institution.id,
+        source_module=source_module,
+        source_ref=source_ref,
+        student_member_id=student_member_id,
+        payload=json.dumps(payload),
+        status="PENDING",
+    )
+    db.add(log)
+    institution_svc.save(db)
+    return {"id": log.id, "status": log.status}
+
+
+def sync_log_generated(db: Session, institution_id: int, user, sync_log_id: int, invoice_id: int, error: str = "") -> dict:
+    """Mark sync log as GENERATED or FAILED."""
+    from app.models.campus_finance import FinanceSyncLog
+    institution, _ = _ops(db, institution_id, user)
+    log = db.query(FinanceSyncLog).filter_by(id=sync_log_id, institution_id=institution.id).first()
+    if not log:
+        raise HTTPException(404, "Sync log not found.")
+    if error:
+        log.status = "FAILED"
+        log.error = error
+    else:
+        log.status = "GENERATED"
+        log.invoice_id = invoice_id
+        log.generated_at = func.now()
+    institution_svc.save(db)
+    return {"id": log.id, "status": log.status}
+
+
+def sync_log_list(
+    db: Session,
+    institution_id: int,
+    user,
+    source_module: str | None = None,
+    status: str | None = None,
+    limit: int = 200,
+) -> list[dict]:
+    """Sync queue feed (Tab 3 of invoices)."""
+    from app.models.campus_finance import FinanceSyncLog
+    institution, _ = _ops(db, institution_id, user)
+    query = db.query(FinanceSyncLog).filter_by(institution_id=institution.id)
+    if source_module:
+        query = query.filter(FinanceSyncLog.source_module == source_module)
+    if status:
+        query = query.filter(FinanceSyncLog.status == status)
+    rows = query.order_by(FinanceSyncLog.id.desc()).limit(limit).all()
+    return [
+        {
+            "id": r.id,
+            "source_module": r.source_module,
+            "source_ref": r.source_ref,
+            "student_member_id": r.student_member_id,
+            "invoice_id": r.invoice_id,
+            "status": r.status,
+            "error": r.error,
+            "payload": _json_loads(r.payload, {}),
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+            "generated_at": r.generated_at.isoformat() if r.generated_at else None,
+        }
+        for r in rows
+    ]
+
+
+def scholarship_scheme_create(db: Session, institution_id: int, user, data) -> dict:
+    """Create a scholarship/concession scheme."""
+    institution, _ = _ops(db, institution_id, user)
+    from app.models.campus_finance import ScholarshipScheme
+    scheme = ScholarshipScheme(
+        institution_id=institution.id,
+        name=data.name,
+        scheme_type=data.scheme_type,
+        value=_money(data.value),
+        applicable_fee_heads=json.dumps(data.applicable_fee_heads or []),
+        max_beneficiaries=data.max_beneficiaries,
+    )
+    db.add(scheme)
+    institution_svc.save(db)
+    return {"id": scheme.id, "name": scheme.name}
+
+
+def scholarship_scheme_list(db: Session, institution_id: int, user) -> list[dict]:
+    institution, _ = _ops(db, institution_id, user)
+    from app.models.campus_finance import ScholarshipScheme
+    rows = db.query(ScholarshipScheme).filter_by(institution_id=institution.id).order_by(ScholarshipScheme.id.desc()).all()
+    return [
+        {
+            "id": s.id,
+            "name": s.name,
+            "scheme_type": s.scheme_type,
+            "value": float(s.value),
+            "applicable_fee_heads": _json_loads(s.applicable_fee_heads, []),
+            "max_beneficiaries": s.max_beneficiaries,
+            "created_at": s.created_at.isoformat() if s.created_at else None,
+        }
+        for s in rows
+    ]
+
+
+def concession_list(
+    db: Session,
+    institution_id: int,
+    user,
+    status: str | None = None,
+    request_type: str | None = None,
+) -> list[dict]:
+    """Tab 2 of scholarships: pending & approved concessions with maker-checker."""
+    institution, _ = _ops(db, institution_id, user)
+    query = db.query(ConcessionRequest).filter_by(institution_id=institution.id)
+    if status:
+        query = query.filter(ConcessionRequest.status == status)
+    if request_type:
+        query = query.filter(ConcessionRequest.request_type == request_type)
+    rows = query.order_by(ConcessionRequest.id.desc()).limit(300).all()
+    return [
+        {
+            "id": c.id,
+            "student_member_id": c.student_member_id,
+            "invoice_id": c.invoice_id,
+            "request_type": c.request_type,
+            "amount": float(c.amount),
+            "reason": c.reason,
+            "status": c.status,
+            "requested_by": c.requested_by,
+            "reviewed_by": c.reviewed_by,
+            "created_at": c.created_at.isoformat() if c.created_at else None,
+        }
+        for c in rows
+    ]
+
+
+def refund_list(
+    db: Session,
+    institution_id: int,
+    user,
+    status: str | None = None,
+    refund_type: str | None = None,
+) -> list[dict]:
+    """Tab 3 of scholarships: refunds & security deposit settlements."""
+    institution, _ = _ops(db, institution_id, user)
+    query = db.query(RefundRequest).filter_by(institution_id=institution.id)
+    if status:
+        query = query.filter(RefundRequest.status == status)
+    if refund_type:
+        query = query.filter(RefundRequest.refund_type == refund_type)
+    rows = query.order_by(RefundRequest.id.desc()).limit(300).all()
+    return [
+        {
+            "id": r.id,
+            "student_member_id": r.student_member_id,
+            "refund_type": r.refund_type,
+            "amount": float(r.amount),
+            "payout_mode": r.payout_mode,
+            "bank_ref": r.bank_ref,
+            "status": r.status,
+            "requested_by": r.requested_by,
+            "approved_by": r.approved_by,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in rows
+    ]

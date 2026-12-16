@@ -262,3 +262,26 @@ class ExpenseRecord(Base):
     created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
     approved_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class FinanceSyncLog(Base):
+    """Cross-module invoice sync log (Phase F3). Tracks auto-generated invoices
+    from Admissions, Hostel, Transport and other modules."""
+
+    __tablename__ = "finance_sync_logs"
+
+    id = Column(Integer, primary_key=True)
+    institution_id = Column(Integer, ForeignKey("institutions.id"), nullable=False, index=True)
+    source_module = Column(String(20), nullable=False)  # ADMISSIONS|HOSTEL|TRANSPORT|EXAMS|MANUAL
+    source_ref = Column(String(80), nullable=False)  # e.g., admission_id, allocation_id, zone_id
+    invoice_id = Column(Integer, ForeignKey("finance_student_invoices.id"), nullable=True, index=True)
+    student_member_id = Column(Integer, ForeignKey("institution_members.id"), nullable=False, index=True)
+    status = Column(String(16), nullable=False, default="PENDING")  # PENDING|GENERATED|FAILED|SKIPPED_DUPLICATE
+    error = Column(Text, nullable=False, default="")
+    payload = Column(Text, nullable=False, default="{}")  # JSON snapshot of source data
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    generated_at = Column(DateTime(timezone=True), nullable=True)
+    __table_args__ = (
+        Index("ix_finance_sync_module_ref", "source_module", "source_ref"),
+        Index("ix_finance_sync_student_status", "student_member_id", "status"),
+    )

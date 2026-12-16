@@ -18,6 +18,9 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.campus_finance import (
+    AdHocInvoiceCreate,
+    BulkBillingGenerate,
+    BulkBillingPreview,
     ConcessionRequestCreate,
     CounterCloseCreate,
     ExpenseCreate,
@@ -29,6 +32,7 @@ from app.schemas.campus_finance import (
     RefundRequestCreate,
     ReminderCreate,
     ScholarshipSchemeCreate,
+    SyncLogCreate,
     VendorCreate,
 )
 from app.services import campus_finance as engine
@@ -375,6 +379,114 @@ def finance_dues(institution_id: int, db: Session = Depends(get_db), user=Curren
 def counter_batches(institution_id: int, db: Session = Depends(get_db), user=Current):
     """Past counter-closing logs for the logged-in cashier."""
     return engine.list_counter_batches(db, institution_id, user)
+
+
+# ------------------------------------------- Phase F3: invoices, scholarships, refunds
+
+
+@router.get("/{institution_id}/finance/invoices/{invoice_id}")
+def invoice_detail(institution_id: int, invoice_id: int, db: Session = Depends(get_db), user=Current):
+    """Full invoice detail for DetailDrawer (Tab 1)."""
+    return engine.invoice_detail(db, institution_id, user, invoice_id)
+
+
+@router.get("/{institution_id}/finance/invoices")
+def invoices_paginated(
+    institution_id: int,
+    academic_year: str | None = Query(default=None),
+    term_label: str | None = Query(default=None),
+    source_module: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    batch_id: int | None = Query(default=None),
+    limit: int = Query(default=200, le=500),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    """Filterable invoices list (Tab 1)."""
+    return engine.list_invoices_paginated(db, institution_id, user, academic_year, term_label, source_module, status, batch_id, limit, offset)
+
+
+@router.post("/{institution_id}/finance/bulk-billing/preview")
+def bulk_billing_preview(institution_id: int, data: BulkBillingPreview, db: Session = Depends(get_db), user=Current):
+    """Preview step for bulk term billing (Tab 2)."""
+    return engine.bulk_term_billing_preview(
+        db, institution_id, user, data.academic_year, data.fee_structure_id, data.term_label, data.installment_label, data.due_date,
+    )
+
+
+@router.post("/{institution_id}/finance/bulk-billing/generate", status_code=201)
+def bulk_billing_generate(institution_id: int, data: BulkBillingGenerate, db: Session = Depends(get_db), user=Current):
+    """Generate invoices for all eligible students (Tab 2)."""
+    return engine.bulk_term_billing_generate(
+        db, institution_id, user, data.academic_year, data.fee_structure_id, data.term_label, data.installment_label, data.due_date,
+    )
+
+
+@router.post("/{institution_id}/finance/invoices/adhoc", status_code=201)
+def adhoc_invoice_create(institution_id: int, data: AdHocInvoiceCreate, db: Session = Depends(get_db), user=Current):
+    """Create a single ad-hoc invoice (Tab 3)."""
+    return engine.create_adhoc_invoice(db, institution_id, user, data)
+
+
+@router.post("/{institution_id}/finance/sync-logs", status_code=201)
+def sync_log_create(institution_id: int, data: SyncLogCreate, db: Session = Depends(get_db), user=Current):
+    """Log a cross-module sync attempt (Tab 3 feed)."""
+    return engine.sync_log_create(db, institution_id, user, data.source_module, data.source_ref, data.student_member_id, data.payload)
+
+
+@router.post("/{institution_id}/finance/sync-logs/{sync_log_id}/generated")
+def sync_log_generated(institution_id: int, sync_log_id: int, invoice_id: int = Query(default=0), error: str = Query(default=""), db: Session = Depends(get_db), user=Current):
+    """Mark sync log as GENERATED or FAILED."""
+    return engine.sync_log_generated(db, institution_id, user, sync_log_id, invoice_id if invoice_id else None, error)
+
+
+@router.get("/{institution_id}/finance/sync-logs")
+def sync_log_list(
+    institution_id: int,
+    source_module: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    limit: int = Query(default=200, le=500),
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    """Sync queue feed (Tab 3)."""
+    return engine.sync_log_list(db, institution_id, user, source_module, status, limit)
+
+
+@router.post("/{institution_id}/finance/scholarships", status_code=201)
+def scholarship_scheme_create(institution_id: int, data: ScholarshipSchemeCreate, db: Session = Depends(get_db), user=Current):
+    """Create a scholarship/concession scheme (Tab 1)."""
+    return engine.scholarship_scheme_create(db, institution_id, user, data)
+
+
+@router.get("/{institution_id}/finance/scholarships")
+def scholarship_scheme_list(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return engine.scholarship_scheme_list(db, institution_id, user)
+
+
+@router.get("/{institution_id}/finance/concessions")
+def concessions_list(
+    institution_id: int,
+    status: str | None = Query(default=None),
+    request_type: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    """Pending & approved concessions (Tab 2)."""
+    return engine.concession_list(db, institution_id, user, status, request_type)
+
+
+@router.get("/{institution_id}/finance/refunds")
+def refunds_list(
+    institution_id: int,
+    status: str | None = Query(default=None),
+    refund_type: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    """Refunds & security deposit settlements (Tab 3)."""
+    return engine.refund_list(db, institution_id, user, status, refund_type)
 
 
 def institution_svc_save(db: Session) -> None:

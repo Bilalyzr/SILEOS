@@ -122,3 +122,41 @@ class FollowUpCreate(BaseModel):
     follow_up_date: date
     promised_amount: Optional[float] = Field(default=None, ge=0)
     remark: str = Field(min_length=1, max_length=1000)
+
+
+# Phase F3 — invoices, scholarships, refunds
+
+class BulkBillingPreview(BaseModel):
+    academic_year: str = Field(min_length=1, max_length=32)
+    fee_structure_id: int = Field(gt=0)
+    term_label: str = Field(min_length=1, max_length=80)
+    installment_label: Optional[str] = Field(default=None, max_length=80)
+    due_date: Optional[date] = None
+
+
+class BulkBillingGenerate(BulkBillingPreview):
+    pass
+
+
+class AdHocInvoiceCreate(BaseModel):
+    student_member_id: int = Field(gt=0)
+    academic_year: str = Field(min_length=1, max_length=32)
+    term_label: str = Field(default="Ad-hoc", max_length=80)
+    line_items: list[dict] = Field(min_length=1)
+    due_date: date
+    source_module: SourceModule = "MANUAL"
+
+
+class SyncLogCreate(BaseModel):
+    source_module: Literal["ADMISSIONS", "HOSTEL", "TRANSPORT", "EXAMS", "MANUAL"]
+    source_ref: str = Field(min_length=1, max_length=80)
+    student_member_id: int = Field(gt=0)
+    payload: dict = Field(default_factory=dict)
+
+
+class ScholarshipSchemeCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    scheme_type: Literal["PERCENTAGE", "FLAT"] = "FLAT"
+    value: float = Field(ge=0)
+    applicable_fee_heads: list[int] = Field(default_factory=list)
+    max_beneficiaries: Optional[int] = Field(default=None, ge=1)

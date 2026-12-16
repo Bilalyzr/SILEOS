@@ -67,3 +67,37 @@ export function daysBetween(fromIso: string, toIso: string = todayIso()): number
   const to = new Date(`${toIso}T00:00:00`);
   return Math.round((to.getTime() - from.getTime()) / 86_400_000);
 }
+
+// ---------------------------------------------------------------- F3 additions
+
+export const CONCESSION_TYPE_LABEL: Record<string, string> = {
+  SCHOLARSHIP: "Scholarship",
+  WAIVER: "Fee Waiver",
+  LATE_FEE_WAIVER: "Late-fee Waiver",
+  MESS_REBATE: "Mess Rebate",
+};
+
+export const REFUND_TYPE_LABEL: Record<string, string> = {
+  SECURITY_DEPOSIT: "Security Deposit",
+  EXCESS_PAYMENT: "Excess Payment",
+  WITHDRAWAL_REFUND: "Withdrawal Refund",
+};
+
+export const SOURCE_MODULE_LABEL: Record<string, string> = {
+  ACADEMICS: "Academics",
+  ADMISSIONS: "Admissions",
+  HOSTEL: "Hostel",
+  TRANSPORT: "Transport",
+  MANUAL: "Manual",
+};
+
+export const SYNC_STATUS_TONE: Record<string, string> = {
+  PENDING: "pending",
+  GENERATED: "approved",
+  FAILED: "rejected",
+  SKIPPED_DUPLICATE: "neutral",
+};
+
+export function formatSyncStatus(status: string): string {
+  return status.replace(/_/g, " ");
+}

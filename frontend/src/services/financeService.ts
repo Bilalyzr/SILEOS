@@ -142,6 +142,124 @@ export interface CounterBatch {
   closed_at: string | null;
 }
 
+// ---------------------------------------------------------------- F3 types
+
+export interface FeeHead {
+  id: number;
+  code: string;
+  name: string;
+  category: string;
+  is_refundable: boolean;
+  is_recurring: boolean;
+}
+
+export interface FeeStructure {
+  id: number;
+  academic_year: string;
+  program_or_grade: string;
+  batch_id: number | null;
+  items: InvoiceLineItem[];
+  installments: { label: string; due_date: string; amount: number }[];
+  late_fee_grace_days: number;
+  late_fee_type: "FLAT" | "DAILY";
+  late_fee_amount: number;
+  late_fee_max_cap: number | null;
+}
+
+export interface ScholarshipScheme {
+  id: number;
+  name: string;
+  scheme_type: "PERCENTAGE" | "FLAT";
+  value: number;
+  applicable_fee_heads: number[];
+  max_beneficiaries: number | null;
+  created_at: string | null;
+}
+
+export interface ConcessionRequestRow {
+  id: number;
+  student_member_id: number;
+  invoice_id: number | null;
+  request_type: "SCHOLARSHIP" | "WAIVER" | "LATE_FEE_WAIVER" | "MESS_REBATE";
+  amount: number;
+  reason: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  requested_by: number;
+  reviewed_by: number | null;
+  created_at: string | null;
+}
+
+export interface RefundRequestRow {
+  id: number;
+  student_member_id: number;
+  refund_type: "SECURITY_DEPOSIT" | "EXCESS_PAYMENT" | "WITHDRAWAL_REFUND";
+  amount: number;
+  payout_mode: PaymentMode;
+  bank_ref: string;
+  status: "PENDING" | "APPROVED" | "PAID" | "REJECTED";
+  requested_by: number;
+  approved_by: number | null;
+  created_at: string | null;
+}
+
+export interface InvoiceDetail extends StudentInvoice {
+  concessions: {
+    id: number;
+    request_type: string;
+    amount: number;
+    status: string;
+    reason: string;
+    created_at: string | null;
+  }[];
+  receipts: PaymentReceipt[];
+  ledger: {
+    id: number;
+    entry_type: string;
+    category: string;
+    amount: number;
+    running_balance: number;
+    reference_no: string;
+    remarks: string;
+    created_at: string | null;
+  }[];
+}
+
+export interface BulkBillingPreviewResponse {
+  structure_id: number;
+  structure_name: string;
+  term_label: string;
+  installment_label: string;
+  due_date: string | null;
+  eligible_count: number;
+  skipped_duplicate_count: number;
+  total_billing_value: number;
+  preview: {
+    student_member_id: number;
+    student_name: string;
+    gross: number;
+    concession: number;
+    net: number;
+  }[];
+}
+
+export interface BulkBillingGenerateResponse {
+  created: number;
+  skipped_duplicates: number;
+}
+
+export interface SyncLogRow {
+  id: number;
+  source_module: "ADMISSIONS" | "HOSTEL" | "TRANSPORT" | "EXAMS" | "MANUAL";
+  source_ref: string;
+  student_member_id: number;
+  invoice_id: number | null;
+  status: "PENDING" | "GENERATED" | "FAILED" | "SKIPPED_DUPLICATE";
+  error: string;
+  payload: Record<string, unknown>;
+  created_at: string | null;
+  generated_at: string | null;
+}
+
 const root = (institutionId: number) => `/institutions/${institutionId}/finance`;
 
 export const financeService = {
@@ -284,4 +402,77 @@ export const financeService = {
     (await api.get<DefaulterRow[]>(`${root(institutionId)}/dues`)).data,
   counterBatches: async (institutionId: number) =>
     (await api.get<CounterBatch[]>(`${root(institutionId)}/counter-batches`)).data,
+
+  // Phase F3 — invoices, scholarships, refunds
+  structures: async (institutionId: number) =>
+    (await api.get<FeeStructure[]>(`${root(institutionId)}/structures`)).data,
+  invoiceDetail: async (institutionId: number, invoiceId: number) =>
+    (await api.get<InvoiceDetail>(`${root(institutionId)}/invoices/${invoiceId}`)).data,
+  invoicesPaginated: async (
+    institutionId: number,
+    params: {
+      academic_year?: string;
+      term_label?: string;
+      source_module?: string;
+      status?: string;
+      batch_id?: number;
+      limit?: number;
+      offset?: number;
+    } = {},
+  ) => (await api.get<StudentInvoice[]>(`${root(institutionId)}/invoices`, { params })).data,
+  bulkBillingPreview: async (institutionId: number, data: {
+    academic_year: string;
+    fee_structure_id: number;
+    term_label: string;
+    installment_label?: string;
+    due_date?: string;
+  }) => (await api.post<BulkBillingPreviewResponse>(`${root(institutionId)}/bulk-billing/preview`, data)).data,
+  bulkBillingGenerate: async (institutionId: number, data: {
+    academic_year: string;
+    fee_structure_id: number;
+    term_label: string;
+    installment_label?: string;
+    due_date?: string;
+  }) => (await api.post<BulkBillingGenerateResponse>(`${root(institutionId)}/bulk-billing/generate`, data)).data,
+  createAdhocInvoice: async (institutionId: number, data: {
+    student_member_id: number;
+    academic_year: string;
+    term_label: string;
+    line_items: InvoiceLineItem[];
+    due_date: string;
+    source_module?: SourceModule;
+  }) => (await api.post<StudentInvoice>(`${root(institutionId)}/invoices/adhoc`, data)).data,
+  syncLogCreate: async (institutionId: number, data: {
+    source_module: "ADMISSIONS" | "HOSTEL" | "TRANSPORT" | "EXAMS" | "MANUAL";
+    source_ref: string;
+    student_member_id: number;
+    payload: Record<string, unknown>;
+  }) => (await api.post<{ id: number; status: string }>(`${root(institutionId)}/sync-logs`, data)).data,
+  syncLogGenerated: async (institutionId: number, syncLogId: number, invoiceId?: number, error?: string) =>
+    (await api.post<{ id: number; status: string }>(
+      `${root(institutionId)}/sync-logs/${syncLogId}/generated`,
+      null,
+      { params: { invoice_id: invoiceId, error } }
+    )).data,
+  syncLogList: async (
+    institutionId: number,
+    params: { source_module?: string; status?: string; limit?: number } = {},
+  ) => (await api.get<SyncLogRow[]>(`${root(institutionId)}/sync-logs`, { params })).data,
+  scholarshipSchemeCreate: async (institutionId: number, data: {
+    name: string;
+    scheme_type: "PERCENTAGE" | "FLAT";
+    value: number;
+    applicable_fee_heads: number[];
+    max_beneficiaries?: number;
+  }) => (await api.post<{ id: number; name: string }>(`${root(institutionId)}/scholarships`, data)).data,
+  scholarshipSchemeList: async (institutionId: number) =>
+    (await api.get<ScholarshipScheme[]>(`${root(institutionId)}/scholarships`)).data,
+  concessionsList: async (
+    institutionId: number,
+    params: { status?: string; request_type?: string } = {},
+  ) => (await api.get<ConcessionRequestRow[]>(`${root(institutionId)}/concessions`, { params })).data,
+  refundsList: async (
+    institutionId: number,
+    params: { status?: string; refund_type?: string } = {},
+  ) => (await api.get<RefundRequestRow[]>(`${root(institutionId)}/refunds`, { params })).data,
 };
