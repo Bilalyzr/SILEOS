@@ -122,6 +122,8 @@ const MODULE_PAGES: Record<CampusModule, PermissionSpec> = {
     dues: ['context', 'view'], // dues list + read-only context for non-finance roles
     scholarships: ['view', 'manage'],
     expenses: ['view', 'manage'],
+    receipts: ['view', 'reverse'], // reverse: Finance Head (admin) / superadmin only
+    followups: ['view', 'manage'], // promise-to-pay follow-ups (Phase F2)
   },
   hostel: {
     blocks: ['view', 'manage'],
@@ -237,6 +239,8 @@ const ADMIN: readonly PermissionKey[] = (
     'finance.fees.view', 'finance.fees.verify', 'finance.fees.collect',
     'finance.reports.view', 'finance.dues.context', 'finance.dues.view',
     'finance.scholarships.view', 'finance.scholarships.manage',
+    'finance.receipts.view', 'finance.receipts.reverse',
+    'finance.followups.view', 'finance.followups.manage',
     'finance.expenses.view',
     // Hostel — oversight (view + approve)
     'hostel.blocks.view', 'hostel.rooms.allocate',
@@ -305,6 +309,8 @@ const FINANCE: readonly PermissionKey[] = (
     'finance.dues.context', 'finance.dues.view',
     'finance.scholarships.view', 'finance.scholarships.manage',
     'finance.expenses.view', 'finance.expenses.manage',
+    'finance.receipts.view', // reversal stays with Finance Head / superadmin
+    'finance.followups.view', 'finance.followups.manage',
     // Read-only context outside the workspace (fee handoff / billing info /
     // payroll visibility per the 7-account matrix)
     'admissions.applications.view',

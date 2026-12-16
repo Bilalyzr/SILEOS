@@ -23,9 +23,11 @@ from app.schemas.campus_finance import (
     ExpenseCreate,
     FeeHeadCreate,
     FeeStructureCreate,
+    FollowUpCreate,
     InvoiceCreate,
     PaymentCreate,
     RefundRequestCreate,
+    ReminderCreate,
     ScholarshipSchemeCreate,
     VendorCreate,
 )
@@ -310,6 +312,69 @@ def student_clearance(institution_id: int, student_member_id: int, db: Session =
 @router.get("/{institution_id}/finance/my")
 def my_finance(institution_id: int, db: Session = Depends(get_db), user=Current):
     return engine.my_finance(db, institution_id, user)
+
+
+# ------------------------------------------- Phase F2 collection operations
+
+@router.get("/{institution_id}/finance/students")
+def finance_students(institution_id: int, q: str = Query(default="", min_length=0), db: Session = Depends(get_db), user=Current):
+    """Fee-desk student search by name / email / phone / admission number."""
+    return engine.search_students(db, institution_id, user, q)
+
+
+@router.get("/{institution_id}/finance/receipts")
+def finance_receipts(
+    institution_id: int,
+    status: str | None = Query(default=None),
+    payment_mode: str | None = Query(default=None),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    return engine.list_receipts(db, institution_id, user, status, payment_mode, date_from, date_to)
+
+
+@router.post("/{institution_id}/finance/invoices/{invoice_id}/remind")
+def invoice_remind(
+    institution_id: int,
+    invoice_id: int,
+    channel: str = Query(default="EMAIL"),
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    if channel not in ("EMAIL", "LOG"):
+        from fastapi import HTTPException
+
+        raise HTTPException(422, "channel must be EMAIL or LOG")
+    return engine.remind_invoice(db, institution_id, user, invoice_id, channel)
+
+
+@router.post("/{institution_id}/finance/reminders")
+def reminders_bulk(institution_id: int, data: ReminderCreate, db: Session = Depends(get_db), user=Current):
+    return engine.remind_bulk(db, institution_id, user, data.invoice_ids, data.channel)
+
+
+@router.post("/{institution_id}/finance/invoices/{invoice_id}/follow-ups", status_code=201)
+def follow_up_create(institution_id: int, invoice_id: int, data: FollowUpCreate, db: Session = Depends(get_db), user=Current):
+    return engine.add_follow_up(db, institution_id, user, invoice_id, data)
+
+
+@router.get("/{institution_id}/finance/invoices/{invoice_id}/follow-ups")
+def follow_up_list(institution_id: int, invoice_id: int, db: Session = Depends(get_db), user=Current):
+    return engine.list_follow_ups(db, institution_id, user, invoice_id)
+
+
+@router.get("/{institution_id}/finance/dues")
+def finance_dues(institution_id: int, db: Session = Depends(get_db), user=Current):
+    """Defaulters roll-up for the Pending Dues page."""
+    return engine.dues_report(db, institution_id, user)
+
+
+@router.get("/{institution_id}/finance/counter-batches")
+def counter_batches(institution_id: int, db: Session = Depends(get_db), user=Current):
+    """Past counter-closing logs for the logged-in cashier."""
+    return engine.list_counter_batches(db, institution_id, user)
 
 
 def institution_svc_save(db: Session) -> None:

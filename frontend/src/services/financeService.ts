@@ -60,6 +60,7 @@ export interface PaymentReceipt {
   transaction_ref: string;
   cheque?: { cheque_no: string; bank: string; date?: string | null } | null;
   status: "POSTED" | "PENDING_CLEARANCE" | "REVERSED";
+  collected_at?: string | null;
 }
 
 export interface StudentClearance {
@@ -74,6 +75,71 @@ export interface MyFinance {
   invoices: StudentInvoice[];
   receipts: PaymentReceipt[];
   clearance: StudentClearance;
+}
+
+// ---------------------------------------------------------------- F2 types
+
+export interface StudentSearchRow {
+  member_id: number;
+  user_id: number;
+  full_name: string;
+  email: string;
+  phone: string;
+  admission_number: string;
+  department: string;
+}
+
+export interface ReceiptRow extends PaymentReceipt {
+  collected_at: string | null;
+  collected_by: number;
+  collected_by_name: string;
+}
+
+export interface ReminderResult {
+  id: number | null;
+  status: "SENT" | "FAILED" | "SKIPPED";
+  detail: string;
+}
+
+export interface BulkReminderResult {
+  sent: number;
+  skipped: number;
+  failed: number;
+}
+
+export interface FinanceFollowUp {
+  id: number;
+  invoice_id: number;
+  student_member_id: number;
+  follow_up_date: string;
+  promised_amount: number | null;
+  remark: string;
+  created_at: string | null;
+}
+
+export interface DefaulterRow {
+  student_member_id: number;
+  student_name: string;
+  department: string;
+  total_overdue: number;
+  hostel_due: number;
+  transport_due: number;
+  hostel_hold: boolean;
+  exam_hold: boolean;
+  oldest_due_age_days: number;
+  invoice_count: number;
+  last_reminder_at: string | null;
+  follow_up_count: number;
+}
+
+export interface CounterBatch {
+  id: number;
+  closing_date: string;
+  system_totals: Record<string, number>;
+  physical_cash_counted: number;
+  variance: number;
+  notes: string;
+  closed_at: string | null;
 }
 
 const root = (institutionId: number) => `/institutions/${institutionId}/finance`;
@@ -195,4 +261,27 @@ export const financeService = {
     (await api.get<StudentClearance>(`${root(institutionId)}/clearance/${studentMemberId}`)).data,
   myFinance: async (institutionId: number) =>
     (await api.get<MyFinance>(`${root(institutionId)}/my`)).data,
+
+  // Phase F2 — collection desk + defaulters
+  searchStudents: async (institutionId: number, q: string) =>
+    (await api.get<StudentSearchRow[]>(`${root(institutionId)}/students`, { params: { q } })).data,
+  receipts: async (
+    institutionId: number,
+    filters?: { status?: string; payment_mode?: string; date_from?: string; date_to?: string },
+  ) => (await api.get<ReceiptRow[]>(`${root(institutionId)}/receipts`, { params: filters })).data,
+  remindInvoice: async (institutionId: number, invoiceId: number, channel: "EMAIL" | "LOG" = "EMAIL") =>
+    (await api.post<ReminderResult>(`${root(institutionId)}/invoices/${invoiceId}/remind`, null, { params: { channel } })).data,
+  remindBulk: async (institutionId: number, invoiceIds: number[], channel: "EMAIL" | "LOG" = "EMAIL") =>
+    (await api.post<BulkReminderResult>(`${root(institutionId)}/reminders`, { invoice_ids: invoiceIds, channel })).data,
+  addFollowUp: async (
+    institutionId: number,
+    invoiceId: number,
+    data: { follow_up_date: string; promised_amount?: number; remark: string },
+  ) => (await api.post<FinanceFollowUp>(`${root(institutionId)}/invoices/${invoiceId}/follow-ups`, data)).data,
+  followUps: async (institutionId: number, invoiceId: number) =>
+    (await api.get<FinanceFollowUp[]>(`${root(institutionId)}/invoices/${invoiceId}/follow-ups`)).data,
+  dues: async (institutionId: number) =>
+    (await api.get<DefaulterRow[]>(`${root(institutionId)}/dues`)).data,
+  counterBatches: async (institutionId: number) =>
+    (await api.get<CounterBatch[]>(`${root(institutionId)}/counter-batches`)).data,
 };

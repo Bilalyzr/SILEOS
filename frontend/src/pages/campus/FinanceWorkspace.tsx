@@ -1,74 +1,28 @@
 /**
- * Finance workspace sub-pages (Phase 3): /finance/{collection, invoices, dues,
- * scholarships, expenses, reports}. The dashboard lives in CampusRoleDashboard.
+ * Finance workspace sub-pages (Phase F2): /finance/{collection, dues}.
+ * Invoices, scholarships, expenses, reports remain as placeholders for F3+.
+ * The dashboard lives in CampusRoleDashboard.
  */
-import { useQuery } from "@tanstack/react-query";
 import { usePermission } from "@/auth/rbac/usePermission";
-import { PermissionGate } from "@/auth/rbac/PermissionGate";
-import { WorkspaceFrame, PendingBackendNotice, useWorkspace } from "./workspace-helpers";
-import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
-import { StatusBadge } from "@/components/shared/StatusBadge";
-import { financeWorkspace, type FeeAssignmentRow, type AgingRow } from "@/api/campus-workspaces";
-import { Button } from "@/components/ui/button";
-import { FinanceFleetSync } from "@/pages/transport/components/finance/FinanceFleetSync";
+import { WorkspaceFrame, useWorkspace } from "./workspace-helpers";
+import { FinanceCollectionPage } from "@/pages/finance/components/collection/FinanceCollectionPage";
+import { FinanceDuesPage } from "@/pages/finance/components/dues/FinanceDuesPage";
+import { FinanceInvoices } from "./FinanceInvoices"; // placeholder kept for F3
+import { FinanceScholarships } from "./FinanceScholarships"; // placeholder kept for F3
+import { FinanceExpenses } from "./FinanceExpenses"; // placeholder kept for F3
+import { FinanceReports } from "./FinanceReports"; // placeholder kept for F3
 
-type Row = Record<string, unknown>;
-
-// ---------------------------------------------------------------------------
-// /finance/collection — fee payment desk
-// ---------------------------------------------------------------------------
 export function FinanceCollection() {
   const { role } = usePermission();
-  const { ws, loading } = useWorkspace();
-  const query = useQuery({
-    queryKey: ["ws-assignments", ws?.institutionId],
-    queryFn: () => financeWorkspace.assignments(ws!.institutionId),
-    enabled: !!ws,
-  });
-
+  const { ws, loading, campusName } = useWorkspace();
   return (
     <WorkspaceFrame
       role={role} ws={ws} loading={loading}
       permission="finance.fees.collect"
-      title="Fee payment desk"
-      subtitle="Record payments, verify cash and hand over receipts."
+      title="Fee collection desk"
+      subtitle="Search a student, allocate payments, print receipts, close the counter."
     >
-      <DataTable<FeeAssignmentRow>
-        rows={query.data ?? []}
-        loading={query.isLoading}
-        rowKey={(r) => r.id}
-        searchKeys={["student_name", "student_email", "plan"]}
-        searchPlaceholder="Search student, plan…"
-        filters={[
-          {
-            key: "status", label: "Status",
-            options: [
-              { label: "Paid", value: "paid" },
-              { label: "Partial", value: "partial" },
-              { label: "Pending", value: "pending" },
-            ],
-            predicate: (row, value) => String(row.status ?? "").toLowerCase().includes(value),
-          },
-        ]}
-        exportCsv={{ filename: `fee-accounts-${ws?.institutionId ?? "campus"}` }}
-        emptyTitle="No fee accounts"
-        columns={[
-          { key: "student_name", header: "Student" },
-          { key: "plan", header: "Plan" },
-          { key: "total", header: "Total" },
-          { key: "paid", header: "Paid" },
-          { key: "outstanding", header: "Outstanding" },
-          { key: "status", header: "Status", render: (r) => <StatusBadge status={String(r.status ?? "")} /> },
-          {
-            key: "actions", header: "",
-            render: (r) => (
-              <PermissionGate permission="finance.fees.collect">
-                <Button variant="outline" size="sm" onClick={() => void r}>Record</Button>
-              </PermissionGate>
-            ),
-          },
-        ] as DataTableColumn<FeeAssignmentRow>[]}
-      />
+      {ws ? <FinanceCollectionPage iid={ws.institutionId} campusName={campusName} /> : null}
     </WorkspaceFrame>
   );
 }
@@ -103,54 +57,17 @@ export function FinanceInvoices() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// /finance/dues — pending dues with aging buckets + reminder action
-// ---------------------------------------------------------------------------
 export function FinanceDues() {
   const { role } = usePermission();
-  const { ws, loading } = useWorkspace();
-  const query = useQuery({
-    queryKey: ["ws-aging", ws?.institutionId],
-    queryFn: () => financeWorkspace.aging(ws!.institutionId),
-    enabled: !!ws,
-  });
-
+  const { ws, loading, campusName } = useWorkspace();
   return (
     <WorkspaceFrame
-      role={role} ws={ws} loading={loading || query.isLoading}
+      role={role} ws={ws} loading={loading}
       permission="finance.dues.view"
-      title="Pending dues"
-      subtitle="Outstanding fee accounts by ageing bucket, with reminder actions."
+      title="Pending dues & defaulters"
+      subtitle="Aging buckets, hostel/exam hold filters, Collect Now and Promise-to-Pay."
     >
-      <DataTable<AgingRow>
-        rows={query.data ?? []}
-        loading={query.isLoading}
-        rowKey={(r, ) => Number(r.id ?? r.bucket)}
-        searchKeys={["bucket"]}
-        searchPlaceholder="Search bucket…"
-        filters={[
-          {
-            key: "bucket", label: "Ageing",
-            options: [{ label: "30 days", value: "30" }, { label: "60 days", value: "60" }, { label: "90+ days", value: "90" }],
-            predicate: (row, value) => String(row.bucket ?? "").includes(value),
-          },
-        ]}
-        exportCsv={{ filename: `pending-dues-${ws?.institutionId ?? "campus"}` }}
-        emptyTitle="No outstanding dues"
-        columns={[
-          { key: "bucket", header: "Ageing bucket" },
-          { key: "students", header: "Students" },
-          { key: "amount", header: "Outstanding amount" },
-          {
-            key: "remind", header: "",
-            render: () => (
-              <PermissionGate permission="finance.reminders.manage">
-                <Button variant="outline" size="sm">Send reminder</Button>
-              </PermissionGate>
-            ),
-          },
-        ] as DataTableColumn<AgingRow>[]}
-      />
+      {ws ? <FinanceDuesPage iid={ws.institutionId} /> : null}
     </WorkspaceFrame>
   );
 }

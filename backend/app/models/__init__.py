@@ -418,4 +418,6 @@ from .campus_finance import (  # noqa: F401  (Phase F1 finance ledger)
     RefundRequest,
     FinanceVendor,
     ExpenseRecord,
+    FinanceReminder,  # Phase F2 collection desk
+    FinanceFollowUp,  # Phase F2 promise-to-pay
 )

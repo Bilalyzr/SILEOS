@@ -1,0 +1,1 @@
+import{a as e}from"./astra-glass-MNiKmcsX.js";const s=async()=>{const{data:a}=await e.get("/bundles");return a},r=async a=>{const{data:t}=await e.get(`/bundles/${a}`);return t},c=async a=>{const{data:t}=await e.post("/payments/create-order",{bundle_id:a});return t},d=async a=>{const{data:t}=await e.post("/payments/verify",a);return t};export{r as a,c,s as f,d as v};

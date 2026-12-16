@@ -1,0 +1,1 @@
+import{j as s}from"./query-DQTia2a9.js";import"./vendor-vA4cx1mx.js";const a=()=>s.jsxs("div",{className:"p-6",children:[s.jsx("h1",{className:"text-2xl font-bold text-gray-900",children:"Blog Templates"}),s.jsx("p",{className:"text-gray-600 mt-2",children:"Coming soon."})]});export{a as AdminBlogTemplates,a as default};

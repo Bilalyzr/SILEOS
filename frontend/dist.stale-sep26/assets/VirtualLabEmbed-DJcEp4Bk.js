@@ -1,0 +1,1 @@
+import{j as e}from"./query-DQTia2a9.js";import{V as i}from"./VirtualLabPlayer-Camks_D8.js";function l({sim:r,title:a,height:t=560,previewOnly:s=!1,onLessonComplete:o}){return e.jsx(i,{slug:r,title:a,height:t,previewOnly:s,onLessonComplete:o})}export{l as V};

@@ -191,6 +191,46 @@ class RefundRequest(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class FinanceReminder(Base):
+    """Fee-reminder dispatch log (Phase F2). Append-only history; one manual
+    reminder per invoice per day (deduped in the service)."""
+
+    __tablename__ = "finance_reminders"
+
+    id = Column(Integer, primary_key=True)
+    institution_id = Column(Integer, ForeignKey("institutions.id"), nullable=False, index=True)
+    invoice_id = Column(Integer, ForeignKey("finance_student_invoices.id"), nullable=False, index=True)
+    student_member_id = Column(Integer, ForeignKey("institution_members.id"), nullable=False, index=True)
+    kind = Column(String(16), nullable=False, default="MANUAL")   # MANUAL | OVERDUE
+    channel = Column(String(16), nullable=False, default="EMAIL") # EMAIL | LOG
+    status = Column(String(16), nullable=False, default="SENT")   # SENT | FAILED | SKIPPED
+    error = Column(Text, nullable=False, default="")
+    attempts = Column(Integer, nullable=False, default=0)
+    sent_at = Column(DateTime(timezone=True), server_default=func.now())
+    sent_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (
+        Index("ix_finance_reminder_invoice_day", "invoice_id", "sent_at"),
+    )
+
+
+class FinanceFollowUp(Base):
+    """Promise-to-pay / due-extension follow-up record (Phase F2). Records
+    follow-up date + remark WITHOUT mutating the invoice or its due history."""
+
+    __tablename__ = "finance_follow_ups"
+
+    id = Column(Integer, primary_key=True)
+    institution_id = Column(Integer, ForeignKey("institutions.id"), nullable=False, index=True)
+    invoice_id = Column(Integer, ForeignKey("finance_student_invoices.id"), nullable=False, index=True)
+    student_member_id = Column(Integer, ForeignKey("institution_members.id"), nullable=False, index=True)
+    follow_up_date = Column(Date, nullable=False)
+    promised_amount = Column(MONEY, nullable=True)
+    remark = Column(Text, nullable=False, default="")
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class FinanceVendor(Base):
     __tablename__ = "finance_vendors"
 

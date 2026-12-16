@@ -258,6 +258,7 @@ def receipt_dict(receipt: PaymentReceipt) -> dict:
         if receipt.payment_mode == "CHEQUE_DD"
         else None,
         "status": receipt.status,
+        "collected_at": receipt.collected_at.isoformat() if receipt.collected_at else None,
     }
 
 
@@ -356,11 +357,14 @@ def bounce_cheque(db: Session, institution_id: int, user, receipt_id: int, bounc
 
 
 def reverse_receipt(db: Session, institution_id: int, user, receipt_id: int, remarks: str) -> dict:
-    """Immutable reversal (superadmin): append REVERSAL credits for the posted
-    allocations instead of touching the original rows."""
-    if getattr(user, "role", "") not in institution_svc.PLATFORM_ADMIN_ROLES:
-        raise HTTPException(403, "Only the Campus superadmin can reverse receipts.")
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.FEE_OPS)
+    """Immutable reversal (Phase F2: superadmin OR institution owner/admin —
+    the "Finance Head"): append REVERSAL debits for the posted allocations
+    instead of touching the original rows. A reason is mandatory."""
+    institution, member = institution_svc.scope(db, institution_id, user, institution_svc.FEE_OPS)
+    if getattr(user, "role", "") not in institution_svc.PLATFORM_ADMIN_ROLES and member.role not in ("owner", "admin"):
+        raise HTTPException(403, "Only the Campus superadmin or the institution Finance Head (owner/admin) can reverse receipts.")
+    if not (remarks or "").strip():
+        raise HTTPException(422, "A reversal reason is mandatory.")
     receipt = db.query(PaymentReceipt).filter_by(id=receipt_id, institution_id=institution.id).first()
     if not receipt:
         raise HTTPException(404, "Receipt not found.")
@@ -590,3 +594,317 @@ def fin_clearance_scope(db: Session, institution_id: int, user):
     """FIN_CLEAR gate: management + finance + warden + manager may read
     clearance badges; camp_teacher stays 403 (spec F1)."""
     return institution_svc.scope(db, institution_id, user, institution_svc.FIN_CLEAR)
+
+
+# --------------------------------------------------- Phase F2 collection ops
+
+
+def search_students(db: Session, institution_id: int, user, q: str) -> list[dict]:
+    """Fee-desk student search (FEE_OPS) by name, email, phone or admission
+    number. Roll numbers do not exist in the schema; admission number covers it."""
+    institution, _ = _ops(db, institution_id, user)
+    from sqlalchemy import or_
+
+    from app.models.admissions import CampusLearnerProfile
+    from app.models.user import User, UserProfile
+
+    needle = f"%{(q or '').strip()}%"
+    rows = (
+        db.query(InstitutionMember, User, CampusLearnerProfile, UserProfile)
+        .join(User, User.id == InstitutionMember.user_id)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        .outerjoin(
+            CampusLearnerProfile,
+            (CampusLearnerProfile.member_id == InstitutionMember.id)
+            & (CampusLearnerProfile.institution_id == institution.id),
+        )
+        .filter(
+            InstitutionMember.institution_id == institution.id,
+            InstitutionMember.role == "student",
+            InstitutionMember.status == "active",
+            or_(
+                User.display_name.ilike(needle),
+                User.user_email.ilike(needle),
+                UserProfile.phone.ilike(needle),
+                CampusLearnerProfile.admission_number.ilike(needle),
+            ),
+        )
+        .order_by(User.display_name)
+        .limit(25)
+        .all()
+    )
+    return [
+        {
+            "member_id": m.id,
+            "user_id": u.id,
+            "full_name": u.display_name,
+            "email": u.user_email,
+            "phone": (p2.phone if p2 else "") or "",
+            "admission_number": (p.admission_number if p else "") or "",
+            "department": m.department or "",
+        }
+        for m, u, p, p2 in rows
+    ]
+
+
+def list_receipts(
+    db: Session,
+    institution_id: int,
+    user,
+    status: str | None = None,
+    payment_mode: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> list[dict]:
+    """Filterable receipts register (Tab 2 of the collection desk)."""
+    institution, _ = _ops(db, institution_id, user)
+    from app.models.user import User
+
+    query = (
+        db.query(PaymentReceipt, User.display_name)
+        .join(User, User.id == PaymentReceipt.collected_by)
+        .filter(PaymentReceipt.institution_id == institution.id)
+    )
+    if status:
+        query = query.filter(PaymentReceipt.status == status)
+    if payment_mode:
+        query = query.filter(PaymentReceipt.payment_mode == payment_mode)
+    if date_from:
+        query = query.filter(PaymentReceipt.collected_at >= date_from)
+    if date_to:
+        query = query.filter(PaymentReceipt.collected_at < date_to + timedelta(days=1))
+    rows = query.order_by(PaymentReceipt.id.desc()).limit(300).all()
+    return [
+        {
+            **receipt_dict(receipt),
+            "collected_at": receipt.collected_at.isoformat() if receipt.collected_at else None,
+            "collected_by": receipt.collected_by,
+            "collected_by_name": cashier_name or "",
+        }
+        for receipt, cashier_name in rows
+    ]
+
+
+def _reminder_email(db: Session, institution, invoice: StudentInvoice, student_user) -> tuple[bool, str]:
+    """Best-effort email delivery; a missing SMTP config degrades to LOG-only."""
+    try:
+        from app.services import campus_mail
+        from app.services.email_service import EmailService
+
+        if not (student_user and student_user.user_email and campus_mail.mail_configured()):
+            return False, "Email not configured or student has no email."
+        text = (
+            f"Dear {student_user.display_name}, invoice {invoice.invoice_number} "
+            f"of Rs. {invoice.balance_due} is pending (due {invoice.due_date.isoformat()}). "
+            f"Please clear the dues at the earliest. - {institution.name}"
+        )
+        subject = f"Fee reminder {invoice.invoice_number} - {institution.name}"
+        ok = bool(EmailService._send_smtp_email(student_user.user_email, subject, text, text))
+        return ok, "" if ok else "SMTP delivery failed."
+    except Exception as exc:  # noqa: BLE001 — reminder logging must never 500
+        return False, str(exc)[:200]
+
+
+def remind_invoice(db: Session, institution_id: int, user, invoice_id: int, channel: str = "EMAIL") -> dict:
+    """Log one fee reminder for an invoice (deduped per invoice per day) and
+    attempt email delivery (F2 spec: notice/email adapter)."""
+    from app.models.campus_finance import FinanceReminder
+
+    institution, _ = _ops(db, institution_id, user)
+    invoice = db.query(StudentInvoice).filter_by(id=invoice_id, institution_id=institution.id).first()
+    if not invoice:
+        raise HTTPException(404, "Invoice not found.")
+    today = date.today()
+    already = (
+        db.query(FinanceReminder)
+        .filter(FinanceReminder.invoice_id == invoice.id, FinanceReminder.sent_at >= today)
+        .count()
+    )
+    if already:
+        return {"id": None, "status": "SKIPPED", "detail": "A reminder was already sent for this invoice today."}
+    from app.models.user import User
+
+    student_user = (
+        db.query(User)
+        .join(InstitutionMember, InstitutionMember.user_id == User.id)
+        .filter(InstitutionMember.id == invoice.student_member_id)
+        .first()
+    )
+    error = ""
+    if channel == "EMAIL":
+        ok, error = _reminder_email(db, institution, invoice, student_user)
+        status = "SENT" if ok else "FAILED"
+    else:
+        status = "SENT"  # LOG channel: dispatch-log only
+    reminder = FinanceReminder(
+        institution_id=institution.id,
+        invoice_id=invoice.id,
+        student_member_id=invoice.student_member_id,
+        kind="OVERDUE" if invoice.status == "OVERDUE" else "MANUAL",
+        channel=channel,
+        status=status,
+        error=error,
+        attempts=1 if status != "SKIPPED" else 0,
+        sent_by=user.id,
+    )
+    db.add(reminder)
+    institution_svc.audit(db, institution.id, user, "finance.reminder_sent", invoice.invoice_number)
+    institution_svc.save(db)
+    return {"id": reminder.id, "status": reminder.status, "detail": error}
+
+
+def remind_bulk(db: Session, institution_id: int, user, invoice_ids: list[int], channel: str = "EMAIL") -> dict:
+    results = [remind_invoice(db, institution_id, user, invoice_id, channel) for invoice_id in invoice_ids]
+    sent = sum(1 for r in results if r["status"] == "SENT")
+    skipped = sum(1 for r in results if r["status"] == "SKIPPED")
+    failed = sum(1 for r in results if r["status"] == "FAILED")
+    return {"sent": sent, "skipped": skipped, "failed": failed}
+
+
+def add_follow_up(db: Session, institution_id: int, user, invoice_id: int, data) -> dict:
+    """Promise-to-pay / follow-up record. Never mutates the invoice or its due
+    history (F2 spec)."""
+    from app.models.campus_finance import FinanceFollowUp
+
+    institution, _ = _ops(db, institution_id, user)
+    invoice = db.query(StudentInvoice).filter_by(id=invoice_id, institution_id=institution.id).first()
+    if not invoice:
+        raise HTTPException(404, "Invoice not found.")
+    if not (data.remark or "").strip():
+        raise HTTPException(422, "A follow-up remark is mandatory.")
+    row = FinanceFollowUp(
+        institution_id=institution.id,
+        invoice_id=invoice.id,
+        student_member_id=invoice.student_member_id,
+        follow_up_date=data.follow_up_date,
+        promised_amount=_money(data.promised_amount) if data.promised_amount else None,
+        remark=data.remark,
+        created_by=user.id,
+    )
+    db.add(row)
+    institution_svc.audit(db, institution.id, user, "finance.follow_up_added", invoice.invoice_number)
+    institution_svc.save(db)
+    return follow_up_dict(row)
+
+
+def follow_up_dict(row) -> dict:
+    return {
+        "id": row.id,
+        "invoice_id": row.invoice_id,
+        "student_member_id": row.student_member_id,
+        "follow_up_date": row.follow_up_date.isoformat(),
+        "promised_amount": float(row.promised_amount) if row.promised_amount is not None else None,
+        "remark": row.remark,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
+def list_follow_ups(db: Session, institution_id: int, user, invoice_id: int) -> list[dict]:
+    from app.models.campus_finance import FinanceFollowUp
+
+    institution, _ = _ops(db, institution_id, user)
+    rows = (
+        db.query(FinanceFollowUp)
+        .filter_by(institution_id=institution.id, invoice_id=invoice_id)
+        .order_by(FinanceFollowUp.id.desc())
+        .all()
+    )
+    return [follow_up_dict(r) for r in rows]
+
+
+def dues_report(db: Session, institution_id: int, user) -> list[dict]:
+    """Per-student defaulters roll-up for /finance/dues: total overdue, oldest
+    due age, last reminder sent, follow-up count."""
+    from app.models.campus_finance import FinanceFollowUp, FinanceReminder
+    from app.models.user import User
+
+    institution, _ = _ops(db, institution_id, user)
+    today = date.today()
+    rows = (
+        db.query(StudentInvoice, InstitutionMember, User)
+        .join(InstitutionMember, InstitutionMember.id == StudentInvoice.student_member_id)
+        .join(User, User.id == InstitutionMember.user_id)
+        .filter(
+            StudentInvoice.institution_id == institution.id,
+            StudentInvoice.status != "VOIDED",
+            StudentInvoice.balance_due > 0,
+        )
+        .order_by(StudentInvoice.due_date)
+        .all()
+    )
+    students: dict[int, dict] = {}
+    for invoice, member, student_user in rows:
+        entry = students.setdefault(
+            member.id,
+            {
+                "student_member_id": member.id,
+                "student_name": student_user.display_name,
+                "department": member.department or "",
+                "total_overdue": Decimal(0),
+                "hostel_due": Decimal(0),
+                "transport_due": Decimal(0),
+                "has_exam_fee": False,
+                "oldest_due_age_days": 0,
+                "invoice_count": 0,
+                "last_reminder_at": None,
+                "follow_up_count": 0,
+            },
+        )
+        entry["total_overdue"] += _money(invoice.balance_due)
+        if invoice.source_module == "HOSTEL":
+            entry["hostel_due"] += _money(invoice.balance_due)
+        if invoice.source_module == "TRANSPORT":
+            entry["transport_due"] += _money(invoice.balance_due)
+        if invoice.line_items and '"EXAM"' in (invoice.line_items or ""):
+            entry["has_exam_fee"] = True
+        entry["invoice_count"] += 1
+        age = (today - invoice.due_date).days
+        entry["oldest_due_age_days"] = max(entry["oldest_due_age_days"], age)
+    for member_id in students:
+        last_reminder = (
+            db.query(FinanceReminder)
+            .filter_by(institution_id=institution.id, student_member_id=member_id)
+            .order_by(FinanceReminder.id.desc())
+            .first()
+        )
+        if last_reminder and last_reminder.sent_at:
+            students[member_id]["last_reminder_at"] = last_reminder.sent_at.isoformat()
+        students[member_id]["follow_up_count"] = (
+            db.query(FinanceFollowUp)
+            .filter_by(institution_id=institution.id, student_member_id=member_id)
+            .count()
+        )
+    out = list(students.values())
+    for entry in out:
+        entry["total_overdue"] = float(entry["total_overdue"])
+        entry["hostel_due"] = float(entry["hostel_due"])
+        entry["transport_due"] = float(entry["transport_due"])
+        entry["hostel_hold"] = entry["hostel_due"] > 0
+        entry["exam_hold"] = bool(entry.pop("has_exam_fee"))
+    return out
+
+
+def list_counter_batches(db: Session, institution_id: int, user, limit: int = 30) -> list[dict]:
+    """Past counter-closing logs for the logged-in cashier."""
+    institution, _ = _ops(db, institution_id, user)
+    from app.models.campus_finance import CounterClosingBatch
+
+    rows = (
+        db.query(CounterClosingBatch)
+        .filter_by(institution_id=institution.id, cashier_id=user.id)
+        .order_by(CounterClosingBatch.id.desc())
+        .limit(limit)
+        .all()
+    )
+    return [
+        {
+            "id": r.id,
+            "closing_date": r.closing_date.isoformat(),
+            "system_totals": _json_loads(r.system_totals, {}),
+            "physical_cash_counted": float(r.physical_cash_counted),
+            "variance": float(r.variance),
+            "notes": r.notes,
+            "closed_at": r.closed_at.isoformat() if r.closed_at else None,
+        }
+        for r in rows
+    ]

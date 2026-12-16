@@ -109,3 +109,16 @@ class CounterCloseCreate(BaseModel):
     closing_date: date
     physical_cash_counted: float = Field(ge=0)
     notes: str = Field(default="", max_length=1000)
+
+
+# Phase F2 — collection desk / defaulters
+
+class ReminderCreate(BaseModel):
+    invoice_ids: list[int] = Field(min_length=1)
+    channel: Literal["EMAIL", "LOG"] = "EMAIL"
+
+
+class FollowUpCreate(BaseModel):
+    follow_up_date: date
+    promised_amount: Optional[float] = Field(default=None, ge=0)
+    remark: str = Field(min_length=1, max_length=1000)

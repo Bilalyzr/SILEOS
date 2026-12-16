@@ -298,7 +298,7 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/finance/payments"): "FEE_OPS",  # campus_finance.payment_record
     ("POST", "/finance/payments/{receipt_id}/clear"): "FEE_OPS",  # campus_finance.payment_clear
     ("POST", "/finance/payments/{receipt_id}/bounce"): "FEE_OPS",  # campus_finance.payment_bounce
-    ("POST", "/finance/payments/{receipt_id}/reverse"): "FEE_OPS",  # campus_finance.payment_reverse (superadmin checked in-handler)
+    ("POST", "/finance/payments/{receipt_id}/reverse"): "FEE_OPS",  # campus_finance.payment_reverse (superadmin/Finance Head checked in-handler, F2)
     ("POST", "/finance/concessions"): "FEE_OPS",  # campus_finance.concession_create
     ("POST", "/finance/concessions/{request_id}/approve"): "MANAGERS",  # campus_finance.concession_approve (owner+admin)
     ("POST", "/finance/concessions/{request_id}/reject"): "MANAGERS",  # campus_finance.concession_reject
@@ -312,6 +312,14 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/finance/overdue-sweep"): "FEE_OPS",  # campus_finance.overdue_sweep
     ("GET", "/finance/clearance/{student_member_id}"): "FIN_CLEAR",  # campus_finance.student_clearance (cross-module badge)
     ("GET", "/finance/my"): "ANY_MEMBER",  # campus_finance.my_finance (student self-only)
+    ("GET", "/finance/students"): "FEE_OPS",  # campus_finance.finance_students (fee-desk search, F2)
+    ("GET", "/finance/receipts"): "FEE_OPS",  # campus_finance.finance_receipts (F2)
+    ("POST", "/finance/invoices/{invoice_id}/remind"): "FEE_OPS",  # campus_finance.invoice_remind (F2)
+    ("POST", "/finance/reminders"): "FEE_OPS",  # campus_finance.reminders_bulk (F2)
+    ("POST", "/finance/invoices/{invoice_id}/follow-ups"): "FEE_OPS",  # campus_finance.follow_up_create (F2)
+    ("GET", "/finance/invoices/{invoice_id}/follow-ups"): "FEE_OPS",  # campus_finance.follow_up_list (F2)
+    ("GET", "/finance/dues"): "FEE_OPS",  # campus_finance.finance_dues (defaulters roll-up, F2)
+    ("GET", "/finance/counter-batches"): "FEE_OPS",  # campus_finance.counter_batches (F2)
     ("POST", "/transport/my-route/requests"): "ANY_MEMBER",  # campus_transport_fleet.rider_request_create (own)
     ("GET", "/transport/rider-requests"): "TRANSPORT_OPS",  # campus_transport_fleet.rider_requests (triage)
     ("POST", "/transport/rider-requests/{request_id}/resolve"): "TRANSPORT_OPS",  # campus_transport_fleet.rider_request_resolve
