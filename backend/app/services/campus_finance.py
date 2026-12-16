@@ -910,6 +910,418 @@ def list_counter_batches(db: Session, institution_id: int, user, limit: int = 30
     ]
 
 
+# --------------------------------------------------- Phase F4: expenses, vendors, reports
+
+
+def vendor_dict(vendor: FinanceVendor) -> dict:
+    return {
+        "id": vendor.id,
+        "name": vendor.name,
+        "category": vendor.category,
+        "gst_or_tax_id": vendor.gst_or_tax_id,
+        "contact_phone": vendor.contact_phone,
+        "bank_details": vendor.bank_details,
+        "status": vendor.status,
+        "created_at": vendor.created_at.isoformat() if vendor.created_at else None,
+    }
+
+
+def expense_dict(expense: ExpenseRecord) -> dict:
+    return {
+        "id": expense.id,
+        "voucher_no": expense.voucher_no,
+        "expense_date": expense.expense_date.isoformat() if expense.expense_date else None,
+        "category": expense.category,
+        "vendor_id": expense.vendor_id,
+        "description": expense.description,
+        "amount": float(expense.amount),
+        "payment_mode": expense.payment_mode,
+        "source_module": expense.source_module,
+        "approval_status": expense.approval_status,
+        "approved_by": expense.approved_by,
+        "approved_at": expense.approved_at.isoformat() if expense.approved_at else None,
+        "paid_by": expense.paid_by,
+        "paid_at": expense.paid_at.isoformat() if expense.paid_at else None,
+        "bank_ref": expense.bank_ref,
+        "created_by": expense.created_by,
+        "created_at": expense.created_at.isoformat() if expense.created_at else None,
+    }
+
+
+def list_vendors(db: Session, institution_id: int, user, status: str | None = None) -> list[dict]:
+    institution, _ = _ops(db, institution_id, user)
+    query = db.query(FinanceVendor).filter_by(institution_id=institution.id)
+    if status:
+        query = query.filter(FinanceVendor.status == status)
+    return [vendor_dict(v) for v in query.order_by(FinanceVendor.id.desc()).limit(200).all()]
+
+
+def create_vendor(db: Session, institution_id: int, user, data) -> dict:
+    institution, _ = _ops(db, institution_id, user)
+    vendor = FinanceVendor(
+        institution_id=institution.id,
+        name=data.name,
+        category=data.category,
+        gst_or_tax_id=data.gst_or_tax_id,
+        contact_phone=data.contact_phone,
+        bank_details=data.bank_details,
+        status=data.status,
+    )
+    db.add(vendor)
+    institution_svc.audit(db, institution.id, user, "finance.vendor_created", vendor.name)
+    institution_svc.save(db)
+    return vendor_dict(vendor)
+
+
+def update_vendor(db: Session, institution_id: int, user, vendor_id: int, data) -> dict:
+    institution, _ = _ops(db, institution_id, user)
+    vendor = db.query(FinanceVendor).filter_by(id=vendor_id, institution_id=institution.id).first()
+    if not vendor:
+        raise HTTPException(404, "Vendor not found.")
+    for field in ("name", "category", "gst_or_tax_id", "contact_phone", "bank_details", "status"):
+        if getattr(data, field, None) is not None:
+            setattr(vendor, field, getattr(data, field))
+    institution_svc.save(db)
+    return vendor_dict(vendor)
+
+
+def list_expenses(
+    db: Session,
+    institution_id: int,
+    user,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    category: str | None = None,
+    vendor_id: int | None = None,
+    approval_status: str | None = None,
+    source_module: str | None = None,
+    limit: int = 300,
+) -> list[dict]:
+    institution, _ = _ops(db, institution_id, user)
+    query = db.query(ExpenseRecord).filter_by(institution_id=institution.id)
+    if date_from:
+        query = query.filter(ExpenseRecord.expense_date >= date_from)
+    if date_to:
+        query = query.filter(ExpenseRecord.expense_date <= date_to)
+    if category:
+        query = query.filter(ExpenseRecord.category == category)
+    if vendor_id:
+        query = query.filter(ExpenseRecord.vendor_id == vendor_id)
+    if approval_status:
+        query = query.filter(ExpenseRecord.approval_status == approval_status)
+    if source_module:
+        query = query.filter(ExpenseRecord.source_module == source_module)
+    rows = query.order_by(ExpenseRecord.id.desc()).limit(limit).all()
+    return [expense_dict(r) for r in rows]
+
+
+def create_expense(db: Session, institution_id: int, user, data) -> dict:
+    """Record an expense. If amount exceeds approval threshold, status goes to PENDING."""
+    institution, _ = _ops(db, institution_id, user)
+    voucher = next_number(db, institution.id, "VCH", ExpenseRecord, ExpenseRecord.voucher_no)
+    expense = ExpenseRecord(
+        institution_id=institution.id,
+        voucher_no=voucher,
+        expense_date=data.expense_date,
+        category=data.category,
+        vendor_id=data.vendor_id,
+        description=data.description,
+        amount=_money(data.amount),
+        payment_mode=data.payment_mode,
+        source_module=data.source_module,
+        approval_status="PENDING" if _money(data.amount) > 10000 else "APPROVED",  # threshold ₹10k
+        created_by=user.id,
+    )
+    db.add(expense)
+    institution_svc.audit(db, institution.id, user, "finance.expense_created", f"{voucher} ₹{data.amount}")
+    institution_svc.save(db)
+    return expense_dict(expense)
+
+
+def approve_expense(db: Session, institution_id: int, user, expense_id: int) -> dict:
+    """Admin/superadmin approves an expense."""
+    institution, _ = _approver(db, institution_id, user)
+    expense = db.query(ExpenseRecord).filter_by(id=expense_id, institution_id=institution.id).first()
+    if not expense:
+        raise HTTPException(404, "Expense not found.")
+    if expense.approval_status != "PENDING":
+        raise HTTPException(409, "Expense already reviewed.")
+    expense.approval_status = "APPROVED"
+    expense.approved_by = user.id
+    expense.approved_at = func.now()
+    institution_svc.audit(db, institution.id, user, "finance.expense_approved", expense.voucher_no)
+    institution_svc.save(db)
+    return expense_dict(expense)
+
+
+def pay_expense(db: Session, institution_id: int, user, expense_id: int, data) -> dict:
+    """Mark expense as PAID with bank ref."""
+    institution, _ = _ops(db, institution_id, user)
+    expense = db.query(ExpenseRecord).filter_by(id=expense_id, institution_id=institution.id).first()
+    if not expense:
+        raise HTTPException(404, "Expense not found.")
+    if expense.approval_status != "APPROVED":
+        raise HTTPException(409, "Expense must be APPROVED before payment.")
+    expense.approval_status = "PAID"
+    expense.paid_by = user.id
+    expense.paid_at = func.now()
+    expense.bank_ref = data.get("bank_ref", "")
+    institution_svc.audit(db, institution.id, user, "finance.expense_paid", expense.voucher_no)
+    institution_svc.save(db)
+    return expense_dict(expense)
+
+
+def reject_expense(db: Session, institution_id: int, user, expense_id: int) -> dict:
+    institution, _ = _approver(db, institution_id, user)
+    expense = db.query(ExpenseRecord).filter_by(id=expense_id, institution_id=institution.id).first()
+    if not expense:
+        raise HTTPException(404, "Expense not found.")
+    if expense.approval_status != "PENDING":
+        raise HTTPException(409, "Expense already reviewed.")
+    expense.approval_status = "REJECTED"
+    expense.approved_by = user.id
+    expense.approved_at = func.now()
+    institution_svc.save(db)
+    return expense_dict(expense)
+
+
+def get_petty_cash(db: Session, institution_id: int, user, date_from: date | None = None, date_to: date | None = None) -> list[dict]:
+    institution, _ = _ops(db, institution_id, user)
+    from app.models.campus_finance import PettyCashBook
+    query = db.query(PettyCashBook).filter_by(institution_id=institution.id)
+    if date_from:
+        query = query.filter(PettyCashBook.date >= date_from)
+    if date_to:
+        query = query.filter(PettyCashBook.date <= date_to)
+    rows = query.order_by(PettyCashBook.date.desc()).limit(60).all()
+    return [
+        {
+            "id": r.id,
+            "cashier_id": r.cashier_id,
+            "date": r.date.isoformat(),
+            "opening_float": float(r.opening_float),
+            "cash_outflows": float(r.cash_outflows),
+            "replenishments": float(r.replenishments),
+            "current_balance": float(r.current_balance),
+            "notes": r.notes,
+        }
+        for r in rows
+    ]
+
+
+def upsert_petty_cash(db: Session, institution_id: int, user, data) -> dict:
+    """Open/close petty cash for a cashier on a date."""
+    institution, _ = _ops(db, institution_id, user)
+    from app.models.campus_finance import PettyCashBook
+    cashier_id = data.cashier_id or user.id
+    target_date = data.date
+    row = (
+        db.query(PettyCashBook)
+        .filter_by(institution_id=institution.id, cashier_id=cashier_id, date=target_date)
+        .first()
+    )
+    if row:
+        row.cash_outflows = _money(data.cash_outflows) if data.cash_outflows else row.cash_outflows
+        row.replenishments = _money(data.replenishments) if data.replenishments else row.replenishments
+        row.current_balance = _money(data.current_balance) if data.current_balance else row.current_balance
+        row.notes = data.notes or row.notes
+    else:
+        row = PettyCashBook(
+            institution_id=institution.id,
+            cashier_id=cashier_id,
+            date=target_date,
+            opening_float=_money(data.opening_float),
+            cash_outflows=_money(data.cash_outflows),
+            replenishments=_money(data.replenishments),
+            current_balance=_money(data.current_balance),
+            notes=data.notes,
+        )
+        db.add(row)
+    institution_svc.save(db)
+    return {
+        "id": row.id,
+        "cashier_id": row.cashier_id,
+        "date": row.date.isoformat(),
+        "opening_float": float(row.opening_float),
+        "cash_outflows": float(row.cash_outflows),
+        "replenishments": float(row.replenishments),
+        "current_balance": float(row.current_balance),
+        "notes": row.notes,
+    }
+
+
+def cross_module_cost_feed(db: Session, institution_id: int, user, date_from: date | None = None, date_to: date | None = None) -> dict:
+    """Read-only synced summary of Transport + Hostel maintenance/mess costs."""
+    institution, _ = _ops(db, institution_id, user)
+    # Transport: fuel + maintenance
+    transport_fuel = Decimal(0)
+    transport_maint = Decimal(0)
+    try:
+        from app.models.campus_transport_fleet import FuelLog, MaintenanceTicket
+        fuel_q = db.query(FuelLog).filter_by(institution_id=institution.id)
+        if date_from:
+            fuel_q = fuel_q.filter(FuelLog.fueled_on >= date_from)
+        if date_to:
+            fuel_q = fuel_q.filter(FuelLog.fueled_on <= date_to)
+        transport_fuel = sum(_money(f.total_cost) for f in fuel_q.all())
+
+        maint_q = db.query(MaintenanceTicket).filter_by(institution_id=institution.id)
+        if date_from:
+            maint_q = maint_q.filter(MaintenanceTicket.created_at >= date_from)
+        if date_to:
+            maint_q = maint_q.filter(MaintenanceTicket.created_at <= date_to)
+        transport_maint = sum(_money(m.cost) for m in maint_q.all() if m.cost)
+    except Exception:
+        pass
+    # Hostel: mess + maintenance expenses (from finance_expenses with source_module)
+    hostel_expenses = db.query(ExpenseRecord).filter_by(institution_id=institution.id, source_module="HOSTEL")
+    if date_from:
+        hostel_expenses = hostel_expenses.filter(ExpenseRecord.expense_date >= date_from)
+    if date_to:
+        hostel_expenses = hostel_expenses.filter(ExpenseRecord.expense_date <= date_to)
+    hostel_total = sum(_money(e.amount) for e in hostel_expenses.all())
+    return {
+        "transport": {"fuel": float(transport_fuel), "maintenance": float(transport_maint), "total": float(transport_fuel + transport_maint)},
+        "hostel": {"total": float(hostel_total)},
+        "grand_total": float(transport_fuel + transport_maint + hostel_total),
+    }
+
+
+def daily_collection_register(db: Session, institution_id: int, user, date_from: date, date_to: date) -> list[dict]:
+    """Daily Cash Book / Collection Register for Tab 2 of reports."""
+    institution, _ = _ops(db, institution_id, user)
+    receipts = (
+        db.query(PaymentReceipt)
+        .filter(
+            PaymentReceipt.institution_id == institution.id,
+            PaymentReceipt.status == "POSTED",
+            PaymentReceipt.collected_at >= date_from,
+            PaymentReceipt.collected_at < date_to + timedelta(days=1),
+        )
+        .order_by(PaymentReceipt.collected_at)
+        .all()
+    )
+    out = []
+    for r in receipts:
+        allocs = _json_loads(r.invoice_allocations, [])
+        for a in allocs:
+            inv = db.query(StudentInvoice).filter_by(id=a.get("invoiceId"), institution_id=institution.id).first()
+            fee_head = "UNKNOWN"
+            if inv and inv.line_items:
+                items = _json_loads(inv.line_items, [])
+                if items:
+                    fee_head = items[0].get("description", "Fee")
+            out.append({
+                "date": r.collected_at.date().isoformat() if r.collected_at else "",
+                "receipt_number": r.receipt_number,
+                "student_member_id": r.student_member_id,
+                "fee_head": fee_head,
+                "mode": r.payment_mode,
+                "amount": float(a.get("amount", 0)),
+            })
+    return out
+
+
+def fee_head_summary(db: Session, institution_id: int, user, date_from: date, date_to: date) -> list[dict]:
+    """Fee Head-wise Collection vs. Pending Summary."""
+    institution, _ = _ops(db, institution_id, user)
+    # Collect posted receipts in range
+    receipts = (
+        db.query(PaymentReceipt)
+        .filter(
+            PaymentReceipt.institution_id == institution.id,
+            PaymentReceipt.status == "POSTED",
+            PaymentReceipt.collected_at >= date_from,
+            PaymentReceipt.collected_at < date_to + timedelta(days=1),
+        )
+        .all()
+    )
+    # Collect open invoices
+    invoices = db.query(StudentInvoice).filter(
+        StudentInvoice.institution_id == institution.id,
+        StudentInvoice.status.in_(("ISSUED", "PARTIALLY_PAID", "OVERDUE")),
+        StudentInvoice.due_date <= date_to,
+    ).all()
+    heads: dict[str, dict] = {}
+    for r in receipts:
+        allocs = _json_loads(r.invoice_allocations, [])
+        for a in allocs:
+            inv = db.query(StudentInvoice).filter_by(id=a.get("invoiceId"), institution_id=institution.id).first()
+            if inv and inv.line_items:
+                items = _json_loads(inv.line_items, [])
+                for item in items:
+                    head = item.get("description", "UNKNOWN")
+                    amt = _money(item.get("amount", 0))
+                    h = heads.setdefault(head, {"collected": Decimal(0), "pending": Decimal(0)})
+                    h["collected"] += amt
+    for inv in invoices:
+        if inv.line_items:
+            items = _json_loads(inv.line_items, [])
+            for item in items:
+                head = item.get("description", "UNKNOWN")
+                amt = _money(item.get("amount", 0))
+                h = heads.setdefault(head, {"collected": Decimal(0), "pending": Decimal(0)})
+                h["pending"] += amt
+    return [
+        {"fee_head": k, "collected": float(v["collected"]), "pending": float(v["pending"]), "total": float(v["collected"] + v["pending"])}
+        for k, v in heads.items()
+    ]
+
+
+def income_expense_statement(db: Session, institution_id: int, user, date_from: date, date_to: date) -> dict:
+    """Income vs. Expense Net Surplus Statement (monthly breakdown)."""
+    institution, _ = _ops(db, institution_id, user)
+    # Income: posted receipts in range
+    receipts = (
+        db.query(PaymentReceipt)
+        .filter(
+            PaymentReceipt.institution_id == institution.id,
+            PaymentReceipt.status == "POSTED",
+            PaymentReceipt.collected_at >= date_from,
+            PaymentReceipt.collected_at < date_to + timedelta(days=1),
+        )
+        .all()
+    )
+    income = sum(_money(r.total_amount) for r in receipts)
+    # Expenses: paid expenses in range
+    expenses = db.query(ExpenseRecord).filter(
+        ExpenseRecord.institution_id == institution.id,
+        ExpenseRecord.approval_status == "PAID",
+        ExpenseRecord.expense_date >= date_from,
+        ExpenseRecord.expense_date <= date_to,
+    ).all()
+    expense_total = sum(_money(e.amount) for e in expenses)
+    return {
+        "income": float(income),
+        "expense": float(expense_total),
+        "net_surplus": float(income - expense_total),
+    }
+
+
+def financial_audit_log(db: Session, institution_id: int, user, date_from: date | None = None, date_to: date | None = None, action_filter: str | None = None, limit: int = 500) -> list[dict]:
+    """Compliance & Audit Trail: Receipt Reversal, Voided Invoice, Concession Approval, Refund Payout, Counter Variance."""
+    institution, _ = _ops(db, institution_id, user)
+    from app.models.institution import InstitutionAudit
+    query = db.query(InstitutionAudit).filter_by(institution_id=institution.id)
+    if date_from:
+        query = query.filter(InstitutionAudit.created_at >= date_from)
+    if date_to:
+        query = query.filter(InstitutionAudit.created_at <= date_to + timedelta(days=1))
+    if action_filter:
+        query = query.filter(InstitutionAudit.action.ilike(f"%{action_filter}%"))
+    rows = query.order_by(InstitutionAudit.id.desc()).limit(limit).all()
+    return [
+        {
+            "id": r.id,
+            "actor_id": r.actor_id,
+            "action": r.action,
+            "detail": r.detail,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in rows
+    ]
+
+
 # --------------------------------------------------- Phase F3: invoices, scholarships, refunds
 
 

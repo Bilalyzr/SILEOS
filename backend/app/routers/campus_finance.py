@@ -24,16 +24,20 @@ from app.schemas.campus_finance import (
     ConcessionRequestCreate,
     CounterCloseCreate,
     ExpenseCreate,
+    ExpenseReview,
     FeeHeadCreate,
     FeeStructureCreate,
     FollowUpCreate,
     InvoiceCreate,
     PaymentCreate,
+    PettyCashUpsert,
     RefundRequestCreate,
     ReminderCreate,
+    ReportDateRange,
     ScholarshipSchemeCreate,
     SyncLogCreate,
     VendorCreate,
+    VendorUpdate,
 )
 from app.services import campus_finance as engine
 from app.services.auth_service import AuthService
@@ -487,6 +491,114 @@ def refunds_list(
 ):
     """Refunds & security deposit settlements (Tab 3)."""
     return engine.refund_list(db, institution_id, user, status, refund_type)
+
+
+# ------------------------------------------- Phase F4: expenses, vendors, reports
+
+
+@router.post("/{institution_id}/finance/vendors", status_code=201)
+def vendor_create(institution_id: int, data: VendorCreate, db: Session = Depends(get_db), user=Current):
+    return engine.create_vendor(db, institution_id, user, data)
+
+
+@router.get("/{institution_id}/finance/vendors")
+def vendor_list(institution_id: int, status: str | None = Query(default=None), db: Session = Depends(get_db), user=Current):
+    return engine.list_vendors(db, institution_id, user, status)
+
+
+@router.post("/{institution_id}/finance/vendors/{vendor_id}", status_code=200)
+def vendor_update(institution_id: int, vendor_id: int, data: VendorUpdate, db: Session = Depends(get_db), user=Current):
+    return engine.update_vendor(db, institution_id, user, vendor_id, data)
+
+
+@router.post("/{institution_id}/finance/expenses", status_code=201)
+def expense_create(institution_id: int, data: ExpenseCreate, db: Session = Depends(get_db), user=Current):
+    return engine.create_expense(db, institution_id, user, data)
+
+
+@router.get("/{institution_id}/finance/expenses")
+def expense_list(
+    institution_id: int,
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    category: str | None = Query(default=None),
+    vendor_id: int | None = Query(default=None),
+    approval_status: str | None = Query(default=None),
+    source_module: str | None = Query(default=None),
+    limit: int = Query(default=300, le=500),
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    return engine.list_expenses(db, institution_id, user, date_from, date_to, category, vendor_id, approval_status, source_module, limit)
+
+
+@router.post("/{institution_id}/finance/expenses/{expense_id}/review")
+def expense_review(institution_id: int, expense_id: int, data: ExpenseReview, db: Session = Depends(get_db), user=Current):
+    if data.status == "APPROVED":
+        return engine.approve_expense(db, institution_id, user, expense_id)
+    elif data.status == "PAID":
+        return engine.pay_expense(db, institution_id, user, expense_id, {"bank_ref": data.bank_ref})
+    elif data.status == "REJECTED":
+        return engine.reject_expense(db, institution_id, user, expense_id)
+    else:
+        from fastapi import HTTPException
+        raise HTTPException(422, "Invalid status transition.")
+
+
+@router.post("/{institution_id}/finance/petty-cash", status_code=201)
+def petty_cash_upsert(institution_id: int, data: PettyCashUpsert, db: Session = Depends(get_db), user=Current):
+    return engine.upsert_petty_cash(db, institution_id, user, data)
+
+
+@router.get("/{institution_id}/finance/petty-cash")
+def petty_cash_list(
+    institution_id: int,
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    return engine.get_petty_cash(db, institution_id, user, date_from, date_to)
+
+
+@router.get("/{institution_id}/finance/cost-feed")
+def cost_feed(
+    institution_id: int,
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    """Cross-module cost feed: Transport fuel/maint + Hostel mess/maint."""
+    return engine.cross_module_cost_feed(db, institution_id, user, date_from, date_to)
+
+
+@router.post("/{institution_id}/finance/reports/collection-register")
+def collection_register(institution_id: int, data: ReportDateRange, db: Session = Depends(get_db), user=Current):
+    return engine.daily_collection_register(db, institution_id, user, data.date_from, data.date_to)
+
+
+@router.post("/{institution_id}/finance/reports/fee-head-summary")
+def fee_head_summary(institution_id: int, data: ReportDateRange, db: Session = Depends(get_db), user=Current):
+    return engine.fee_head_summary(db, institution_id, user, data.date_from, data.date_to)
+
+
+@router.post("/{institution_id}/finance/reports/income-expense")
+def income_expense(institution_id: int, data: ReportDateRange, db: Session = Depends(get_db), user=Current):
+    return engine.income_expense_statement(db, institution_id, user, data.date_from, data.date_to)
+
+
+@router.get("/{institution_id}/finance/reports/audit-log")
+def audit_log(
+    institution_id: int,
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    action_filter: str | None = Query(default=None),
+    limit: int = Query(default=500, le=1000),
+    db: Session = Depends(get_db),
+    user=Current,
+):
+    return engine.financial_audit_log(db, institution_id, user, date_from, date_to, action_filter, limit)
 
 
 def institution_svc_save(db: Session) -> None:

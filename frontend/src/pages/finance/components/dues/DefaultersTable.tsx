@@ -2,15 +2,13 @@
  * Oldest Due Age, Last Reminder Sent; row actions — Collect Now, Send Reminder,
  * Extend Due Date / Promise-to-Pay drawer. */
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-hot-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
-import { ConfirmModal } from "@/components/shared/ConfirmModal";
-import { financeService, type DefaulterRow, type FinanceFollowUp } from "@/services/financeService";
+import { type DefaulterRow, type FinanceFollowUp } from "@/services/financeService";
 import { formatInr, formatDays, todayIso } from "../finance-helpers";
 
 export function DefaultersTable({
@@ -24,11 +22,9 @@ export function DefaultersTable({
   rows: DefaulterRow[];
   onCollectNow: (studentId: number) => void;
 }) {
-  const qc = useQueryClient();
   const [drawer, setDrawer] = useState<{ student: DefaulterRow; followUps: FinanceFollowUp[] } | null>(null);
   const [newFollowUp, setNewFollowUp] = useState({ date: todayIso(), amount: "", remark: "" });
   const [reminding, setReminding] = useState<number | null>(null);
-  const [followUpPending, setFollowUpPending] = useState(false);
 
   // Bucket filter is applied at the page level; here we just render.
   const filtered = rows.filter((r) => activeBucket === "all" || 
@@ -158,7 +154,7 @@ export function DefaultersTable({
           <ul className="space-y-2">
             {drawer.followUps.map((f) => (
               <li key={f.id} className="rounded-lg bg-white p-3 text-sm" style={{ border: "1px solid #e4e7ec" }}>
-                <p className="text-xs text-ink-500">{new Date(f.created_at).toLocaleDateString("en-IN")} · ₹{f.promised_amount ?? 0}</p>
+                <p className="text-xs text-ink-500">{f.created_at ? new Date(f.created_at).toLocaleDateString("en-IN") : "—"} · ₹{f.promised_amount ?? 0}</p>
                 <p className="text-ink-800">{f.remark}</p>
               </li>
             ))}

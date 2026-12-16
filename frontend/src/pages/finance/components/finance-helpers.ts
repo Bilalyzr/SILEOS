@@ -101,3 +101,31 @@ export const SYNC_STATUS_TONE: Record<string, string> = {
 export function formatSyncStatus(status: string): string {
   return status.replace(/_/g, " ");
 }
+
+// ---------------------------------------------------------------- F4 additions
+
+export const EXPENSE_CATEGORY_LABEL: Record<string, string> = {
+  UTILITIES: "Utilities",
+  MAINTENANCE: "Maintenance",
+  LAB_SUPPLIES: "Lab Supplies",
+  EVENTS: "Events",
+  TRANSPORT_FLEET: "Transport Fleet",
+  HOSTEL_MESS: "Hostel/Mess",
+  PAYROLL_STIPEND: "Payroll/Stipend",
+  OTHER: "Other",
+};
+
+export const EXPENSE_APPROVAL_TONE: Record<string, string> = {
+  PENDING: "pending",
+  APPROVED: "approved",
+  PAID: "approved",
+  REJECTED: "rejected",
+};
+
+export function expenseCategoryTone(category: string): string {
+  return EXPENSE_APPROVAL_TONE[category] ?? "neutral";
+}
+
+export function expenseApprovalTone(status: string): string {
+  return EXPENSE_APPROVAL_TONE[status] ?? "neutral";
+}

@@ -124,6 +124,56 @@ class FollowUpCreate(BaseModel):
     remark: str = Field(min_length=1, max_length=1000)
 
 
+# Phase F4 — expenses, vendors, reports
+
+class VendorCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    category: str = Field(default="", max_length=80)
+    gst_or_tax_id: str = Field(default="", max_length=40)
+    contact_phone: str = Field(default="", max_length=20)
+    bank_details: str = Field(default="", max_length=500)
+    status: Literal["ACTIVE", "SUSPENDED"] = "ACTIVE"
+
+
+class VendorUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=160)
+    category: Optional[str] = Field(default=None, max_length=80)
+    gst_or_tax_id: Optional[str] = Field(default=None, max_length=40)
+    contact_phone: Optional[str] = Field(default=None, max_length=20)
+    bank_details: Optional[str] = Field(default=None, max_length=500)
+    status: Optional[Literal["ACTIVE", "SUSPENDED"]] = None
+
+
+class ExpenseCreate(BaseModel):
+    expense_date: date
+    category: ExpenseCategory = "OTHER"
+    vendor_id: Optional[int] = Field(default=None, gt=0)
+    description: str = Field(default="", max_length=1000)
+    amount: float = Field(gt=0)
+    payment_mode: PaymentMode = "BANK_TRANSFER"
+    source_module: Literal["MANUAL", "TRANSPORT", "HOSTEL"] = "MANUAL"
+
+
+class ExpenseReview(BaseModel):
+    status: Literal["APPROVED", "REJECTED", "PAID"]
+    bank_ref: str = Field(default="", max_length=80)
+
+
+class PettyCashUpsert(BaseModel):
+    cashier_id: Optional[int] = None
+    date: date
+    opening_float: float = Field(default=0, ge=0)
+    cash_outflows: float = Field(default=0, ge=0)
+    replenishments: float = Field(default=0, ge=0)
+    current_balance: float = Field(default=0, ge=0)
+    notes: str = Field(default="", max_length=1000)
+
+
+class ReportDateRange(BaseModel):
+    date_from: date
+    date_to: date
+
+
 # Phase F3 — invoices, scholarships, refunds
 
 class BulkBillingPreview(BaseModel):

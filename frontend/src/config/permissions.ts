@@ -131,6 +131,13 @@ const MODULE_PAGES: Record<CampusModule, PermissionSpec> = {
     bulk_billing: ['view', 'manage'], // F3 bulk term billing
     adhoc_invoices: ['view', 'manage'], // F3 ad-hoc invoices
     sync_queue: ['view', 'manage'], // F3 cross-module sync
+    vendors: ['view', 'manage'], // F4 vendors directory
+    petty_cash: ['view', 'manage'], // F4 petty cash book
+    cost_feed: ['view'], // F4 cross-module cost feed (read-only)
+    fee_heads: ['view', 'manage'], // F4 fee heads master catalog
+    fee_structures: ['view', 'manage'], // F4 fee structures config
+    accounting_registers: ['view'], // F4 accounting registers (read-only)
+    audit_trail: ['view'], // F4 compliance audit trail (read-only)
   },
   hostel: {
     blocks: ['view', 'manage'],
@@ -255,7 +262,14 @@ const ADMIN: readonly PermissionKey[] = (
     'finance.bulk_billing.view', 'finance.bulk_billing.manage',
     'finance.adhoc_invoices.view', 'finance.adhoc_invoices.manage',
     'finance.sync_queue.view', 'finance.sync_queue.manage',
-    'finance.expenses.view',
+    'finance.expenses.view', 'finance.expenses.manage',
+    'finance.vendors.view', 'finance.vendors.manage',
+    'finance.petty_cash.view', 'finance.petty_cash.manage',
+    'finance.cost_feed.view',
+    'finance.fee_heads.view', 'finance.fee_heads.manage',
+    'finance.fee_structures.view', 'finance.fee_structures.manage',
+    'finance.accounting_registers.view',
+    'finance.audit_trail.view',
     // Hostel — oversight (view + approve)
     'hostel.blocks.view', 'hostel.rooms.allocate',
     'hostel.gatepass.view', 'hostel.gatepass.approve',
@@ -332,6 +346,13 @@ const FINANCE: readonly PermissionKey[] = (
     'finance.bulk_billing.view', 'finance.bulk_billing.manage',
     'finance.adhoc_invoices.view', 'finance.adhoc_invoices.manage',
     'finance.sync_queue.view', 'finance.sync_queue.manage',
+    'finance.vendors.view', 'finance.vendors.manage',
+    'finance.petty_cash.view', 'finance.petty_cash.manage',
+    'finance.cost_feed.view',
+    'finance.fee_heads.view', 'finance.fee_heads.manage',
+    'finance.fee_structures.view', 'finance.fee_structures.manage',
+    'finance.accounting_registers.view',
+    'finance.audit_trail.view',
     // Read-only context outside the workspace (fee handoff / billing info /
     // payroll visibility per the 7-account matrix)
     'admissions.applications.view',

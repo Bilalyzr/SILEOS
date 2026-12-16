@@ -421,4 +421,5 @@ from .campus_finance import (  # noqa: F401  (Phase F1 finance ledger)
     FinanceReminder,  # Phase F2 collection desk
     FinanceFollowUp,  # Phase F2 promise-to-pay
     FinanceSyncLog,  # Phase F3 cross-module sync
+    PettyCashBook,  # Phase F4 petty cash tracking
 )

@@ -259,9 +259,33 @@ class ExpenseRecord(Base):
     payment_mode = Column(String(20), nullable=False, default="BANK_TRANSFER")
     source_module = Column(String(20), nullable=False, default="MANUAL")
     approval_status = Column(String(16), nullable=False, default="PENDING")
-    created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
     approved_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    approved_at = Column(DateTime(timezone=True), nullable=True)
+    paid_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    paid_at = Column(DateTime(timezone=True), nullable=True)
+    bank_ref = Column(String(80), nullable=False, default="")
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class PettyCashBook(Base):
+    """Petty cash float tracking per cashier (Phase F4)."""
+
+    __tablename__ = "finance_petty_cash"
+
+    id = Column(Integer, primary_key=True)
+    institution_id = Column(Integer, ForeignKey("institutions.id"), nullable=False, index=True)
+    cashier_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    date = Column(Date, nullable=False)
+    opening_float = Column(MONEY, nullable=False, default=0)
+    cash_outflows = Column(MONEY, nullable=False, default=0)
+    replenishments = Column(MONEY, nullable=False, default=0)
+    current_balance = Column(MONEY, nullable=False, default=0)
+    notes = Column(Text, nullable=False, default="")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (
+        UniqueConstraint("institution_id", "cashier_id", "date", name="uq_finance_petty_cash_cashier_date"),
+    )
 
 
 class FinanceSyncLog(Base):

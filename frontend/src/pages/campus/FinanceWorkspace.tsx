@@ -1,6 +1,5 @@
 /**
- * Finance workspace sub-pages (Phase F3): /finance/{collection, dues, invoices, scholarships}.
- * Expenses, reports remain as placeholders for F4+.
+ * Finance workspace sub-pages (Phase F4): /finance/{collection, dues, invoices, scholarships, expenses, reports}.
  * The dashboard lives in CampusRoleDashboard.
  */
 import { usePermission } from "@/auth/rbac/usePermission";
@@ -9,12 +8,12 @@ import { FinanceCollectionPage } from "@/pages/finance/components/collection/Fin
 import { FinanceDuesPage } from "@/pages/finance/components/dues/FinanceDuesPage";
 import { FinanceInvoicesPage } from "@/pages/finance/components/invoices/FinanceInvoicesPage";
 import { FinanceScholarshipsPage } from "@/pages/finance/components/scholarships/FinanceScholarshipsPage";
-import { FinanceExpenses } from "./FinanceExpenses"; // placeholder kept for F4
-import { FinanceReports } from "./FinanceReports"; // placeholder kept for F4
+import { ExpensesPage } from "@/pages/finance/components/expenses/ExpensesPage";
+import { ReportsPage } from "@/pages/finance/components/reports/ReportsPage";
 
 export function FinanceCollection() {
   const { role } = usePermission();
-  const { ws, loading, campusName } = useWorkspace();
+  const { ws, loading } = useWorkspace();
   return (
     <WorkspaceFrame
       role={role} ws={ws} loading={loading}
@@ -22,14 +21,14 @@ export function FinanceCollection() {
       title="Fee collection desk"
       subtitle="Search a student, allocate payments, print receipts, close the counter."
     >
-      {ws ? <FinanceCollectionPage iid={ws.institutionId} campusName={campusName} /> : null}
+      {ws ? <FinanceCollectionPage iid={ws.institutionId} campusName={ws.institutionName} /> : null}
     </WorkspaceFrame>
   );
 }
 
 export function FinanceDues() {
   const { role } = usePermission();
-  const { ws, loading, campusName } = useWorkspace();
+  const { ws, loading } = useWorkspace();
   return (
     <WorkspaceFrame
       role={role} ws={ws} loading={loading}
@@ -44,7 +43,7 @@ export function FinanceDues() {
 
 export function FinanceInvoices() {
   const { role } = usePermission();
-  const { ws, loading, campusName } = useWorkspace();
+  const { ws, loading } = useWorkspace();
   return (
     <WorkspaceFrame
       role={role} ws={ws} loading={loading}
@@ -72,9 +71,6 @@ export function FinanceScholarships() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// /finance/expenses — campus expenses & vendor payouts (TODO(api))
-// ---------------------------------------------------------------------------
 export function FinanceExpenses() {
   const { role } = usePermission();
   const { ws, loading } = useWorkspace();
@@ -83,18 +79,13 @@ export function FinanceExpenses() {
       role={role} ws={ws} loading={loading}
       permission="finance.expenses.view"
       title="Expenses & vendor payouts"
-      subtitle="Campus operating expenses and vendor payout tracking."
+      subtitle="Expense ledger, vendors directory, cross-module cost feed & petty cash."
     >
-      <div className="rounded-xl bg-white p-8 text-center" style={{ border: "1px solid #e4e7ec" }}>
-        <p className="text-sm text-ink-500">Expenses & vendor payouts — F4 scope.</p>
-      </div>
+      {ws ? <ExpensesPage iid={ws.institutionId} /> : null}
     </WorkspaceFrame>
   );
 }
 
-// ---------------------------------------------------------------------------
-// /finance/reports — fee structures, sync summary, exports (TODO(api))
-// ---------------------------------------------------------------------------
 export function FinanceReports() {
   const { role } = usePermission();
   const { ws, loading } = useWorkspace();
@@ -102,12 +93,10 @@ export function FinanceReports() {
     <WorkspaceFrame
       role={role} ws={ws} loading={loading}
       permission="finance.reports.export"
-      title="Reports & exports"
-      subtitle="Fee structures, hostel/transport fee sync summary and exports."
+      title="Fee structures & financial reports"
+      subtitle="Fee heads/structures config, accounting registers, compliance audit trail."
     >
-      <div className="rounded-xl bg-white p-8 text-center" style={{ border: "1px solid #e4e7ec" }}>
-        <p className="text-sm text-ink-500">Reports & exports — F4 scope.</p>
-      </div>
+      {ws ? <ReportsPage iid={ws.institutionId} /> : null}
     </WorkspaceFrame>
   );
 }
