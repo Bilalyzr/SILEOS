@@ -68,6 +68,15 @@ export function daysBetween(fromIso: string, toIso: string = todayIso()): number
   return Math.round((to.getTime() - from.getTime()) / 86_400_000);
 }
 
+export function formatCompact(amount: number, opts?: { currency?: "INR" | "USD" }): string {
+  const currency = opts?.currency ?? "INR";
+  const num = Number(amount ?? 0);
+  if (num >= 1e7) return `₹${(num / 1e7).toFixed(1)} Cr`;
+  if (num >= 1e5) return `₹${(num / 1e5).toFixed(1)} L`;
+  if (num >= 1e3) return `₹${(num / 1e3).toFixed(1)} K`;
+  return `₹${num.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+}
+
 // ---------------------------------------------------------------- F3 additions
 
 export const CONCESSION_TYPE_LABEL: Record<string, string> = {

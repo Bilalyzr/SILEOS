@@ -141,34 +141,7 @@ export function StudentProgress() {
   );
 }
 
-export function StudentFees() {
-  const { role, ws, loading, permission } = useStudentPage("finance.fees.view");
-  const query = useQuery({
-    queryKey: ["student-fees", ws?.institutionId],
-    queryFn: () => myFees(ws!.institutionId),
-    enabled: !!ws,
-  });
-  const accounts = ((query.data?.accounts ?? query.data ?? []) as Row[]);
-  const rows = Array.isArray(accounts) ? accounts : [];
-  return (
-    <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
-      title="My fees" subtitle="Your fee accounts, invoices and receipts.">
-      <DataTable<Row>
-        rows={rows} loading={query.isLoading}
-        rowKey={(r) => Number(r.id)}
-        searchKeys={["plan", "status"]}
-        searchPlaceholder="Search fees…"
-        emptyTitle="No fee accounts"
-        columns={[
-          { key: "plan", header: "Plan", render: (r) => String((r.plan as Row | undefined)?.name ?? "—") },
-          { key: "gross_amount", header: "Total" },
-          { key: "balance", header: "Balance" },
-          { key: "status", header: "Status", render: (r) => <StatusBadge status={String(r.status ?? "")} /> },
-        ] as DataTableColumn<Row>[]}
-      />
-    </WorkspaceFrame>
-  );
-}
+export { StudentFeesPage as StudentFees } from "@/pages/finance/components/StudentFeesPage";
 
 export function StudentServices() {
   const { role, ws, loading, permission } = useStudentPage("hostel.gatepass.view");
