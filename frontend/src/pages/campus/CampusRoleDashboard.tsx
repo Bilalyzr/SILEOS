@@ -184,7 +184,7 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
   const analytics = useQuery({
     queryKey: ["role-dashboard", iid, cfg.analyticsRole, days],
     queryFn: async () => {
-      const params = new URLSearchParams({ days: String(days) });
+      const params = new URLSearchParams({ days: String(days), role: cfg.analyticsRole });
       const res = await apiGet(`/institutions/${iid}/dashboard?${params.toString()}`);
       return res as Payload;
     },
