@@ -38,6 +38,13 @@ TRANSPORT_STAFF = ("owner", "admin", "teacher", "transport", "manager")
 # costs, read-only). Camp-teacher and camp-warden are deliberately absent —
 # the transport spec blocks them with 403.
 FLEET_READ = TRANSPORT_OPS + ("finance",)
+
+# Phase F1 finance ledger audiences:
+#   FIN_OPS      owner/admin/finance — operational CRUD
+#   FIN_APPROVE  owner/admin — approvals (finance drafts, management approves)
+#   FIN_CLEAR    clearance badge reads: management + finance + warden +
+#                manager; camp_teacher stays 403 (spec F1).
+FIN_CLEAR = ("owner", "admin", "finance", "warden", "manager")
 HOSTEL_STAFF = ("owner", "admin", "teacher", "warden")
 HOSTEL_BLOCKS = HOSTEL_STAFF + ("finance",)  # finance reads blocks for hostel fees only
 SERVICE_ROLES = ("finance", "warden", "transport")
@@ -57,6 +64,7 @@ AUDIENCES = {
     "WARDEN_OPS": WARDEN_OPS,
     "TRANSPORT_OPS": TRANSPORT_OPS,
     "FLEET_READ": FLEET_READ,
+    "FIN_CLEAR": FIN_CLEAR,
     "TRANSPORT_STAFF": TRANSPORT_STAFF,
     "HOSTEL_STAFF": HOSTEL_STAFF,
     "HOSTEL_BLOCKS": HOSTEL_BLOCKS,
@@ -281,6 +289,29 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/transport/maintenance"): "TRANSPORT_OPS",  # campus_transport_fleet.ticket_create
     ("PATCH", "/transport/maintenance/{ticket_id}"): "TRANSPORT_OPS",  # campus_transport_fleet.ticket_update
     ("GET", "/transport/my-route"): "ANY_MEMBER",  # campus_transport_fleet.my_route (own pass/route/notices)
+    ("GET", "/finance/heads"): "FEE_OPS",  # campus_finance.heads
+    ("POST", "/finance/heads"): "FEE_OPS",  # campus_finance.head_create
+    ("POST", "/finance/structures"): "FEE_OPS",  # campus_finance.structure_create
+    ("GET", "/finance/invoices"): "FEE_OPS",  # campus_finance.invoices
+    ("POST", "/finance/invoices"): "FEE_OPS",  # campus_finance.invoice_create
+    ("POST", "/finance/invoices/{invoice_id}/void"): "FEE_OPS",  # campus_finance.invoice_void (superadmin checked in-handler)
+    ("POST", "/finance/payments"): "FEE_OPS",  # campus_finance.payment_record
+    ("POST", "/finance/payments/{receipt_id}/clear"): "FEE_OPS",  # campus_finance.payment_clear
+    ("POST", "/finance/payments/{receipt_id}/bounce"): "FEE_OPS",  # campus_finance.payment_bounce
+    ("POST", "/finance/payments/{receipt_id}/reverse"): "FEE_OPS",  # campus_finance.payment_reverse (superadmin checked in-handler)
+    ("POST", "/finance/concessions"): "FEE_OPS",  # campus_finance.concession_create
+    ("POST", "/finance/concessions/{request_id}/approve"): "MANAGERS",  # campus_finance.concession_approve (owner+admin)
+    ("POST", "/finance/concessions/{request_id}/reject"): "MANAGERS",  # campus_finance.concession_reject
+    ("POST", "/finance/refunds"): "FEE_OPS",  # campus_finance.refund_create
+    ("POST", "/finance/refunds/{request_id}/approve"): "MANAGERS",  # campus_finance.refund_approve
+    ("POST", "/finance/refunds/{request_id}/pay"): "FEE_OPS",  # campus_finance.refund_pay
+    ("POST", "/finance/vendors"): "FEE_OPS",  # campus_finance.vendor_create
+    ("POST", "/finance/expenses"): "FEE_OPS",  # campus_finance.expense_create
+    ("POST", "/finance/expenses/{expense_id}/review"): "MANAGERS",  # campus_finance.expense_review
+    ("POST", "/finance/counter-close"): "FEE_OPS",  # campus_finance.counter_close
+    ("POST", "/finance/overdue-sweep"): "FEE_OPS",  # campus_finance.overdue_sweep
+    ("GET", "/finance/clearance/{student_member_id}"): "FIN_CLEAR",  # campus_finance.student_clearance (cross-module badge)
+    ("GET", "/finance/my"): "ANY_MEMBER",  # campus_finance.my_finance (student self-only)
     ("POST", "/transport/my-route/requests"): "ANY_MEMBER",  # campus_transport_fleet.rider_request_create (own)
     ("GET", "/transport/rider-requests"): "TRANSPORT_OPS",  # campus_transport_fleet.rider_requests (triage)
     ("POST", "/transport/rider-requests/{request_id}/resolve"): "TRANSPORT_OPS",  # campus_transport_fleet.rider_request_resolve

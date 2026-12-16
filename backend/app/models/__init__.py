@@ -405,3 +405,17 @@ from .math_pilot import MathPilotPolicy, MathPilotSession, MathPilotEvent  # noq
 from .curriculum_workspace import CurriculumChapter, CurriculumCourseLink  # noqa: F401
 
 from .campus_transport_rider_requests import CampusTransportRiderRequest  # noqa: F401
+
+from .campus_finance import (  # noqa: F401  (Phase F1 finance ledger)
+    FeeHead,
+    FeeStructure,
+    StudentInvoice,
+    FinanceLedgerEntry,
+    PaymentReceipt,
+    CounterClosingBatch,
+    ScholarshipScheme,
+    ConcessionRequest,
+    RefundRequest,
+    FinanceVendor,
+    ExpenseRecord,
+)

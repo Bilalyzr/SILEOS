@@ -1601,6 +1601,8 @@ from app.routers import campus_transport
 app.include_router(campus_transport.router, prefix="/api/v1/institutions", tags=["Campus transport"])
 from app.routers import campus_transport_fleet
 app.include_router(campus_transport_fleet.router, prefix="/api/v1/institutions", tags=["Campus transport fleet"])
+from app.routers import campus_finance
+app.include_router(campus_finance.router, prefix="/api/v1/institutions", tags=["Campus finance"])
 from app.routers import campus_hostel
 app.include_router(campus_hostel.router, prefix="/api/v1/institutions", tags=["Campus hostel"])
 from app.routers import campus_hostel_ops

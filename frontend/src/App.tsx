@@ -148,7 +148,7 @@ import { RbacProtectedRoute } from "@/auth/rbac/ProtectedRoute"
 // dashboards never bloat the initial bundle.
 const FinanceDashboard = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.FinanceDashboard })));
 const HostelDashboard = lazyPage(() => import("@/pages/hostel/Dashboard").then((m) => ({ default: m.HostelDashboard })));
-const TransportDashboard = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.TransportDashboard })));
+const TransportDashboard = lazyPage(() => import("@/pages/campus/TransportWorkspace").then((m) => ({ default: m.TransportDashboard })));
 const TeacherPortal = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.TeacherPortal })));
 const StudentPortal = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.StudentPortal })));
 import { ProfileCompletionGuard } from "@/components/auth/ProfileCompletionGuard";
