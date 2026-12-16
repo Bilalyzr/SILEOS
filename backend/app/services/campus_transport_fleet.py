@@ -96,6 +96,7 @@ def _vehicle_dict(vehicle: CampusTransportVehicle, documents: list | None = None
         "fuel_type": vehicle.fuel_type,
         "gps_device_id": vehicle.gps_device_id,
         "current_odometer_km": vehicle.current_odometer_km,
+        "asset_cost": float(vehicle.asset_cost) if vehicle.asset_cost is not None else None,
         "status": vehicle.status,
     }
     if documents is not None:
@@ -105,6 +106,7 @@ def _vehicle_dict(vehicle: CampusTransportVehicle, documents: list | None = None
                 "id": d.id,
                 "doc_type": d.doc_type,
                 "policy_number": d.policy_number,
+                "premium_cost": float(d.premium_cost) if d.premium_cost is not None else None,
                 "issued_at": d.issued_at.isoformat() if d.issued_at else None,
                 "expires_at": d.expires_at.isoformat(),
                 "computed_status": compliance_status(d.expires_at, today),
@@ -127,6 +129,7 @@ def _staff_dict(member: CampusTransportStaff) -> dict:
         "badge_number": member.badge_number,
         "police_verified": member.police_verified,
         "emergency_contact": member.emergency_contact,
+        "monthly_salary": float(member.monthly_salary) if member.monthly_salary is not None else None,
         "status": member.status,
     }
 
@@ -203,6 +206,7 @@ def add_document(db: Session, institution_id: int, user, vehicle_id: int, data) 
         policy_number=data.policy_number or "",
         issued_at=data.issued_at,
         expires_at=data.expires_at,
+        premium_cost=data.premium_cost,
     )
     db.add(doc)
     institution_svc.save(db)
@@ -210,6 +214,7 @@ def add_document(db: Session, institution_id: int, user, vehicle_id: int, data) 
         "id": doc.id,
         "doc_type": doc.doc_type,
         "policy_number": doc.policy_number,
+        "premium_cost": float(doc.premium_cost) if doc.premium_cost is not None else None,
         "expires_at": doc.expires_at.isoformat(),
         "computed_status": compliance_status(doc.expires_at),
     }
@@ -978,6 +983,11 @@ def fleet_costs(db: Session, institution_id: int, user) -> list[dict]:
         )
         maint_cost = sum(float(t.actual_cost or t.estimated_cost or 0) for t in tickets)
         open_tickets = sum(1 for t in tickets if t.status in ("OPEN", "IN_GARAGE"))
+        insurance_cost = sum(
+            float(d.premium_cost or 0)
+            for d in db.query(CampusTransportVehicleDocument).filter_by(vehicle_id=vehicle.id).all()
+        )
+        asset_cost = float(vehicle.asset_cost) if vehicle.asset_cost is not None else None
         total_cost = fuel_cost + maint_cost
         out.append(
             {
@@ -985,6 +995,8 @@ def fleet_costs(db: Session, institution_id: int, user) -> list[dict]:
                 "reg_number": vehicle.reg_number,
                 "vehicle_type": vehicle.vehicle_type,
                 "status": vehicle.status,
+                "asset_cost": asset_cost,
+                "insurance_cost": round(insurance_cost, 2),
                 "fuel_cost": round(fuel_cost, 2),
                 "maintenance_cost": round(maint_cost, 2),
                 "total_cost": round(total_cost, 2),

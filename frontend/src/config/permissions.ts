@@ -247,6 +247,7 @@ const ADMIN: readonly PermissionKey[] = (
     'transport.routes.view', 'transport.assignments.view',
     'transport.boarding.view', 'transport.boarding.mark', 'transport.riderfees.badge',
     'transport.vehicles.view', 'transport.drivers.view', 'transport.trips.view', 'transport.maintenance.view',
+    'transport.maintenance.manage',
     // Administration — Campus Settings only
     'administration.campussettings.view', 'administration.campussettings.edit',
   ] as PermissionKey[]
@@ -288,7 +289,7 @@ const CAMP_STUDENT: readonly PermissionKey[] = (
     'progress.progress.view', 'progress.growth.view',
     'finance.fees.view', 'finance.dues.context',
     'hostel.gatepass.view', 'hostel.gatepass.request',
-    'transport.routes.view', 'transport.boarding.view',
+    'transport.boarding.view',
     'resources.library.view',
   ] as PermissionKey[]
 ).sort();

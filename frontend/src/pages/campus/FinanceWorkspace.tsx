@@ -10,6 +10,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { financeWorkspace, type FeeAssignmentRow, type AgingRow } from "@/api/campus-workspaces";
 import { Button } from "@/components/ui/button";
+import { FinanceFleetSync } from "@/pages/transport/components/finance/FinanceFleetSync";
 
 type Row = Record<string, unknown>;
 
@@ -296,6 +297,10 @@ export function FinanceReports() {
           Download collection CSV
         </a>
       </p>
+      <section className="mt-6" aria-label="Transport fleet sync">
+        <h3 className="mb-3 font-semibold text-ink-900">Transport fleet sync</h3>
+        {ws ? <FinanceFleetSync iid={ws.institutionId} /> : null}
+      </section>
     </WorkspaceFrame>
   );
 }

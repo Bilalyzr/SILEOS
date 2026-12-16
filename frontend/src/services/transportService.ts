@@ -32,6 +32,7 @@ export interface VehicleDocument {
   id: number;
   doc_type: DocType;
   policy_number: string;
+  premium_cost?: number | null;
   issued_at?: string | null;
   expires_at: string;
   /** Backend-computed: VALID | EXPIRING_SOON (<=30d) | EXPIRED | UNKNOWN */
@@ -48,6 +49,7 @@ export interface TransportVehicle {
   fuel_type: FuelType;
   gps_device_id: string;
   current_odometer_km: number;
+  asset_cost?: number | null;
   status: VehicleStatus;
   documents?: VehicleDocument[];
 }
@@ -65,6 +67,7 @@ export interface TransportStaff {
   badge_number: string;
   police_verified: boolean;
   emergency_contact: string;
+  monthly_salary?: number | null;
   status: CrewStatus;
 }
 
@@ -429,6 +432,8 @@ export interface VehicleCostRow {
   reg_number: string;
   vehicle_type: string;
   status: string;
+  asset_cost?: number | null;
+  insurance_cost: number;
   fuel_cost: number;
   maintenance_cost: number;
   total_cost: number;

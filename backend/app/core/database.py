@@ -73,6 +73,9 @@ def ensure_schema():
         "ALTER TABLE campus_transport_assignments ADD COLUMN IF NOT EXISTS shift VARCHAR(10) DEFAULT 'BOTH'",
         "ALTER TABLE campus_transport_assignments ADD COLUMN IF NOT EXISTS valid_to DATE",
         "ALTER TABLE campus_transport_assignments ADD COLUMN IF NOT EXISTS fee_zone_id INTEGER",
+        "ALTER TABLE campus_transport_vehicles ADD COLUMN IF NOT EXISTS asset_cost NUMERIC(13,2)",
+        "ALTER TABLE campus_transport_staff ADD COLUMN IF NOT EXISTS monthly_salary NUMERIC(13,2)",
+        "ALTER TABLE campus_transport_vehicle_documents ADD COLUMN IF NOT EXISTS premium_cost NUMERIC(13,2)",
         # courses — columns added to the model after the initial deploy
         "ALTER TABLE courses ADD COLUMN IF NOT EXISTS num_offline_workshops INTEGER DEFAULT 0",
         "ALTER TABLE courses ADD COLUMN IF NOT EXISTS num_hours INTEGER DEFAULT 0",

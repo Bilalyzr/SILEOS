@@ -49,6 +49,7 @@ class CampusTransportVehicle(Base):
     fuel_type = Column(String(10), nullable=False, default="DIESEL")  # DIESEL | PETROL | CNG | EV
     gps_device_id = Column(String(60), nullable=False, default="")
     current_odometer_km = Column(Integer, nullable=False, default=0)
+    asset_cost = Column(MONEY, nullable=True)  # purchase/asset value — Finance sync (T5 sheet)
     status = Column(String(24), nullable=False, default="ACTIVE")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
@@ -62,6 +63,7 @@ class CampusTransportVehicleDocument(Base):
     vehicle_id = Column(Integer, ForeignKey("campus_transport_vehicles.id"), nullable=False, index=True)
     doc_type = Column(String(20), nullable=False)  # INSURANCE | FITNESS_FC | PERMIT | PUC | ROAD_TAX
     policy_number = Column(String(80), nullable=False, default="")
+    premium_cost = Column(MONEY, nullable=True)  # Finance sync: asset & insurance cost (T5 RBAC sheet)
     issued_at = Column(Date, nullable=True)
     expires_at = Column(Date, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -82,6 +84,7 @@ class CampusTransportStaff(Base):
     badge_number = Column(String(40), nullable=False, default="")
     police_verified = Column(Boolean, nullable=False, default=False)
     emergency_contact = Column(String(80), nullable=False, default="")
+    monthly_salary = Column(MONEY, nullable=True)  # Finance sync: crew payroll (T5 RBAC sheet)
     status = Column(String(16), nullable=False, default="ACTIVE")  # ACTIVE | ON_LEAVE | SUSPENDED
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (Index("ix_campus_transport_staff_role", "institution_id", "staff_role"),)

@@ -28,6 +28,7 @@ class VehicleCreate(BaseModel):
     fuel_type: FuelType = "DIESEL"
     gps_device_id: str = Field(default="", max_length=60)
     current_odometer_km: int = Field(default=0, ge=0)
+    asset_cost: Optional[float] = Field(default=None, ge=0)
     status: VehicleStatus = "ACTIVE"
 
 
@@ -40,6 +41,7 @@ class VehicleUpdate(BaseModel):
     fuel_type: Optional[FuelType] = None
     gps_device_id: Optional[str] = Field(default=None, max_length=60)
     current_odometer_km: Optional[int] = Field(default=None, ge=0)
+    asset_cost: Optional[float] = Field(default=None, ge=0)
     status: Optional[VehicleStatus] = None
 
 
@@ -48,6 +50,7 @@ class VehicleDocumentCreate(BaseModel):
     policy_number: str = Field(default="", max_length=80)
     issued_at: Optional[date] = None
     expires_at: date
+    premium_cost: Optional[float] = Field(default=None, ge=0)
 
 
 class StaffCreate(BaseModel):
@@ -60,6 +63,7 @@ class StaffCreate(BaseModel):
     badge_number: str = Field(default="", max_length=40)
     police_verified: bool = False
     emergency_contact: str = Field(default="", max_length=80)
+    monthly_salary: Optional[float] = Field(default=None, ge=0)
     status: StaffStatus = "ACTIVE"
 
 
@@ -73,6 +77,7 @@ class StaffUpdate(BaseModel):
     badge_number: Optional[str] = Field(default=None, max_length=40)
     police_verified: Optional[bool] = None
     emergency_contact: Optional[str] = Field(default=None, max_length=80)
+    monthly_salary: Optional[float] = Field(default=None, ge=0)
     status: Optional[StaffStatus] = None
 
 
