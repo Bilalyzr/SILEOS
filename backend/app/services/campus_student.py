@@ -1,0 +1,1075 @@
+"""
+Student domain services (Phase S1): Academics, Attendance, Exams, Progress,
+Notices, Certificates, Library -- strictly self-scoped per student.
+"""
+import json
+import math
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from typing import Any, List, Optional, Dict
+from sqlalchemy import and_, func, or_, text
+from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.exc import IntegrityError
+
+from fastapi import HTTPException
+
+from app.models.campus_student import (
+    TimetableSlot,
+    StudentAttendanceSummary,
+    StudentLeaveRequest,
+    EnrolledCourse,
+    CourseMaterial,
+    CampusAssignment,
+    CampusAssignmentSubmission,
+    StudentExamSchedule,
+    HallTicketStatus,
+    StudentResult,
+    ReevaluationRequest,
+    StudentProgressSnapshot,
+    CampusNotice,
+    StudentServiceRequest,
+    StudentLibraryBorrow,
+    AttendanceStatusEnum,
+    LeaveType,
+    LeaveRequestStatus,
+    TimetableStatus,
+    SubmissionStatus,
+    LeaveType as LeaveTypeEnum,
+    LeaveRequestStatus as LeaveStatusEnum,
+    TimetableStatus as TimetableStatusEnum,
+    ServiceRequestStatus,
+    ServiceRequestType,
+)
+from app.models.campus_operations import CampusAttendance, CampusAssessment, CampusScore
+from app.models.institution import InstitutionMember, InstitutionBatchMember, InstitutionBatch
+from app.models.user import User
+from app.services import institution_service as institution_svc
+from app.services import tuition_service
+from app.services import campus_transport as transport_service
+from app.services import campus_hostel as hostel_service
+from app.services import campus_finance as finance_service
+
+
+def _money(value: Any) -> Decimal:
+    return Decimal(str(value if value is not None else 0))
+
+
+def _json_loads(text: str, fallback: Any) -> Any:
+    try:
+        return json.loads(text) if text else fallback
+    except Exception:
+        return fallback
+
+
+def _json_dumps(obj: Any) -> str:
+    return json.dumps(obj, default=str)
+
+
+# =====================================================================
+# Helpers
+# =====================================================================
+
+def _student_scope(db: Session, institution_id: int, user) -> tuple:
+    """Verify student access and return institution + member."""
+    institution, member = institution_svc.scope(db, institution_id, user, ("student",))
+    if member.role != "student":
+        raise HTTPException(403, "Students only")
+    return institution, member
+
+
+def _get_student_member(db: Session, institution_id: int, student_user_id: int) -> InstitutionMember:
+    """Get institution member for a student user (for guardian/parent access)."""
+    member = (
+        db.query(InstitutionMember)
+        .filter_by(institution_id=institution_id, user_id=student_user_id, role="student", status="active")
+        .first()
+    )
+    if not member:
+        raise HTTPException(404, "Student not found on this campus.")
+    return member
+
+
+def _verify_course_access(db: Session, institution_id: int, student_member_id: int, course_id: int) -> None:
+    """Verify student is enrolled in the course."""
+    from app.models.campus_student import EnrolledCourse
+    enrolled = db.query(EnrolledCourse).filter_by(
+        institution_id=institution_id, student_member_id=student_member_id, course_id=course_id, status="ACTIVE"
+    ).first()
+    if not enrolled:
+        raise HTTPException(403, "You are not enrolled in this course.")
+
+
+# =====================================================================
+# Timetable
+# =====================================================================
+
+def get_timetable(
+    db: Session,
+    institution_id: int,
+    student_member_id: int,
+    day_of_week: Optional[int] = None,
+) -> List[Dict]:
+    """Get student's timetable for the week or a specific day."""
+    query = db.query(TimetableSlot).filter_by(
+        institution_id=institution_id,
+        student_member_id=student_member_id,
+    )
+    if day_of_week is not None:
+        query = query.filter(TimetableSlot.day_of_week == day_of_week)
+    slots = query.order_by(TimetableSlot.day_of_week, TimetableSlot.period_no).all()
+    return [
+        {
+            "id": s.id,
+            "day_of_week": s.day_of_week,
+            "period_no": s.period_no,
+            "start_time": s.start_time,
+            "end_time": s.end_time,
+            "course_id": s.course_id,
+            "course_name": s.course_name,
+            "faculty_name": s.faculty_name,
+            "room_no": s.room_no,
+            "status": s.status.value,
+            "effective_from": s.effective_from.isoformat() if s.effective_from else None,
+            "effective_to": s.effective_to.isoformat() if s.effective_to else None,
+        }
+        for s in slots
+    ]
+
+
+def create_timetable_slot(
+    db: Session,
+    institution_id: int,
+    user,
+    data: Dict,
+) -> Dict:
+    """Create a timetable slot (admin/teacher only)."""
+    institution, _ = institution_svc.scope(db, institution_id, user)
+    from app.models.campus_student import TimetableSlot, TimetableStatus
+    
+    slot = TimetableSlot(
+        institution_id=institution.id,
+        student_member_id=data["student_member_id"],
+        day_of_week=data["day_of_week"],
+        period_no=data["period_no"],
+        start_time=data["start_time"],
+        end_time=data["end_time"],
+        course_id=data["course_id"],
+        course_name=data["course_name"],
+        faculty_name=data["faculty_name"],
+        room_no=data.get("room_no", ""),
+        status=TimetableStatus(data.get("status", "REGULAR")),
+        effective_from=data.get("effective_from"),
+        effective_to=data.get("effective_to"),
+    )
+    db.add(slot)
+    institution_svc.save(db)
+    return {"id": slot.id}
+
+
+# =====================================================================
+# Attendance
+# =====================================================================
+
+def get_attendance_summary(
+    db: Session,
+    institution_id: int,
+    student_member_id: int,
+    course_id: Optional[int] = None,
+) -> List[Dict]:
+    """Get attendance summary for a student."""
+    query = db.query(StudentAttendanceSummary).filter_by(
+        institution_id=institution_id,
+        student_member_id=student_member_id,
+    )
+    if course_id:
+        query = query.filter(StudentAttendanceSummary.course_id == course_id)
+    rows = query.all()
+    return [
+        {
+            "id": r.id,
+            "course_id": r.course_id,
+            "course_code": r.course_code,
+            "course_name": r.course_name,
+            "total_sessions": r.total_sessions,
+            "attended_sessions": r.attended_sessions,
+            "od_excused_sessions": r.od_excused_sessions,
+            "percentage": r.percentage,
+            "min_required_pct": r.min_required_pct,
+            "status": r.status.value,
+            "classes_needed_to_recover": r.classes_needed_to_recover,
+            "last_calculated_at": r.last_calculated_at.isoformat() if r.last_calculated_at else None,
+        }
+        for r in rows
+    ]
+
+
+def recalculate_attendance(
+    db: Session,
+    institution_id: int,
+    user,
+    student_member_id: int,
+    course_id: Optional[int] = None,
+) -> Dict:
+    """Recalculate attendance for a student (admin/teacher)."""
+    institution, _ = institution_svc.scope(db, institution_id, user)
+    from app.models.campus_operations import CampusAttendance
+    
+    # Get attendance records for the student
+    query = db.query(CampusAttendance).join(
+        InstitutionMember, InstitutionMember.id == CampusAttendance.member_id
+    ).filter(
+        InstitutionMember.institution_id == institution.id,
+        InstitutionMember.id == student_member_id,
+    )
+    
+    # Group by batch/course to calculate per-course attendance
+    # This is a simplified version - full implementation would link to batches/courses
+    records = query.all()
+    
+    total = len(records)
+    attended = sum(1 for r in records if r.status in ("PRESENT", "LATE"))
+    od_excused = sum(1 for r in records if r.status in ("EXCUSED", "ON_DUTY"))
+    percentage = (attended / total * 100) if total > 0 else 0
+    
+    # Update or create summary
+    from app.models.campus_student import StudentAttendanceSummary
+    summary = db.query(StudentAttendanceSummary).filter_by(
+        institution_id=institution.id,
+        student_member_id=student_member_id,
+    ).first()
+    
+    if not summary:
+        summary = StudentAttendanceSummary(
+            institution_id=institution.id,
+            student_member_id=student_member_id,
+            course_id=0,
+            course_code="OVERALL",
+            course_name="Overall",
+        )
+        db.add(summary)
+    
+    summary.total_sessions = total
+    summary.attended_sessions = attended
+    summary.od_excused_sessions = od_excused
+    summary.percentage = round(percentage, 2)
+    summary.min_required_pct = 75.0
+    # Status: SAFE >= 80%, WARNING 70-79%, AT_RISK < 70%
+    if percentage >= 80:
+        summary.status = "SAFE"
+    elif percentage >= 70:
+        summary.status = "WARNING"
+    else:
+        summary.status = "AT_RISK"
+    # Classes needed to reach 75%: ceil(75% * total - attended)
+    needed = (75 * total / 100) - attended
+    summary.classes_needed_to_recover = max(0, math.ceil(needed)) if percentage < 75 else 0
+    summary.last_calculated_at = func.now()
+    
+    institution_svc.save(db)
+    
+    return {
+        "total_sessions": total,
+        "attended_sessions": attended,
+        "percentage": round(percentage, 2),
+        "status": summary.status,
+        "classes_needed_to_recover": summary.classes_needed_to_recover,
+    }
+
+
+def create_leave_request(
+    db: Session,
+    institution_id: int,
+    user,
+    data: Dict,
+) -> Dict:
+    """Create a leave request for the authenticated student."""
+    institution, member = institution_svc.scope(db, institution_id, user, ("student",))
+    from app.models.campus_student import StudentLeaveRequest, LeaveType, LeaveStatus
+    
+    leave = StudentLeaveRequest(
+        institution_id=institution.id,
+        student_member_id=member.id,
+        leave_type=LeaveTypeEnum(data["leave_type"]),
+        from_date=data["from_date"],
+        to_date=data["to_date"],
+        reason=data.get("reason", ""),
+        attachment_url=data.get("attachment_url"),
+    )
+    db.add(leave)
+    institution_svc.save(db)
+    return {"id": leave.id, "status": leave.status.value}
+
+
+def list_leave_requests(
+    db: Session,
+    institution_id: int,
+    user,
+    status: Optional[str] = None,
+) -> List[Dict]:
+    """List leave requests for the authenticated student."""
+    institution, member = institution_svc.scope(db, institution_id, user, ("student",))
+    query = db.query(StudentLeaveRequest).filter_by(
+        institution_id=institution.id,
+        student_member_id=member.id,
+    )
+    if status:
+        query = query.filter(StudentLeaveRequest.status == LeaveStatusEnum(status))
+    rows = query.order_by(StudentLeaveRequest.created_at.desc()).limit(50).all()
+    return [
+        {
+            "id": r.id,
+            "leave_type": r.leave_type.value,
+            "from_date": r.from_date.isoformat(),
+            "to_date": r.to_date.isoformat(),
+            "reason": r.reason,
+            "attachment_url": r.attachment_url,
+            "status": r.status.value,
+            "reviewed_by": r.reviewed_by,
+            "review_remark": r.review_remark,
+            "reviewed_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in rows
+    ]
+
+
+def update_leave_request(
+    db: Session,
+    institution_id: int,
+    user,
+    leave_id: int,
+    data: Dict,
+) -> Dict:
+    """Approve/reject a leave request (admin/teacher)."""
+    institution, member = institution_svc.scope(db, institution_id, user, ("owner", "admin", "teacher"))
+    from app.models.campus_student import StudentLeaveRequest, LeaveRequestStatus as LeaveStatusEnum
+    
+    leave = db.query(StudentLeaveRequest).filter_by(
+        id=leave_id, institution_id=institution.id
+    ).first()
+    if not leave:
+        raise HTTPException(404, "Leave request not found.")
+    if leave.status != LeaveStatusEnum.PENDING:
+        raise HTTPException(409, "Leave already reviewed.")
+    
+    leave.status = LeaveStatusEnum(data["status"])
+    leave.reviewed_by = user.id
+    leave.review_remark = data.get("review_remark")
+    leave.reviewed_at = func.now()
+    institution_svc.save(db)
+    return {"id": leave.id, "status": leave.status.value}
+
+
+# =====================================================================
+# Courses & CampusAssignments
+# =====================================================================
+
+def list_enrolled_courses(
+    db: Session,
+    institution_id: int,
+    student_member_id: int,
+) -> List[Dict]:
+    """List courses the student is enrolled in."""
+    from app.models.campus_student import EnrolledCourse
+    
+    rows = db.query(EnrolledCourse).filter_by(
+        institution_id=institution_id,
+        student_member_id=student_member_id,
+        status="ACTIVE",
+    ).all()
+    return [
+        {
+            "id": r.id,
+            "course_id": r.course_id,
+            "course_code": r.course_code,
+            "title": r.title,
+            "credits": r.credits,
+            "faculty_name": r.faculty_name,
+            "syllabus_total_units": r.syllabus_total_units,
+            "syllabus_completed_units": r.syllabus_completed_units,
+            "syllabus_pct": r.syllabus_pct,
+            "enrollment_date": r.enrollment_date.isoformat(),
+            "status": r.status,
+        }
+        for r in rows
+    ]
+
+
+def get_course_materials(
+    db: Session,
+    institution_id: int,
+    student_member_id: int,
+    course_id: int,
+) -> List[Dict]:
+    """Get course materials for a student's enrolled course."""
+    from app.models.campus_student import CourseMaterial
+    
+    _verify_course_access(db, institution_id, student_member_id, course_id)
+    rows = db.query(CourseMaterial).filter_by(
+        institution_id=institution_id,
+        course_id=course_id,
+    ).order_by(CourseMaterial.unit_no, CourseMaterial.uploaded_at).all()
+    return [
+        {
+            "id": r.id,
+            "course_id": r.course_id,
+            "unit_no": r.unit_no,
+            "unit_title": r.unit_title,
+            "title": r.title,
+            "material_type": r.material_type,
+            "file_url": r.file_url,
+            "uploaded_at": r.uploaded_at.isoformat() if r.uploaded_at else None,
+            "uploaded_by": r.uploaded_by,
+        }
+        for r in rows
+    ]
+
+
+def create_campus_assignment(
+    db: Session,
+    institution_id: int,
+    user,
+    data: Dict,
+) -> Dict:
+    """Create a campus assignment (admin/teacher/finance)."""
+    institution, _ = institution_svc.scope(db, institution_id, user, ("owner", "admin", "teacher", "finance"))
+    from app.models.campus_student import CampusAssignment
+    
+    due_at = data["due_at"]
+    if isinstance(due_at, str):
+        due_at = datetime.fromisoformat(due_at)
+    if due_at.tzinfo is None:
+        due_at = due_at.replace(tzinfo=timezone.utc)
+    
+    assignment = CampusAssignment(
+        institution_id=institution.id,
+        course_id=data["course_id"],
+        title=data["title"],
+        instructions=data.get("instructions"),
+        due_at=due_at,
+        max_marks=data.get("max_marks", 0),
+        allow_late=data.get("allow_late", False),
+        created_by=user.id,
+    )
+    db.add(assignment)
+    institution_svc.save(db)
+    return {"id": assignment.id}
+
+
+def create_adhoc_invoice(
+    db: Session,
+    institution_id: int,
+    user,
+    data: Dict,
+) -> Dict:
+    """Create a single ad-hoc invoice (fine, exam re-eval, cert fee, custom)."""
+    institution, _ = institution_svc.scope(db, institution_id, user, ("owner", "admin", "teacher", "finance"))
+    from app.models.campus_student import StudentInvoice
+    from app.models.institution import InstitutionMember
+    
+    student = db.query(InstitutionMember).filter_by(
+        id=data["student_member_id"],
+        institution_id=institution_id,
+        role="student",
+        status="active"
+    ).first()
+    if not student:
+        raise HTTPException(404, "Student not found on this campus.")
+    
+    items = data["line_items"] or []
+    gross = sum(_money(i.get("amount", 0)) for i in items)
+    if gross <= 0:
+        raise HTTPException(422, "An invoice needs at least one priced line item.")
+    
+    invoice = StudentInvoice(
+        institution_id=institution.id,
+        invoice_number=next_number(db, institution.id, "INV", StudentInvoice, StudentInvoice.invoice_number),
+        student_member_id=data["student_member_id"],
+        academic_year=data["academic_year"],
+        term_label=data.get("term_label", "Ad-hoc"),
+        line_items=json.dumps(items),
+        gross_amount=gross,
+        net_payable=gross,
+        balance_due=gross,
+        due_date=data["due_date"],
+        status="ISSUED",
+        source_module=data.get("source_module", "MANUAL"),
+        created_by=user.id,
+    )
+    db.add(invoice)
+    db.flush()
+    _append_entry(
+        db, institution.id, invoice.student_member_id, invoice.id,
+        "DEBIT", "INVOICE", gross, invoice.invoice_number,
+        f"{data.get('term_label', 'Invoice')} issued", user.id,
+    )
+    institution_svc.save(db)
+    return invoice_dict(invoice)
+
+
+def list_assignments(
+    db: Session,
+    institution_id: int,
+    student_member_id: int,
+    course_id: Optional[int] = None,
+) -> List[Dict]:
+    """List assignments for the student's courses."""
+    _verify_course_access(db, institution_id, student_member_id, course_id) if course_id else None
+    
+    query = db.query(CampusAssignment).filter_by(institution_id=institution_id)
+    if course_id:
+        query = query.filter(CampusAssignment.course_id == course_id)
+    rows = query.order_by(CampusAssignment.due_at).all()
+    
+    # Get submissions for this student
+    from app.models.campus_student import CampusAssignmentSubmission
+    submissions = db.query(CampusAssignmentSubmission).filter_by(
+        institution_id=institution_id,
+        student_member_id=student_member_id,
+    ).all()
+    submission_map = {s.assignment_id: s for s in submissions}
+    
+    return [
+        {
+            "id": a.id,
+            "course_id": a.course_id,
+            "title": a.title,
+            "instructions": a.instructions,
+            "due_at": a.due_at.isoformat(),
+            "max_marks": a.max_marks,
+            "allow_late": a.allow_late,
+            "submission": {
+                "status": submission_map[a.id].submission_status.value if a.id in submission_map else "ASSIGNED",
+                "submitted_at": submission_map[a.id].submitted_at.isoformat() if a.id in submission_map and submission_map[a.id].submitted_at else None,
+                "marks_obtained": submission_map[a.id].marks_obtained,
+                "faculty_feedback": submission_map[a.id].faculty_feedback,
+            } if a.id in submission_map else None,
+        }
+        for a in rows
+    ]
+
+
+def submit_assignment(
+    db: Session,
+    institution_id: int,
+    user,
+    assignment_id: int,
+    data: Dict,
+) -> Dict:
+    """Submit an assignment."""
+    institution, member = institution_svc.scope(db, institution_id, user, ("student",))
+    from app.models.campus_student import CampusAssignment, CampusAssignmentSubmission, SubmissionStatus
+    
+    assignment = db.query(CampusAssignment).filter_by(id=assignment_id, institution_id=institution.id).first()
+    if not assignment:
+        raise HTTPException(404, "CampusAssignment not found.")
+    
+    due_at = assignment.due_at
+    if due_at.tzinfo is None:
+        due_at = due_at.replace(tzinfo=timezone.utc)
+    if due_at < datetime.now(timezone.utc) and not assignment.allow_late:
+        raise HTTPException(400, "CampusAssignment deadline passed and late submission not allowed.")
+    
+    submission = db.query(CampusAssignmentSubmission).filter_by(
+        assignment_id=assignment_id, student_member_id=member.id
+    ).first()
+    
+    if submission:
+        submission.submission_status = SubmissionStatus.SUBMITTED
+        submission.submitted_at = func.now()
+        submission.file_url = data.get("file_url")
+        submission.student_note = data.get("student_note")
+    else:
+        submission = CampusAssignmentSubmission(
+            institution_id=institution.id,
+            assignment_id=assignment_id,
+            student_member_id=member.id,
+            submission_status=SubmissionStatus.SUBMITTED,
+            submitted_at=func.now(),
+            file_url=data.get("file_url"),
+            student_note=data.get("student_note"),
+        )
+        db.add(submission)
+    
+    institution_svc.save(db)
+    return {"id": submission.id, "status": submission.submission_status.value, "submitted_at": submission.submitted_at.isoformat() if submission.submitted_at else None}
+
+
+def grade_assignment(
+    db: Session,
+    institution_id: int,
+    user,
+    assignment_id: int,
+    student_member_id: int,
+    data: Dict,
+) -> Dict:
+    """Grade an assignment (teacher/admin)."""
+    institution, _ = institution_svc.scope(db, institution_id, user, ("owner", "admin", "teacher"))
+    from app.models.campus_student import CampusAssignmentSubmission, SubmissionStatus
+    
+    submission = db.query(CampusAssignmentSubmission).filter_by(
+        assignment_id=assignment_id,
+        student_member_id=student_member_id,
+        institution_id=institution.id,
+    ).first()
+    if not submission:
+        raise HTTPException(404, "Submission not found.")
+    
+    submission.submission_status = SubmissionStatus.GRADED
+    submission.marks_obtained = data["marks_obtained"]
+    submission.faculty_feedback = data.get("faculty_feedback")
+    submission.graded_by = data.get("graded_by") or user.id
+    submission.graded_at = func.now()
+    institution_svc.save(db)
+    return {"id": submission.id, "status": submission.submission_status.value, "marks_obtained": submission.marks_obtained}
+
+
+# =====================================================================
+# Exams & Hall Tickets
+# =====================================================================
+
+def get_exam_schedule(
+    db: Session,
+    institution_id: int,
+    student_member_id: int,
+) -> List[Dict]:
+    """Get student's exam schedule."""
+    rows = db.query(StudentExamSchedule).filter_by(
+        institution_id=institution_id,
+        student_member_id=student_member_id,
+    ).order_by(StudentExamSchedule.date).all()
+    return [
+        {
+            "id": r.id,
+            "exam_id": r.exam_id,
+            "exam_name": r.exam_name,
+            "course_code": r.course_code,
+            "course_name": r.course_name,
+            "date": r.date.isoformat(),
+            "start_time": r.start_time,
+            "end_time": r.end_time,
+            "hall_no": r.hall_no,
+            "seat_no": r.seat_no,
+        }
+        for r in rows
+    ]
+
+
+def get_hall_ticket_status(
+    db: Session,
+    institution_id: int,
+    student_member_id: int,
+    exam_cycle_id: int,
+) -> Dict:
+    """Get hall ticket eligibility status (dual gate: attendance + finance)."""
+    # Always compute on-the-fly to ensure up-to-date finance clearance
+    return compute_hall_ticket_status(db, institution_id, student_member_id, exam_cycle_id)
+
+
+def compute_hall_ticket_status(
+    db: Session,
+    institution_id: int,
+    student_member_id: int,
+    exam_cycle_id: int,
+) -> Dict:
+    """Compute dual-gated hall ticket eligibility."""
+    from app.services import campus_finance as finance_service
+    from app.models.campus_student import ExamCycle, StudentAttendanceSummary
+    from app.models.campus_operations import CampusAttendance
+    
+    # Get exam cycle
+    exam_cycle = db.query(ExamCycle).filter_by(id=exam_cycle_id, institution_id=institution_id).first()
+    if not exam_cycle:
+        raise HTTPException(404, "Exam cycle not found.")
+    
+    # Attendance check - get overall attendance percentage from CampusAttendance records
+    records = db.query(CampusAttendance).join(
+        InstitutionMember, InstitutionMember.id == CampusAttendance.member_id
+    ).filter(
+        InstitutionMember.institution_id == institution_id,
+        InstitutionMember.id == student_member_id,
+    ).all()
+    
+    total = len(records)
+    attended = sum(1 for r in records if r.status in ("PRESENT", "LATE"))
+    od_excused = sum(1 for r in records if r.status in ("EXCUSED", "ON_DUTY"))
+    percentage = (attended / total * 100) if total > 0 else 0
+    
+    # 75% minimum required
+    attendance_cleared = percentage >= 75.0
+    has_condonation = False  # Could be extended
+    
+    # Finance clearance
+    clearance = finance_service.get_student_clearance(db, institution_id, student_member_id)
+    finance_cleared = clearance["total_due"] == 0
+    finance_balance_due = clearance["total_due"]
+    
+    block_reasons = []
+    if not attendance_cleared:
+        block_reasons.append("Attendance below minimum threshold")
+    if not finance_cleared:
+        block_reasons.append(f"Outstanding dues: {finance_balance_due}")
+    
+    is_eligible = attendance_cleared and finance_cleared
+    
+    # Save computed status
+    from app.models.campus_student import HallTicketStatus
+    status = db.query(HallTicketStatus).filter_by(
+        institution_id=institution_id,
+        student_member_id=student_member_id,
+        exam_cycle_id=exam_cycle_id,
+    ).first()
+    
+    if not status:
+        status = HallTicketStatus(
+            institution_id=institution_id,
+            student_member_id=student_member_id,
+            exam_cycle_id=exam_cycle_id,
+        )
+        db.add(status)
+    
+    status.attendance_pct = round(percentage, 2)
+    status.attendance_cleared = 1 if attendance_cleared else 0
+    status.has_condonation = 1 if has_condonation else 0
+    status.finance_cleared = 1 if finance_cleared else 0
+    status.finance_balance_due = _money(finance_balance_due)
+    status.is_eligible = 1 if is_eligible else 0
+    status.block_reasons = json.dumps(block_reasons) if block_reasons else None
+    status.computed_at = func.now()
+    
+    institution_svc.save(db)
+    
+    return {
+        "attendance_pct": round(percentage, 2),
+        "attendance_cleared": attendance_cleared,
+        "has_condonation": has_condonation,
+        "finance_cleared": finance_cleared,
+        "finance_balance_due": float(finance_balance_due),
+        "is_eligible": is_eligible,
+        "block_reasons": block_reasons,
+    }
+
+
+# =====================================================================
+# Results & Progress
+# =====================================================================
+
+def get_student_results(
+    db: Session,
+    institution_id: int,
+    student_member_id: int,
+) -> List[Dict]:
+    rows = db.query(StudentResult).filter_by(
+        institution_id=institution_id,
+        student_member_id=student_member_id,
+    ).order_by(StudentResult.term_label.desc()).all()
+    return [
+        {
+            "id": r.id,
+            "term_label": r.term_label,
+            "sgpa": r.sgpa,
+            "cgpa": r.cgpa,
+            "result_status": r.result_status,
+            "subjects": _json_loads(r.subjects),
+            "published_at": r.published_at.isoformat() if r.published_at else None,
+        }
+        for r in rows
+    ]
+
+
+def get_progress_snapshot(
+    db: Session,
+    institution_id: int,
+    student_member_id: int,
+) -> Dict:
+    snap = db.query(StudentProgressSnapshot).filter_by(
+        institution_id=institution_id,
+        student_member_id=student_member_id,
+    ).first()
+    if not snap:
+        return {"term_history": [], "subject_mastery": [], "mentor_feedback": [], "at_risk_flag": False, "intervention_plan": None}
+    return {
+        "term_history": _json_loads(snap.term_history),
+        "subject_mastery": _json_loads(snap.subject_mastery),
+        "mentor_feedback": _json_loads(snap.mentor_feedback),
+        "at_risk_flag": bool(snap.at_risk_flag),
+        "intervention_plan": snap.intervention_plan,
+        "snapshot_at": snap.snapshot_at.isoformat() if snap.snapshot_at else None,
+    }
+
+
+# =====================================================================
+# Notices & Service Requests
+# =====================================================================
+
+def list_notices(
+    db: Session,
+    institution_id: int,
+    student_member_id: int,
+    category: Optional[str] = None,
+    is_read: Optional[bool] = None,
+    limit: int = 50,
+) -> List[Dict]:
+    query = db.query(CampusNotice).filter_by(institution_id=institution_id)
+    if category:
+        query = query.filter(CampusNotice.category == category)
+    if is_read is not None:
+        query = query.filter(CampusNotice.is_read == (1 if is_read else 0))
+    rows = query.order_by(CampusNotice.published_at.desc()).limit(limit).all()
+    return [
+        {
+            "id": r.id,
+            "title": r.title,
+            "body": r.body,
+            "category": r.category,
+            "priority": r.priority,
+            "target_scope": r.target_scope,
+            "published_at": r.published_at.isoformat() if r.published_at else None,
+            "is_read": bool(r.is_read),
+            "attachment_url": r.attachment_url,
+        }
+        for r in rows
+    ]
+
+
+def mark_notice_read(db: Session, institution_id: int, user, notice_id: int) -> Dict:
+    institution, member = institution_svc.scope(db, institution_id, user, ("student",))
+    notice = db.query(CampusNotice).filter_by(id=notice_id, institution_id=institution.id).first()
+    if not notice:
+        raise HTTPException(404, "Notice not found.")
+    notice.is_read = 1
+    institution_svc.save(db)
+    return {"id": notice.id, "is_read": True}
+
+
+def create_service_request(
+    db: Session,
+    institution_id: int,
+    user,
+    data: Dict,
+) -> Dict:
+    institution, member = institution_svc.scope(db, institution_id, user, ("student",))
+    from app.models.campus_student import StudentServiceRequest, ServiceRequestType, ServiceRequestStatus
+    
+    req = StudentServiceRequest(
+        institution_id=institution.id,
+        student_member_id=member.id,
+        request_type=ServiceRequestType(data["request_type"]),
+        purpose=data["purpose"],
+        details=data.get("details"),
+    )
+    db.add(req)
+    institution_svc.save(db)
+    return {"id": req.id, "status": req.status.value}
+
+
+def list_service_requests(
+    db: Session,
+    institution_id: int,
+    user,
+    status: Optional[str] = None,
+) -> List[Dict]:
+    institution, member = institution_svc.scope(db, institution_id, user, ("student",))
+    from app.models.campus_student import StudentServiceRequest, ServiceRequestStatus
+    
+    query = db.query(StudentServiceRequest).filter_by(
+        institution_id=institution.id,
+        student_member_id=member.id,
+    )
+    if status:
+        query = query.filter(StudentServiceRequest.status == ServiceRequestStatus(status))
+    rows = query.order_by(StudentServiceRequest.created_at.desc()).limit(50).all()
+    return [
+        {
+            "id": r.id,
+            "request_type": r.request_type.value,
+            "purpose": r.purpose,
+            "details": r.details,
+            "status": r.status.value,
+            "document_url": r.document_url,
+            "reviewed_by": r.reviewed_by,
+            "review_remark": r.review_remark,
+            "reviewed_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in rows
+    ]
+
+
+def update_service_request(
+    db: Session,
+    institution_id: int,
+    user,
+    request_id: int,
+    data: Dict,
+) -> Dict:
+    institution, _ = institution_svc.scope(db, institution_id, user, ("owner", "admin"))
+    from app.models.campus_student import StudentServiceRequest, ServiceRequestStatus
+    
+    req = db.query(StudentServiceRequest).filter_by(id=request_id, institution_id=institution.id).first()
+    if not req:
+        raise HTTPException(404, "Service request not found.")
+    
+    req.status = ServiceRequestStatus(data["status"])
+    req.reviewed_by = user.id
+    req.review_remark = data.get("review_remark")
+    req.document_url = data.get("document_url")
+    req.reviewed_at = func.now()
+    institution_svc.save(db)
+    return {"id": req.id, "status": req.status.value}
+
+
+# =====================================================================
+# Library
+# =====================================================================
+
+def list_library_borrows(
+    db: Session,
+    institution_id: int,
+    student_member_id: int,
+    status: Optional[str] = None,
+) -> List[Dict]:
+    query = db.query(StudentLibraryBorrow).filter_by(
+        institution_id=institution_id,
+        student_member_id=student_member_id,
+    )
+    if status:
+        query = query.filter(StudentLibraryBorrow.status == status)
+    rows = query.order_by(StudentLibraryBorrow.issued_at.desc()).all()
+    return [
+        {
+            "id": r.id,
+            "book_title": r.book_title,
+            "isbn": r.isbn,
+            "author": r.author,
+            "issued_at": r.issued_at.isoformat(),
+            "due_at": r.due_at.isoformat(),
+            "returned_at": r.returned_at.isoformat() if r.returned_at else None,
+            "fine_amount": float(r.fine_amount),
+            "status": r.status,
+        }
+        for r in rows
+    ]
+
+
+def return_library_book(
+    db: Session,
+    institution_id: int,
+    user,
+    borrow_id: int,
+    data: Dict,
+) -> Dict:
+    institution, member = institution_svc.scope(db, institution_id, user, ("student",))
+    borrow = db.query(StudentLibraryBorrow).filter_by(
+        id=borrow_id, institution_id=institution.id, student_member_id=member.id
+    ).first()
+    if not borrow:
+        raise HTTPException(404, "Borrow record not found.")
+    if borrow.status == "RETURNED":
+        raise HTTPException(409, "Already returned.")
+    
+    borrow.returned_at = data["returned_at"]
+    borrow.fine_amount = _money(data.get("fine_amount", 0))
+    borrow.status = "RETURNED"
+    institution_svc.save(db)
+    return {"id": borrow.id, "status": borrow.status}
+
+
+# =====================================================================
+# Dashboard Aggregation
+# =====================================================================
+
+def get_student_dashboard(
+    db: Session,
+    institution_id: int,
+    user,
+    days: int = 30,
+) -> Dict:
+    """Aggregated student dashboard data."""
+    institution, member = institution_svc.scope(db, institution_id, user, ("student",))
+    student_member_id = member.id
+    
+    # Attendance summaries
+    attendance_summaries = get_attendance_summary(db, institution_id, student_member_id)
+    at_risk_count = sum(1 for a in attendance_summaries if a["status"] == "AT_RISK")
+    warning_count = sum(1 for a in attendance_summaries if a["status"] == "WARNING")
+    
+    # Pending assignments
+    from app.models.campus_student import CampusAssignment, CampusAssignmentSubmission
+    assignments = db.query(CampusAssignment).join(
+        EnrolledCourse, EnrolledCourse.course_id == CampusAssignment.course_id
+    ).filter(
+        EnrolledCourse.institution_id == institution_id,
+        EnrolledCourse.student_member_id == member.id,
+        EnrolledCourse.status == "ACTIVE",
+    ).all()
+    
+    pending_assignments = 0
+    overdue_assignments = 0
+    for a in assignments:
+        sub = db.query(CampusAssignmentSubmission).filter_by(
+            assignment_id=a.id, student_member_id=member.id
+        ).first()
+        if not sub or a.due_at < datetime.now(timezone.utc):
+            overdue_assignments += 1
+        elif sub and sub.submission_status.value in ("ASSIGNED", "SUBMITTED"):
+            pending_assignments += 1
+    
+    # Fee balance
+    clearance = finance_service.get_student_clearance(db, institution_id, student_member_id)
+    
+    # Upcoming exams
+    exams = db.query(StudentExamSchedule).filter_by(
+        institution_id=institution_id,
+        student_member_id=member.id,
+    ).filter(StudentExamSchedule.date >= date.today()).order_by(StudentExamSchedule.date).limit(5).all()
+    
+    # Unread notices
+    unread_notices = db.query(CampusNotice).filter_by(
+        institution_id=institution_id, is_read=0
+    ).count()
+    
+    return {
+        "attendance": {
+            "at_risk": at_risk_count,
+            "warning": warning_count,
+            "total_courses": len(set(a["course_id"] for a in attendance_summaries)),
+        },
+        "assignments": {
+            "pending": pending_assignments,
+            "overdue": overdue_assignments,
+        },
+        "fees": {
+            "balance_due": clearance["total_due"],
+            "status": "clear" if clearance["total_due"] == 0 else "due",
+        },
+        "upcoming_exams": [
+            {
+                "id": e.id,
+                "exam_name": e.exam_name,
+                "course_name": e.course_name,
+                "date": e.date.isoformat(),
+                "hall_no": e.hall_no,
+            }
+            for e in exams
+        ],
+        "unread_notices": unread_notices,
+    }
+
+
+# =====================================================================
+# Helper functions
+# =====================================================================
+
+def _verify_course_access(db: Session, institution_id: int, student_member_id: int, course_id: int) -> None:
+    from app.models.campus_student import EnrolledCourse
+    enrolled = db.query(EnrolledCourse).filter_by(
+        institution_id=institution_id, student_member_id=student_member_id, course_id=course_id, status="ACTIVE"
+    ).first()
+    if not enrolled:
+        raise HTTPException(403, "You are not enrolled in this course.")
+
+
+def institution_svc_save(db: Session) -> None:
+    from app.services import institution_service as institution_svc
+    institution_svc.save(db)

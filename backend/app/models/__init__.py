@@ -423,3 +423,32 @@ from .campus_finance import (  # noqa: F401  (Phase F1 finance ledger)
     FinanceSyncLog,  # Phase F3 cross-module sync
     PettyCashBook,  # Phase F4 petty cash tracking
 )
+
+from .campus_student import (  # noqa: F401  (Phase S1 student domain)
+    AttendanceStatus,
+    LeaveType,
+    LeaveStatus,
+    TimetableStatus,
+    AssignmentStatus,
+    SubmissionStatus,
+    LeaveRequestStatus,
+    ServiceRequestStatus,
+    ServiceRequestType,
+    AttendanceStatusEnum,
+    TimetableSlot,
+    StudentAttendanceSummary,
+    StudentLeaveRequest,
+    EnrolledCourse,
+    CourseMaterial,
+    CampusAssignment,
+    CampusAssignmentSubmission,
+    StudentExamSchedule,
+    HallTicketStatus,
+    StudentResult,
+    ReevaluationRequest,
+    StudentProgressSnapshot,
+    ExamCycle,
+    CampusNotice,
+    StudentServiceRequest,
+    StudentLibraryBorrow,
+)
