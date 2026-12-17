@@ -13,6 +13,10 @@ import { StudentHostel } from "@/pages/hostel/student/StudentHostel";
 import { StudentTransport } from "@/pages/transport/components/student/StudentTransport";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { api } from "@/api/axios";
+import { StudentAcademics } from "@/pages/student/components/academics/StudentAcademics";
+import { StudentCourses } from "@/pages/student/components/courses/StudentCourses";
+import { StudentExams } from "@/pages/student/components/exams/StudentExams";
+import { StudentProgress } from "@/pages/student/components/progress/StudentProgress";
 
 import type { Row } from "./AdminShared";
 
@@ -90,53 +94,12 @@ export function StudentCourses() {
 
 export function StudentExams() {
   const { role, ws, loading, permission } = useStudentPage("exams.schedule.view");
-  const query = useQuery({
-    queryKey: ["student-exams", ws?.institutionId],
-    queryFn: () => myExams(ws!.institutionId),
-    enabled: !!ws,
-  });
-  return (
-    <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
-      title="Exams & results" subtitle="Exam schedule, hall ticket, published results and re-evaluation requests.">
-      <DataTable<Row>
-        rows={query.data ?? []} loading={query.isLoading}
-        rowKey={(r) => Number(r.id)}
-        searchKeys={["title", "name"]}
-        searchPlaceholder="Search exams…"
-        emptyTitle="No exams"
-        columns={[
-          { key: "title", header: "Exam", render: (r) => String(r.title ?? r.name ?? "—") },
-          { key: "status", header: "Status", render: (r) => <StatusBadge status={String(r.status ?? "draft")} /> },
-          {
-            key: "reevaluate", header: "",
-            render: () => (
-              <PermissionGate permission="exams.reevaluation.request">
-                <Button size="sm" variant="outline">Request re-evaluation</Button>
-              </PermissionGate>
-            ),
-          },
-        ] as DataTableColumn<Row>[]}
-      />
-    </WorkspaceFrame>
-  );
+  return <StudentExams />;
 }
 
 export function StudentProgress() {
   const { role, ws, loading, permission } = useStudentPage("progress.growth.view");
-  return (
-    <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
-      title="My progress" subtitle="Term-over-term growth and mentor feedback."
-      actions={<PendingBackendNotice apiMarker="personal growth aggregation — backend pending" />}>
-      <DataTable<Row> rows={[]} rowKey={(r) => Number(r.id)}
-        emptyTitle="No growth data"
-        emptyDescription="Awaiting the personal growth backend endpoint."
-        columns={[
-          { key: "term", header: "Term" },
-          { key: "average", header: "Average" },
-        ] as DataTableColumn<Row>[]}
-      />
-    </WorkspaceFrame>
-  );
+  return <StudentProgress />;
 }
 
 export { StudentFeesPage as StudentFees } from "@/pages/finance/components/StudentFeesPage";
