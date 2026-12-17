@@ -57,7 +57,7 @@ export function BulkBillingWizard({
   };
 
   const runGenerate = async () => {
-    if (!preview) return;
+    if (!preview || !structureId) return;
     setPending(true);
     try {
       const res = await financeService.bulkBillingGenerate(iid, {

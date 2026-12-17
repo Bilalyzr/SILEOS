@@ -185,11 +185,11 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
   {
     key: 'finance',
     label: 'Finance',
-    audience: ['superadmin', 'admin', 'manager', 'finance', 'camp_student'],
+    audience: ['superadmin', 'admin', 'manager', 'finance'],
     items: [
-      { key: 'finance-dashboard', label: 'Dashboard', icon: BarChart3, route: '/finance/dashboard', permission: 'finance.fees.view' },
+      { key: 'finance-dashboard', label: 'Dashboard', icon: BarChart3, route: '/finance/dashboard', permission: 'finance.reports.view' },
       { key: 'finance-collection', label: 'Payment desk', icon: WalletCards, route: '/finance/collection', permission: 'finance.fees.collect' },
-      { key: 'finance-invoices', label: 'Invoices & receipts', icon: FolderOpen, route: '/finance/invoices', permission: 'finance.fees.view' },
+      { key: 'finance-invoices', label: 'Invoices & receipts', icon: FolderOpen, route: '/finance/invoices', permission: 'finance.invoices.view' },
       { key: 'finance-dues', label: 'Pending dues', icon: CreditCard, route: '/finance/dues', permission: 'finance.dues.view' },
       { key: 'finance-scholarships', label: 'Scholarships', icon: GraduationCap, route: '/finance/scholarships', permission: 'finance.scholarships.view' },
       { key: 'finance-expenses', label: 'Expenses & payouts', icon: WalletCards, route: '/finance/expenses', permission: 'finance.expenses.view' },

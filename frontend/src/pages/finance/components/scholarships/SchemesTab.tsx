@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { financeService, type ScholarshipScheme, type FeeHead } from "@/services/financeService";
 import { formatInr } from "../finance-helpers";
-import { StatusBadge } from "@/components/shared/StatusBadge";
 
 export function SchemesTab({
   iid,

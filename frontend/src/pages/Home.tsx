@@ -148,123 +148,6 @@ const PROCESS_STAGES: {
   },
 ];
 
-const ECOSYSTEM_DISCIPLINES = [
-  {
-    index: "01",
-    code: "SI—CRS",
-    title: "Courses & Mastery Tracks",
-    to: "/courses",
-    summary:
-      "Expert-led engineering, AI, mathematics, and full-stack cohorts structured from foundational axioms to production deployment.",
-    deliverables: ["Video Lectures", "Quizzes & Grading", "Verified Certificates"],
-    image:
-      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80",
-    iconPaths: [
-      "M3 20h18",
-      "M5 20V9l7-5 7 5v11",
-      "M9 20v-6h6v6",
-      "M9 10h.01M15 10h.01",
-    ],
-  },
-  {
-    index: "02",
-    code: "SI—LAB",
-    title: "Interactive Learning Labs",
-    to: "/labs",
-    summary:
-      "Hands-on virtual laboratories and curriculum-aligned simulations where learners manipulate variables and test predictions in real time.",
-    deliverables: ["Concept Sandboxes", "Guided Labs", "CBSE & STEM Aligned"],
-    image:
-      "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=900&q=80",
-    iconPaths: [
-      "M9 3h6",
-      "M10 3v5.5L5 17.2A2 2 0 0 0 6.7 20h10.6A2 2 0 0 0 19 17.2L14 8.5V3",
-      "M7.5 14h9",
-    ],
-  },
-  {
-    index: "03",
-    code: "SI—LIB",
-    title: "Digital Library & Monographs",
-    to: "/library",
-    summary:
-      "A curated reading room of engineering handbooks, exam compendiums, and annotated reference texts for deep self-study.",
-    deliverables: ["E-Books & PDFs", "Study Guides", "Instant Reader"],
-    image:
-      "https://images.unsplash.com/photo-1507842229356-51c61504d3ab?auto=format&fit=crop&w=900&q=80",
-    iconPaths: [
-      "M4 19.5A2.5 2.5 0 0 1 6.5 17H20",
-      "M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z",
-      "M8 7h8M8 11h6",
-    ],
-  },
-  {
-    index: "04",
-    code: "SI—MAR",
-    title: "Meiporul Spatial AR Studio",
-    to: "/meiporul-ar",
-    summary:
-      "Augmented reality and interactive 3D visualizations that turn abstract mathematical and scientific forms into tangible spatial objects.",
-    deliverables: ["3D WebGL Stage", "AR Camera Mode", "Interactive Meshes"],
-    image:
-      "https://images.unsplash.com/photo-1633356122544-f134324a6cee?auto=format&fit=crop&w=900&q=80",
-    iconPaths: [
-      "M12 2L3 7l9 5 9-5-9-5z",
-      "M3 17l9 5 9-5",
-      "M3 12l9 5 9-5",
-    ],
-  },
-  {
-    index: "05",
-    code: "SI—TRI",
-    title: "Subjects & The Tamil Knowledge Triad",
-    to: "/categories",
-    summary:
-      "Courses organized across classical philosophical dimensions — Meiporul (Ultimate Reality), Utporul (Core Essence), and Seyappaduporul (Applied Action).",
-    deliverables: ["Meiporul", "Utporul", "Seyappaduporul"],
-    image:
-      "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=900&q=80",
-    iconPaths: [
-      "M12 3v18",
-      "M3 12h18",
-      "M5.6 5.6l12.8 12.8",
-      "M18.4 5.6L5.6 18.4",
-    ],
-  },
-  {
-    index: "06",
-    code: "SI—INT",
-    title: "Verified Internships & Company Sprints",
-    to: "/internships",
-    summary:
-      "Bridge academic mastery with industry execution through structured internships, work-log telemetry, and mentor-reviewed deliverables.",
-    deliverables: ["Company Cohorts", "Daily Work Logs", "Placement Pipeline"],
-    image:
-      "https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=900&q=80",
-    iconPaths: [
-      "M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16",
-      "M2 8h20v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8z",
-    ],
-  },
-  {
-    index: "07",
-    code: "SI—CMP",
-    title: "Campus OS for Institutions",
-    to: "/campus",
-    summary:
-      "A unified operating system for schools, colleges, and universities — cohorts, live classes, adaptive math pilots, and institutional analytics.",
-    deliverables: ["Cohort Management", "Live Classrooms", "SPOC & Admin Portals"],
-    image:
-      "https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=900&q=80",
-    iconPaths: [
-      "M3 21h18",
-      "M5 21V7l7-4 7 4v14",
-      "M9 21v-4h6v4",
-      "M9 10h6M9 14h6",
-    ],
-  },
-];
-
 const WHY_PILLARS = [
   {
     num: "01",
@@ -596,7 +479,6 @@ export function HomePage() {
   const courseImgInnerRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   // Interactive ecosystem index state (SI—03 with rAF lerp + velocity tilt)
-  const [hoveredDiscipline, setHoveredDiscipline] = useState(-1);
   const indexWrapRef = useRef<HTMLDivElement | null>(null);
   const previewOuterRef = useRef<HTMLDivElement | null>(null);
 

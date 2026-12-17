@@ -111,7 +111,7 @@ describe('InstructorDock — poll votes', () => {
     activatePollMock.mockReset().mockResolvedValue(openPoll)
     // The draft until it is launched, the open poll from the next read on.
     vi.mocked(liveClassesApi.listPolls).mockImplementation(async () =>
-      liveClassesApi.activatePoll.mock.calls.length > 0 ? [openPoll] : [draftPoll])
+      activatePollMock.mock.calls.length > 0 ? [openPoll] : [draftPoll])
     const user = userEvent.setup()
 
     render(<InstructorDock liveClass={liveClass} jitsiApi={null} />)

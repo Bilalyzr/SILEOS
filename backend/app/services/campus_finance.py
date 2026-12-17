@@ -12,6 +12,7 @@ from decimal import Decimal
 from typing import Any, Optional
 
 from fastapi import HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.campus_finance import (
@@ -583,10 +584,43 @@ def my_finance(db: Session, institution_id: int, user) -> dict:
         .limit(50)
         .all()
     )
+    # Own scholarships/concessions and refund status only (filtered on the
+    # caller's member id, never on a client-supplied one). Internal staff ids
+    # (requested_by / reviewed_by) are not exposed to the student.
+    concessions = (
+        db.query(ConcessionRequest)
+        .filter_by(institution_id=institution.id, student_member_id=member.id)
+        .order_by(ConcessionRequest.id.desc())
+        .limit(100)
+        .all()
+    )
+    refunds = (
+        db.query(RefundRequest)
+        .filter_by(institution_id=institution.id, student_member_id=member.id)
+        .order_by(RefundRequest.id.desc())
+        .limit(100)
+        .all()
+    )
     return {
         "invoices": [invoice_dict(i) for i in invoices],
         "receipts": [receipt_dict(r) for r in receipts],
         "clearance": get_student_clearance(db, institution.id, member.id),
+        "concessions": [
+            {
+                "id": c.id, "invoice_id": c.invoice_id, "request_type": c.request_type,
+                "amount": float(c.amount), "reason": c.reason, "status": c.status,
+                "created_at": c.created_at.isoformat() if c.created_at else None,
+            }
+            for c in concessions
+        ],
+        "refunds": [
+            {
+                "id": r.id, "refund_type": r.refund_type, "amount": float(r.amount),
+                "payout_mode": r.payout_mode, "status": r.status,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in refunds
+        ],
     }
 
 

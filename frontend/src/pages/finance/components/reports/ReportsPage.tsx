@@ -2,9 +2,8 @@
  * Fee Heads & Structures Config, Accounting & Collection Registers,
  * Compliance & Audit Trail. */
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CampusOsLoading } from "@/components/institutions/CampusOsPrimitives";
-import { financeService, type FeeHead, type FeeStructure } from "@/services/financeService";
+import { useQuery } from "@tanstack/react-query";
+import { financeService } from "@/services/financeService";
 import { FeeHeadsTab } from "./FeeHeadsTab";
 import { StructuresTab } from "./StructuresTab";
 import { AccountingRegistersTab } from "./AccountingRegistersTab";

@@ -1,6 +1,6 @@
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import * as liveClassesApi from '@/api/liveClasses'
 import StudentLiveClassJoinPage from '@/pages/student/live-class-join'
@@ -135,8 +135,8 @@ describe('student join page — polls in the call', () => {
 
     const panel = await screen.findByTestId('poll-panel')
     expect(panel).toHaveTextContent('Which loop should we trace next?')
-    expect(screen.getByText('for')).toBeInTheDocument(panel)
-    expect(screen.getByText('while')).toBeInTheDocument(panel)
+    expect(within(panel).getByText('for')).toBeInTheDocument()
+    expect(within(panel).getByText('while')).toBeInTheDocument()
     // Student view: no instructor controls.
     expect(screen.queryByRole('button', { name: /new poll/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^launch$/i })).not.toBeInTheDocument()
@@ -147,7 +147,7 @@ describe('student join page — polls in the call', () => {
     // The list reflects the server record: the open poll until the vote is
     // sent, the voted poll from the next read on (however many reads happen).
     vi.mocked(liveClassesApi.listPolls).mockImplementation(async () =>
-      liveClassesApi.votePoll.mock.calls.length > 0 ? [voted] : [openPoll])
+      vi.mocked(liveClassesApi.votePoll).mock.calls.length > 0 ? [voted] : [openPoll])
     vi.mocked(liveClassesApi.votePoll).mockResolvedValue(voted)
     const user = await enterCall()
 
@@ -162,7 +162,7 @@ describe('student join page — polls in the call', () => {
   it('announces an open poll above the stage until this learner has voted', async () => {
     const voted = { ...openPoll, my_vote: 0 }
     vi.mocked(liveClassesApi.listPolls).mockImplementation(async () =>
-      liveClassesApi.votePoll.mock.calls.length > 0 ? [voted] : [openPoll])
+      vi.mocked(liveClassesApi.votePoll).mock.calls.length > 0 ? [voted] : [openPoll])
     vi.mocked(liveClassesApi.votePoll).mockResolvedValue(voted)
     const user = await enterCall()
 

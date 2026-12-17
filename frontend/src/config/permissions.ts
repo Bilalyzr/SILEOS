@@ -121,13 +121,13 @@ const MODULE_PAGES: Record<CampusModule, PermissionSpec> = {
     reports: ['view', 'export'],
     dues: ['context', 'view'], // dues list + read-only context for non-finance roles
     scholarships: ['view', 'manage'],
-    expenses: ['view', 'manage'],
+    expenses: ['view', 'manage', 'approve'], // approve: management only (finance records & pays)
     receipts: ['view', 'reverse'], // reverse: Finance Head (admin) / superadmin only
     followups: ['view', 'manage'], // promise-to-pay follow-ups (Phase F2)
     invoices: ['view', 'manage'], // F3 invoices & billing
     schemes: ['view', 'manage'], // F3 scholarship/concession schemes
-    concessions: ['view', 'manage'], // F3 concession maker-checker
-    refunds: ['view', 'manage'], // F3 refunds & security deposits
+    concessions: ['view', 'manage', 'approve'], // F3 concession maker-checker (approve: management)
+    refunds: ['view', 'manage', 'approve'], // F3 refunds & deposits (approve: management; finance requests & pays)
     bulk_billing: ['view', 'manage'], // F3 bulk term billing
     adhoc_invoices: ['view', 'manage'], // F3 ad-hoc invoices
     sync_queue: ['view', 'manage'], // F3 cross-module sync
@@ -251,18 +251,18 @@ const ADMIN: readonly PermissionKey[] = (
     'resources.inventory.view', 'resources.issuereturn.view', 'resources.procurement.view',
     // Finance — oversight (view + approve/verify), no plan/discount setup
     'finance.fees.view', 'finance.fees.verify', 'finance.fees.collect',
-    'finance.reports.view', 'finance.dues.context', 'finance.dues.view',
+    'finance.reports.view', 'finance.reports.export', 'finance.dues.context', 'finance.dues.view',
     'finance.scholarships.view', 'finance.scholarships.manage',
     'finance.receipts.view', 'finance.receipts.reverse',
     'finance.followups.view', 'finance.followups.manage',
     'finance.invoices.view', 'finance.invoices.manage',
     'finance.schemes.view', 'finance.schemes.manage',
-    'finance.concessions.view', 'finance.concessions.manage',
-    'finance.refunds.view', 'finance.refunds.manage',
+    'finance.concessions.view', 'finance.concessions.manage', 'finance.concessions.approve',
+    'finance.refunds.view', 'finance.refunds.manage', 'finance.refunds.approve',
     'finance.bulk_billing.view', 'finance.bulk_billing.manage',
     'finance.adhoc_invoices.view', 'finance.adhoc_invoices.manage',
     'finance.sync_queue.view', 'finance.sync_queue.manage',
-    'finance.expenses.view', 'finance.expenses.manage',
+    'finance.expenses.view', 'finance.expenses.manage', 'finance.expenses.approve',
     'finance.vendors.view', 'finance.vendors.manage',
     'finance.petty_cash.view', 'finance.petty_cash.manage',
     'finance.cost_feed.view',

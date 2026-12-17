@@ -2,7 +2,7 @@
  * CampusWorkspaceShell: the role-adaptive workspace chrome.
  *
  * Builds the sidebar from the Phase 1 navigation config, per role:
- * - finance / hostel / manager: ONLY their workspace pages (+ Overview)
+ * - finance / hostel / manager: ONLY their workspace pages
  * - camp_teacher / camp_student: their clean portal branches
  * - superadmin / admin: the executive dashboard on top, then collapsible
  *   workspace groups; Plan & Usage / Trust / Audit logs are Superadmin-only
@@ -14,7 +14,7 @@
  */
 import * as React from "react";
 import { useLocation } from "react-router-dom";
-import { Building2, LayoutDashboard } from "lucide-react";
+import { LayoutDashboard } from "lucide-react";
 import type { SidebarItem } from "@/components/dashboard/DashboardSidebar";
 import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import { BedDouble, Bus, Wallet, type LucideIcon } from "lucide-react";
@@ -54,13 +54,8 @@ export function itemsForRole(
   institutionId: number,
   can: (p: PermissionKey) => boolean,
 ): SidebarItem[] {
-  const overview: SidebarItem = {
-    to: `/institutions/${institutionId}/overview`,
-    label: "Overview",
-    icon: Building2,
-  };
   const exec: SidebarItem = {
-    to: `/institutions/${institutionId}`,
+    to: "/executive/dashboard",
     label: "Executive dashboard",
     icon: LayoutDashboard,
   };
@@ -81,7 +76,6 @@ export function itemsForRole(
 
   if (role === "camp_teacher") {
     return [
-      overview,
       ...TEACHER_PORTAL_BRANCH.filter((n) => can(n.permission)).map((n) => ({
         to: n.route,
         label: n.label,
@@ -91,7 +85,6 @@ export function itemsForRole(
   }
   if (role === "camp_student") {
     return [
-      overview,
       ...STUDENT_PORTAL_BRANCH.filter((n) => can(n.permission)).map((n) => ({
         to: n.route,
         label: n.label,
@@ -100,12 +93,10 @@ export function itemsForRole(
     ];
   }
   const branchKey = BRANCH_OF_ROLE[role];
-  if (role === "hostel") {
-    // The Hostel Warden's sidebar is the Hostel pages and nothing else.
-    return branchGroup("hostel");
-  }
   if (branchKey) {
-    return [overview, ...branchGroup(branchKey)];
+    // Finance, Hostel and Transport accounts: their own workspace group only.
+    // There is no top-level "Overview" any more; it pointed at the legacy page.
+    return branchGroup(branchKey);
   }
   // superadmin + admin: executive dashboard, then every permitted workspace group
   const groups = WORKSPACE_BRANCHES.flatMap((branch) => branchGroup(branch.key));

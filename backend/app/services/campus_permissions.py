@@ -338,6 +338,7 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/finance/expenses"): "FEE_OPS",  # campus_finance.expense_create (F4)
     ("GET", "/finance/expenses"): "FEE_OPS",  # campus_finance.expense_list (F4)
     ("POST", "/finance/expenses/{expense_id}/review"): "MANAGERS",  # campus_finance.expense_review (F4, approval)
+    ("POST", "/finance/expenses/{expense_id}/pay"): "FEE_OPS",  # campus_finance.expense_pay (finance pays an approved expense)
     ("POST", "/finance/petty-cash"): "FEE_OPS",  # campus_finance.petty_cash_upsert (F4)
     ("GET", "/finance/petty-cash"): "FEE_OPS",  # campus_finance.petty_cash_list (F4)
     ("GET", "/finance/cost-feed"): "FEE_OPS",  # campus_finance.cost_feed (F4)

@@ -1,7 +1,6 @@
 /** Expense Ledger & Approvals (Tab 1): filterable table with Record Expense modal,
  * approval workflow (Pending → Approved → Paid), Reject action. */
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-hot-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +8,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ConfirmModal } from "@/components/shared/ConfirmModal";
 import { PermissionGate } from "@/auth/rbac/PermissionGate";
-import { financeService, type ExpenseRecord, type FinanceVendor } from "@/services/financeService";
+import { financeService, type ExpenseRecord, type FinanceVendor, type PaymentMode } from "@/services/financeService";
 import { formatInr, EXPENSE_CATEGORY_LABEL, expenseApprovalTone } from "../finance-helpers";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 
@@ -27,7 +26,10 @@ export function ExpenseLedgerTab({
   onChanged: () => void;
 }) {
   const [drawer, setDrawer] = useState<ExpenseRecord | null>(null);
-  const [newExpense, setNewExpense] = useState({
+  const [newExpense, setNewExpense] = useState<{
+    expense_date: string; category: string; vendor_id: number; description: string;
+    amount: string; payment_mode: PaymentMode; source_module: "MANUAL" | "TRANSPORT" | "HOSTEL";
+  }>({
     expense_date: "",
     category: "OTHER",
     vendor_id: 0,
@@ -39,7 +41,6 @@ export function ExpenseLedgerTab({
   const [pending, setPending] = useState(false);
   const [action, setAction] = useState<{ kind: "approve" | "pay" | "reject"; expense: ExpenseRecord } | null>(null);
   const [payRef, setPayRef] = useState("");
-  const qc = useQueryClient();
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -84,7 +85,7 @@ export function ExpenseLedgerTab({
         await financeService.expenseReview(iid, action.expense.id, { status: "APPROVED" });
         toast.success("Expense approved");
       } else if (action.kind === "pay") {
-        await financeService.expenseReview(iid, action.expense.id, { status: "PAID", bank_ref: payRef });
+        await financeService.expensePay(iid, action.expense.id, { bank_ref: payRef });
         toast.success("Expense marked paid");
       } else {
         await financeService.expenseReview(iid, action.expense.id, { status: "REJECTED" });
@@ -117,10 +118,10 @@ export function ExpenseLedgerTab({
           <Button variant="outline" size="sm" onClick={() => openDrawer(r)}>View</Button>
           {r.approval_status === "PENDING" ? (
             <>
-              <PermissionGate permission="finance.expenses.manage">
+              <PermissionGate permission="finance.expenses.approve">
                 <Button variant="outline" size="sm" onClick={() => setAction({ kind: "approve", expense: r })}>Approve</Button>
               </PermissionGate>
-              <PermissionGate permission="finance.expenses.manage">
+              <PermissionGate permission="finance.expenses.approve">
                 <Button variant="outline" size="sm" className="text-rose-600" onClick={() => setAction({ kind: "reject", expense: r })}>Reject</Button>
               </PermissionGate>
             </>
@@ -179,12 +180,12 @@ export function ExpenseLedgerTab({
           footer={
             drawer.id && drawer.approval_status === "PENDING" ? (
               <div className="flex justify-end gap-2">
-                <PermissionGate permission="finance.expenses.manage">
+                <PermissionGate permission="finance.expenses.approve">
                   <Button variant="outline" size="sm" onClick={() => setAction({ kind: "approve", expense: drawer })}>
                     Approve
                   </Button>
                 </PermissionGate>
-                <PermissionGate permission="finance.expenses.manage">
+                <PermissionGate permission="finance.expenses.approve">
                   <Button variant="outline" size="sm" className="text-rose-600" onClick={() => setAction({ kind: "reject", expense: drawer })}>
                     Reject
                   </Button>
@@ -323,5 +324,3 @@ export function ExpenseLedgerTab({
     </div>
   );
 }
-
-import { useState } from "react";

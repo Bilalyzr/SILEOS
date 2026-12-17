@@ -1,9 +1,9 @@
 /** Filterable invoices table (Tab 1 of /finance/invoices) with Academic
  * Year, Term, Batch, Source Module, Status filters. Click opens DetailDrawer. */
-import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
+import { DataTable, type DataTableColumn, type DataTableFilter } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { type StudentInvoice, type SourceModule } from "@/services/financeService";
+import { type StudentInvoice } from "@/services/financeService";
 import { formatInr, SOURCE_MODULE_LABEL, invoiceTone } from "../finance-helpers";
 
 export function InvoicesTable({
@@ -51,7 +51,7 @@ export function InvoicesTable({
     },
   ];
 
-  const filters = [
+  const filters: DataTableFilter<StudentInvoice>[] = [
     {
       key: "academic_year", label: "Academic Year",
       options: academicYears.map((y) => ({ label: y, value: y })),

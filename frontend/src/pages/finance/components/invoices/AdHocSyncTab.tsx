@@ -3,27 +3,26 @@
  * - Synced feed showing auto-generated invoices from Admissions/Hostel/Transport
  * with source badges. */
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "react-hot-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
-import { financeService, type StudentInvoice, type SyncLogRow, type StudentSearchRow } from "@/services/financeService";
-import { formatInr, SOURCE_MODULE_LABEL, SYNC_STATUS_TONE, formatSyncStatus } from "../finance-helpers";
+import { financeService, type SourceModule, type SyncLogRow, type StudentSearchRow } from "@/services/financeService";
+import { SOURCE_MODULE_LABEL, SYNC_STATUS_TONE, formatSyncStatus } from "../finance-helpers";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { CampusOsLoading } from "@/components/institutions/CampusOsPrimitives";
 
-export function AdHocSyncTab({ iid, onCreated }: { iid: number; onCreated: () => void }) {
+export function AdHocSyncTab({ iid }: { iid: number; onCreated: () => void }) {
   const [mode, setMode] = useState<"create" | "sync">("sync");
   const [student, setStudent] = useState<StudentSearchRow | null>(null);
   const [academicYear, setAcademicYear] = useState("");
   const [termLabel, setTermLabel] = useState("Ad-hoc");
   const [lineItems, setLineItems] = useState<{ description: string; amount: number }[]>([{ description: "", amount: 0 }]);
   const [dueDate, setDueDate] = useState("");
-  const [sourceModule, setSourceModule] = useState<"MANUAL" | "ADMISSIONS" | "HOSTEL" | "TRANSPORT" | "EXAMS">("MANUAL");
+  const [sourceModule, setSourceModule] = useState<SourceModule>("MANUAL");
   const [pending, setPending] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  const qc = useQueryClient();
 
   const syncLogs = useQuery({
     queryKey: ["finance-sync-logs", iid, refreshKey],
@@ -113,7 +112,7 @@ export function AdHocSyncTab({ iid, onCreated }: { iid: number; onCreated: () =>
           <div className="mt-4 space-y-3">
             <label className="block text-xs text-ink-600">
               <span className="mb-1 block">Student</span>
-              <StudentPicker iid={iid} value={student} onChange={setStudent} />
+              <StudentPicker value={student} onChange={setStudent} />
             </label>
             <label className="block text-xs text-ink-600">
               <span className="mb-1 block">Academic Year</span>
@@ -141,7 +140,7 @@ export function AdHocSyncTab({ iid, onCreated }: { iid: number; onCreated: () =>
                 <option value="ADMISSIONS">Admissions</option>
                 <option value="HOSTEL">Hostel</option>
                 <option value="TRANSPORT">Transport</option>
-                <option value="EXAMS">Exams</option>
+                <option value="ACADEMICS">Exams / Academics</option>
               </select>
             </label>
             <label className="block text-xs text-ink-600">
@@ -234,11 +233,8 @@ export function AdHocSyncTab({ iid, onCreated }: { iid: number; onCreated: () =>
   );
 }
 
-function StudentPicker({ iid, value, onChange }: { iid: number; value: StudentSearchRow | null; onChange: (s: StudentSearchRow | null) => void }) {
+function StudentPicker({ value, onChange }: { value: StudentSearchRow | null; onChange: (s: StudentSearchRow | null) => void }) {
   // Simple inline search - in production this would use the shared StudentSearchBar
-  const [term, setTerm] = useState("");
-  const [open, setOpen] = useState(false);
-
   // For brevity, just show the selected student or a button to open search
   if (value) {
     return (
@@ -249,8 +245,6 @@ function StudentPicker({ iid, value, onChange }: { iid: number; value: StudentSe
     );
   }
   return (
-    <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Search Student</Button>
+    <Button variant="outline" size="sm">Search Student</Button>
   );
 }
-
-import { useState } from "react";

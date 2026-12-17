@@ -22,8 +22,6 @@ function useStudentPage(permission: Parameters<ReturnType<typeof usePermission>[
   return { role, ws, loading, permission };
 }
 
-const myFees = (iid: number) =>
-  api.get(`/institutions/${iid}/fees/me`).then((r) => r.data);
 const myExams = (iid: number) =>
   api.get<Record<string, unknown>[]>(`/institutions/${iid}/exams`).then((r) => r.data);
 const myCourses = (iid: number) =>

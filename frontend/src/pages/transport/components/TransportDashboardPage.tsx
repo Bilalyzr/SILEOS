@@ -11,6 +11,7 @@ import {
   CanvasHeader,
   ChartTile,
   ColSpan,
+  DashboardError,
   KpiStrip,
 } from "@/components/analytics/DashboardCanvas";
 import { ComparisonBarChart, DistributionDonutChart, TrendAreaChart } from "@/components/analytics";
@@ -88,11 +89,6 @@ export function TransportDashboardPage({ iid }: { iid: number }) {
       { label: "Idle", value: vs.filter((v) => v.status === "IDLE").length },
     ].filter((d) => d.value > 0);
   }, [vehicles.data]);
-  const activePct = useMemo(() => {
-    const vs = vehicles.data ?? [];
-    if (vs.length === 0) return 0;
-    return Math.round((vs.filter((v) => v.status === "ACTIVE").length / vs.length) * 100);
-  }, [vehicles.data]);
 
   // Monthly spend trend (last 6 months from fuel + maintenance dates)
   const spendTrend = useMemo(() => {
@@ -126,6 +122,13 @@ export function TransportDashboardPage({ iid }: { iid: number }) {
         range="30D"
         cta={{ label: "Allocate rider", to: `/transport/allocation` }}
       />
+      {[
+        ["vehicles", vehicles], ["routes", routes], ["fleet costs", costs], ["fuel logs", fuel],
+        ["maintenance tickets", tickets], ["open incidents", incidents], ["crew", staff],
+      ].map(([what, q]) => {
+        const query = q as typeof vehicles;
+        return query.isError ? <DashboardError key={what as string} what={what as string} error={query.error} onRetry={() => void query.refetch()} /> : null;
+      })}
       <KpiStrip items={kpis} loading={loading} />
 
       <AnalyticsGrid>
@@ -152,13 +155,7 @@ export function TransportDashboardPage({ iid }: { iid: number }) {
             empty={availability.length === 0}
             emptyMessage="No vehicles registered."
           >
-            <div className="relative">
-              <DistributionDonutChart data={availability} colors={["#059669", "#dc2626", "#94a3b8"]} />
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-2xl font-semibold tabular-nums text-ink-strong">{activePct}%</span>
-                <span className="text-xs text-ink-500">active</span>
-              </div>
-            </div>
+            <DistributionDonutChart data={availability} colors={["#059669", "#dc2626", "#94a3b8"]} />
           </ChartTile>
         </ColSpan>
         <ColSpan span={12}>

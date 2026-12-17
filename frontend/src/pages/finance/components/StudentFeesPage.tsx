@@ -13,6 +13,7 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { financeService } from "@/services/financeService";
 import { formatInr, formatCompact } from "@/pages/finance/components/finance-helpers";
 import { Button } from "@/components/ui/button";
+import { MyScholarshipsRefunds } from "./MyScholarshipsRefunds";
 import { WorkspaceFrame, useWorkspace } from "@/pages/campus/workspace-helpers";
 import { usePermission } from "@/auth/rbac/usePermission";
 
@@ -58,8 +59,6 @@ export function StudentFeesPage() {
 
   // --- Summary Stats ---
   const totalBilled = invoices.reduce((sum, i) => sum + (i.net_payable ?? 0), 0);
-  const totalPaid = invoices.reduce((sum, i) => sum + (i.paid_amount ?? 0), 0);
-  const balanceDue = clearance.total_due ?? 0;
   const activeConcessions = invoices.reduce((sum, i) => sum + (i.concession_amount ?? 0), 0);
 
   // --- Tabs ---
@@ -67,7 +66,7 @@ export function StudentFeesPage() {
     { key: "overview", label: "Overview", icon: <Shield size={14} /> },
     { key: "installments", label: "Installments & Invoices", icon: <CreditCard size={14} /> },
     { key: "receipts", label: "Payment History", icon: <CreditCard size={14} /> },
-    { key: "refunds", label: "Refunds & Rebates", icon: <Award size={14} /> },
+    { key: "refunds", label: "Scholarships & Refunds", icon: <Award size={14} /> },
   ] as const;
 
   // --- Computed Data ---
@@ -166,7 +165,7 @@ export function StudentFeesPage() {
 
       <InstallmentsTable
         invoices={pendingInvoices}
-        onPayClick={(invoice) => setActiveTab("overview")}
+        onPayClick={() => setActiveTab("overview")}
       />
     </div>
   );
@@ -186,12 +185,9 @@ export function StudentFeesPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-semibold text-ink-900">Refunds & Rebates</h3>
-        <span className="text-sm text-ink-500">Track security deposits, excess payments & withdrawals</span>
+        <span className="text-sm text-ink-500">Your scholarships, concessions, refunds & security deposit</span>
       </div>
-      <div className="rounded-xl bg-white p-6" style={{ border: "1px solid #e4e7ec" }}>
-        <p className="text-sm text-ink-500">Refund tracking will appear here once the refund backend endpoints are wired to the student portal.</p>
-        <p className="mt-2 text-xs text-ink-400">Types: Security Deposit · Excess Payment · Withdrawal Refund · Mess Rebate</p>
-      </div>
+      <MyScholarshipsRefunds concessions={data.concessions ?? []} refunds={data.refunds ?? []} />
     </div>
   );
 
@@ -293,7 +289,6 @@ export function StudentFeesPage() {
 
   function InstallmentsTable({
     invoices,
-    onPayClick,
   }: {
     invoices: any[];
     onPayClick: (inv: any) => void;

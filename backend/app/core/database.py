@@ -160,6 +160,11 @@ def ensure_schema():
         "ALTER TABLE campus_hostel_passes ADD COLUMN IF NOT EXISTS actual_in_at TIMESTAMP WITH TIME ZONE",
         "ALTER TABLE campus_hostel_visitors ADD COLUMN IF NOT EXISTS id_proof_type VARCHAR(30) NOT NULL DEFAULT ''",
         "ALTER TABLE institution_members ADD COLUMN IF NOT EXISTS gender VARCHAR(10)",
+        # finance_expenses was created before the approve/pay columns existed
+        "ALTER TABLE finance_expenses ADD COLUMN IF NOT EXISTS approved_at TIMESTAMP WITH TIME ZONE",
+        "ALTER TABLE finance_expenses ADD COLUMN IF NOT EXISTS paid_by INTEGER",
+        "ALTER TABLE finance_expenses ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP WITH TIME ZONE",
+        "ALTER TABLE finance_expenses ADD COLUMN IF NOT EXISTS bank_ref VARCHAR(80) NOT NULL DEFAULT ''",
         # The database itself refuses a double booking, whatever the application does.
         "CREATE UNIQUE INDEX IF NOT EXISTS uq_hostel_active_bed ON campus_hostel_allocations (bed_id) WHERE status = 'active' AND bed_id IS NOT NULL",
         "CREATE UNIQUE INDEX IF NOT EXISTS uq_hostel_active_member ON campus_hostel_allocations (member_id) WHERE status = 'active'",

@@ -1,11 +1,9 @@
 /** Filter bar (F2 /finance/dues): Program/Batch, Fee Head (from invoice line
  * items), Clearance Impact (Hostel Hold, Exam Hold). */
-import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { type DefaulterRow } from "@/services/financeService";
 
 export function DuesFilters({
-  rows,
   onBatchChange,
   onHeadChange,
   onHostelHoldChange,
@@ -17,15 +15,6 @@ export function DuesFilters({
   onHostelHoldChange: (v: boolean | null) => void;
   onExamHoldChange: (v: boolean | null) => void;
 }) {
-  const heads = useMemo(() => {
-    const set = new Set<string>();
-    for (const r of rows) {
-      // The backend dues roll-up currently doesn't return fee heads per defaulter;
-      // in a fuller implementation we'd attach heads. For now show a synthetic list.
-    }
-    return Array.from(set).sort();
-  }, [rows]);
-
   // Placeholder heads until the backend adds per-head roll-up in F3
   const placeholderHeads = ["Tuition", "Hostel", "Transport", "Exam", "Admission", "Other"];
 

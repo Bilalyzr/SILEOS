@@ -2,10 +2,10 @@
  * scholarship awards, late-fee waivers, and Hostel Mess Rebate credits.
  * finance requests → admin/superadmin approves (posts ledger CREDIT). */
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "react-hot-toast";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input"
+import { Input } from "@/components/ui/input";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ConfirmModal } from "@/components/shared/ConfirmModal";
@@ -24,13 +24,13 @@ export function ConcessionsTab({
   onChanged: () => void;
 }) {
   const [drawer, setDrawer] = useState<ConcessionRequestRow | null>(null);
-  const [newRequest, setNewRequest] = useState({ studentId: 0, invoiceId: 0, type: "SCHOLARSHIP", amount: "", reason: "" });
+  const [newRequest, setNewRequest] = useState<{ studentId: number; invoiceId: number; type: "SCHOLARSHIP" | "WAIVER" | "LATE_FEE_WAIVER" | "MESS_REBATE"; amount: string; reason: string }>({ studentId: 0, invoiceId: 0, type: "SCHOLARSHIP", amount: "", reason: "" });
   const [pending, setPending] = useState(false);
   const [action, setAction] = useState<{ kind: "approve" | "reject"; request: ConcessionRequestRow } | null>(null);
   const [actionReason, setActionReason] = useState("");
-  const qc = useQueryClient();
 
-  const students = useQuery({
+  // Prefetch the student directory for the picker (result is read from the query cache).
+  useQuery({
     queryKey: ["finance-students-all", iid],
     queryFn: () => financeService.searchStudents(iid, ""),
   });
@@ -110,10 +110,10 @@ export function ConcessionsTab({
           <Button variant="outline" size="sm" onClick={() => openDrawer(r)}>View</Button>
           {r.status === "PENDING" ? (
             <>
-              <PermissionGate permission="finance.scholarships.manage">
+              <PermissionGate permission="finance.concessions.approve">
                 <Button variant="outline" size="sm" onClick={() => setAction({ kind: "approve", request: r })}>Approve</Button>
               </PermissionGate>
-              <PermissionGate permission="finance.scholarships.manage">
+              <PermissionGate permission="finance.concessions.approve">
                 <Button variant="outline" size="sm" className="text-rose-600" onClick={() => setAction({ kind: "reject", request: r })}>Reject</Button>
               </PermissionGate>
             </>
@@ -163,12 +163,12 @@ export function ConcessionsTab({
           footer={
             drawer.id && drawer.status === "PENDING" ? (
               <div className="flex justify-end gap-2">
-                <PermissionGate permission="finance.scholarships.manage">
+                <PermissionGate permission="finance.concessions.approve">
                   <Button variant="outline" size="sm" onClick={() => setAction({ kind: "approve", request: drawer })}>
                     Approve
                   </Button>
                 </PermissionGate>
-                <PermissionGate permission="finance.scholarships.manage">
+                <PermissionGate permission="finance.concessions.approve">
                   <Button variant="outline" size="sm" className="text-rose-600" onClick={() => setAction({ kind: "reject", request: drawer })}>
                     Reject
                   </Button>
@@ -274,5 +274,3 @@ function StudentPicker({ value, onChange }: { value: number; onChange: (s: Stude
     </Button>
   );
 }
-
-import { useState } from "react";

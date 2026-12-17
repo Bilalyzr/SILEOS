@@ -80,7 +80,7 @@ export function KpiCard({ label, value, delta, deltaDirection, deltaTone = "neut
       {loading ? (
         <div className="mt-2 h-7 w-24 animate-pulse rounded bg-ink-900/10" />
       ) : (
-        <p className="mt-1 text-2xl font-semibold text-ink-900">{value}</p>
+        <p className="mt-1 text-2xl font-semibold tabular-nums text-ink-900">{value}</p>
       )}
       {delta && !loading ? (
         <p className={`mt-1 flex items-center gap-1 text-xs font-medium ${toneClass}`}>
@@ -181,6 +181,14 @@ function CleanAxes({ unit }: { unit?: "inr" | "compact" | "percent" | undefined 
   );
 }
 
+/** ResponsiveContainer clones its child with the measured size; every chart
+ *  wrapper must forward it to the recharts chart or the chart has no size and
+ *  renders nothing. */
+export interface ChartSize {
+  width?: number | string;
+  height?: number | string;
+}
+
 export interface SeriesPoint {
   label: string;
   value: number;
@@ -192,14 +200,16 @@ export const TrendAreaChart = React.memo(function TrendAreaChart({
   dataKey = "value",
   color = CHART_COLORS.accent,
   label = "Value",
+  width,
+  height,
 }: {
   data: readonly SeriesPoint[];
   dataKey?: string;
   color?: string;
   label?: string;
-}) {
+} & ChartSize) {
   return (
-    <AreaChart data={data as unknown[]} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+    <AreaChart width={width as number} height={height as number} data={data as unknown[]} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
       <defs>
         <linearGradient id={`grad-${label}`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="5%" stopColor={color} stopOpacity={0.16} />
@@ -230,6 +240,8 @@ export const ComparisonBarChart = React.memo(function ComparisonBarChart({
   labelB = "B",
   colorA = CHART_COLORS.accent,
   colorB = CHART_COLORS.navy,
+  width,
+  height,
 }: {
   data: readonly { label: string }[] & readonly Record<string, unknown>[];
   keyA?: string;
@@ -238,9 +250,9 @@ export const ComparisonBarChart = React.memo(function ComparisonBarChart({
   labelB?: string;
   colorA?: string;
   colorB?: string;
-}) {
+} & ChartSize) {
   return (
-    <BarChart data={data as unknown[]} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+    <BarChart width={width as number} height={height as number} data={data as unknown[]} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
       <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="#454c58" strokeOpacity={0.15} />
       <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#64748b" }} />
       <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#64748b" }} tickFormatter={COMPACT} width={44} />
@@ -257,14 +269,16 @@ export const DistributionDonutChart = React.memo(function DistributionDonutChart
   data,
   colors = CHART_COLORS.series,
   innerRadius = "68%",
+  width,
+  height,
 }: {
   data: readonly SeriesPoint[];
   colors?: readonly string[];
   innerRadius?: string | number;
-}) {
+} & ChartSize) {
   const total = data.reduce((sum, d) => sum + d.value, 0);
   return (
-    <PieChart>
+    <PieChart width={width as number} height={height as number}>
       <Tooltip content={<ChartTooltip formatter={COMPACT} />} />
       <Pie
         data={data as unknown[]}
@@ -308,12 +322,14 @@ export const DistributionDonutChart = React.memo(function DistributionDonutChart
 export const FunnelBarChart = React.memo(function FunnelBarChart({
   data,
   color = CHART_COLORS.accent,
+  width,
+  height,
 }: {
   data: readonly SeriesPoint[];
   color?: string;
-}) {
+} & ChartSize) {
   return (
-    <BarChart data={data as unknown[]} layout="vertical" margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
+    <BarChart width={width as number} height={height as number} data={data as unknown[]} layout="vertical" margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
       <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="#454c58" strokeOpacity={0.15} />
       <XAxis type="number" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#64748b" }} tickFormatter={COMPACT} />
       <YAxis type="category" dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#64748b" }} width={110} />

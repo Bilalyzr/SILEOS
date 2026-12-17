@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { financeService, type FinanceVendor } from "@/services/financeService";
-import { formatInr } from "../finance-helpers";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 
 export function VendorsTab({
@@ -32,7 +31,6 @@ export function VendorsTab({
   });
   const [pending, setPending] = useState(false);
 
-  const openDrawer = (v: FinanceVendor) => setDrawer(v);
   const closeDrawer = () => setDrawer(null);
 
   const submitVendor = async () => {
@@ -189,5 +187,3 @@ export function VendorsTab({
     </div>
   );
 }
-
-import { useState } from "react";

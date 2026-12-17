@@ -24,6 +24,7 @@ from app.schemas.campus_finance import (
     ConcessionRequestCreate,
     CounterCloseCreate,
     ExpenseCreate,
+    ExpensePay,
     ExpenseReview,
     FeeHeadCreate,
     FeeStructureCreate,
@@ -210,65 +211,6 @@ def refund_approve(institution_id: int, request_id: int, db: Session = Depends(g
 @router.post("/{institution_id}/finance/refunds/{request_id}/pay")
 def refund_pay(institution_id: int, request_id: int, db: Session = Depends(get_db), user=Current):
     return engine.pay_refund(db, institution_id, user, request_id)
-
-
-# ----------------------------------------------------------------- vendors
-@router.post("/{institution_id}/finance/vendors", status_code=201)
-def vendor_create(institution_id: int, data: VendorCreate, db: Session = Depends(get_db), user=Current):
-    institution, _ = engine._ops(db, institution_id, user)
-    from app.models.campus_finance import FinanceVendor
-
-    vendor = FinanceVendor(
-        institution_id=institution.id, name=data.name, category=data.category,
-        gst_or_tax_id=data.gst_or_tax_id, contact_phone=data.contact_phone,
-        bank_details=data.bank_details, status=data.status,
-    )
-    db.add(vendor)
-    institution_svc_save(db)
-    return {"id": vendor.id, "name": vendor.name}
-
-
-# ---------------------------------------------------------------- expenses
-@router.post("/{institution_id}/finance/expenses", status_code=201)
-def expense_create(institution_id: int, data: ExpenseCreate, db: Session = Depends(get_db), user=Current):
-    institution, _ = engine._ops(db, institution_id, user)
-    from app.models.campus_finance import ExpenseRecord
-
-    row = ExpenseRecord(
-        institution_id=institution.id,
-        voucher_no=engine.next_number(db, institution.id, "VCH", ExpenseRecord, ExpenseRecord.voucher_no),
-        expense_date=data.expense_date,
-        category=data.category,
-        vendor_id=data.vendor_id,
-        description=data.description,
-        amount=data.amount,
-        payment_mode=data.payment_mode,
-        source_module=data.source_module,
-        created_by=user.id,
-    )
-    db.add(row)
-    institution_svc_save(db)
-    return {"id": row.id, "voucher_no": row.voucher_no, "approval_status": row.approval_status}
-
-
-@router.post("/{institution_id}/finance/expenses/{expense_id}/review")
-def expense_review(institution_id: int, expense_id: int, data: dict, db: Session = Depends(get_db), user=Current):
-    """Approve / reject / mark paid. Approvals belong to owner+admin."""
-    institution, _ = engine._approver(db, institution_id, user)
-    from app.models.campus_finance import ExpenseRecord
-
-    status = data.get("status", "APPROVED")
-    if status not in ("APPROVED", "REJECTED", "PAID"):
-        from fastapi import HTTPException
-
-        raise HTTPException(422, "status must be APPROVED, REJECTED or PAID")
-    row = db.query(ExpenseRecord).filter_by(id=expense_id, institution_id=institution.id).first()
-    if not row:
-        raise HTTPException(404, "Expense not found.")
-    row.approval_status = status
-    row.approved_by = user.id
-    institution_svc_save(db)
-    return {"id": row.id, "approval_status": row.approval_status}
 
 
 # --------------------------------------------------- counter + overdue
@@ -532,12 +474,20 @@ def expense_list(
     return engine.list_expenses(db, institution_id, user, date_from, date_to, category, vendor_id, approval_status, source_module, limit)
 
 
+@router.post("/{institution_id}/finance/expenses/{expense_id}/pay")
+def expense_pay(institution_id: int, expense_id: int, data: ExpensePay, db: Session = Depends(get_db), user=Current):
+    """Finance records the payout of an expense management has already approved
+    (owner/admin/finance); approve/reject stay on /review (owner/admin only)."""
+    return engine.pay_expense(db, institution_id, user, expense_id, {"bank_ref": data.bank_ref})
+
+
 @router.post("/{institution_id}/finance/expenses/{expense_id}/review")
 def expense_review(institution_id: int, expense_id: int, data: ExpenseReview, db: Session = Depends(get_db), user=Current):
     if data.status == "APPROVED":
         return engine.approve_expense(db, institution_id, user, expense_id)
     elif data.status == "PAID":
-        return engine.pay_expense(db, institution_id, user, expense_id, {"bank_ref": data.bank_ref})
+        from fastapi import HTTPException
+        raise HTTPException(422, "Use the /pay endpoint to record the payout of an approved expense.")
     elif data.status == "REJECTED":
         return engine.reject_expense(db, institution_id, user, expense_id)
     else:

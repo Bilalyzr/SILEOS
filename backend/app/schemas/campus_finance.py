@@ -159,6 +159,10 @@ class ExpenseReview(BaseModel):
     bank_ref: str = Field(default="", max_length=80)
 
 
+class ExpensePay(BaseModel):
+    bank_ref: str = Field(default="", max_length=80)
+
+
 class PettyCashUpsert(BaseModel):
     cashier_id: Optional[int] = None
     date: date

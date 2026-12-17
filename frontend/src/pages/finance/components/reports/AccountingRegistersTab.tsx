@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { toast } from "react-hot-toast";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input"
+import { Input } from "@/components/ui/input";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { financeService, type CollectionRegisterRow, type FeeHeadSummaryRow, type IncomeExpenseStatement } from "@/services/financeService";
 import { formatInr } from "../finance-helpers";
@@ -17,7 +17,6 @@ const REPORT_TYPES = [
 
 export function AccountingRegistersTab({
   iid,
-  onRefresh,
 }: {
   iid: number;
   onRefresh: () => void;
@@ -61,13 +60,13 @@ export function AccountingRegistersTab({
     let rows: Record<string, unknown>[] = [];
     let filename = "";
     if (reportType === "collection") {
-      rows = collectionData;
+      rows = collectionData.map((r) => ({ ...r }));
       filename = `collection-register-${iid}`;
     } else if (reportType === "feehead") {
-      rows = feeHeadData;
+      rows = feeHeadData.map((r) => ({ ...r }));
       filename = `feehead-summary-${iid}`;
     } else {
-      rows = incomeExpenseData ? [incomeExpenseData] : [];
+      rows = incomeExpenseData ? [{ ...incomeExpenseData }] : [];
       filename = `income-expense-${iid}`;
     }
     if (rows.length === 0) {
@@ -154,7 +153,7 @@ export function AccountingRegistersTab({
         <DataTable<CollectionRegisterRow>
           rows={collectionData}
           loading={loading}
-          rowKey={(r, idx) => idx}
+          rowKey={(r) => `${r.receipt_number}|${r.fee_head}|${r.date}`}
           searchKeys={["receipt_number", "fee_head", "mode"]}
           searchPlaceholder="Search receipt / fee head / mode…"
           exportCsv={{ filename: `collection-register-${iid}` }}
@@ -172,7 +171,7 @@ export function AccountingRegistersTab({
         <DataTable<FeeHeadSummaryRow>
           rows={feeHeadData}
           loading={loading}
-          rowKey={(r, idx) => idx}
+          rowKey={(r) => r.fee_head}
           searchKeys={["fee_head"]}
           searchPlaceholder="Search fee head…"
           exportCsv={{ filename: `feehead-summary-${iid}` }}
@@ -213,6 +212,3 @@ function StatCard({ label, value, tone, strong }: { label: string; value: string
     </div>
   );
 }
-
-import { useState } from "react";
-import { formatInr } from "../finance-helpers";

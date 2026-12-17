@@ -874,12 +874,12 @@ def list_incidents(db: Session, institution_id: int, user, resolved: str = "all"
         db.query(CampusTransportTripIncident)
         .filter_by(institution_id=institution.id)
         .order_by(CampusTransportTripIncident.id.desc())
-        .limit(200)
     )
     if resolved == "open":
         query = query.filter(CampusTransportTripIncident.resolved_at.is_(None))
     elif resolved == "resolved":
         query = query.filter(CampusTransportTripIncident.resolved_at.isnot(None))
+    query = query.limit(200)  # limit last: filter() after limit() raises
     routes = {
         r.id: r.name
         for r in db.query(CampusTransportRoute).filter_by(institution_id=institution.id).all()

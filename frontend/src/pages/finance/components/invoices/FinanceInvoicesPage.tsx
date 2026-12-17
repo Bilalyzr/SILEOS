@@ -2,9 +2,10 @@
  * (filterable table + DetailDrawer), Bulk Term Billing Wizard (preview +
  * generate), Ad-Hoc & Cross-Module Sync Queue. */
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { toast } from "react-hot-toast";
 import { CampusOsLoading } from "@/components/institutions/CampusOsPrimitives";
-import { financeService, type StudentInvoice, type InvoiceDetail, type FeeStructure } from "@/services/financeService";
+import { financeService, type StudentInvoice, type InvoiceDetail } from "@/services/financeService";
 import { InvoicesTable } from "./InvoicesTable";
 import { InvoiceDetailDrawer } from "./InvoiceDetailDrawer";
 import { BulkBillingWizard } from "./BulkBillingWizard";
@@ -19,7 +20,6 @@ const TABS = [
 export function FinanceInvoicesPage({ iid }: { iid: number }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("all");
   const [selectedInvoice, setSelectedInvoice] = useState<InvoiceDetail | null>(null);
-  const qc = useQueryClient();
 
   // Refresh triggers
   const [refreshKey, setRefreshKey] = useState(0);
@@ -33,6 +33,15 @@ export function FinanceInvoicesPage({ iid }: { iid: number }) {
     queryKey: ["finance-structures", iid],
     queryFn: () => financeService.structures(iid),
   });
+
+  // The list rows carry no line items/receipts/ledger, so load the full detail before opening the drawer.
+  const openInvoice = async (row: StudentInvoice) => {
+    try {
+      setSelectedInvoice(await financeService.invoiceDetail(iid, row.id));
+    } catch (e: unknown) {
+      toast.error((e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? "Could not load invoice");
+    }
+  };
 
   const refresh = () => setRefreshKey((k) => k + 1);
 
@@ -63,8 +72,7 @@ export function FinanceInvoicesPage({ iid }: { iid: number }) {
             <InvoicesTable
               iid={iid}
               rows={invoices.data ?? []}
-              onSelect={setSelectedInvoice}
-              refresh={refresh}
+              onSelect={(row) => void openInvoice(row)}
             />
           )}
         </>

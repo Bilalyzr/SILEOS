@@ -74,9 +74,10 @@ describe("every link the sidebar shows opens for that role", () => {
       });
       expect(shown.length, `${role} has no sidebar links`).toBeGreaterThan(0);
       for (const link of shown) {
-        // Overview and the executive dashboard are open to every member: no permission key.
-        if (link.to === "/institutions/1" || link.to === "/institutions/1/overview") continue;
-        const item = ALL_ITEMS.find((i) => resolve(i.route) === link.to);
+        // The executive dashboard is guarded by Campus Settings view (see App.tsx).
+        const item = link.to === "/executive/dashboard"
+          ? { permission: "administration.campussettings.view" as const }
+          : ALL_ITEMS.find((i) => resolve(i.route) === link.to);
         expect(item, `no permission found for ${link.to}`).toBeDefined();
         cleanup();
         setSession(SESSION[role]);

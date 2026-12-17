@@ -181,7 +181,7 @@ export function ChartTile({
 }) {
   return (
     <div
-      className="flex h-[340px] flex-col p-4"
+      className="flex h-[340px] min-w-0 flex-col p-4"
       style={{
         background: SURFACES.card,
         border: `${geometry.borderWidth} solid ${SURFACES.border}`,
@@ -190,7 +190,7 @@ export function ChartTile({
       }}
     >
       <h3 className="mb-2 text-sm font-semibold text-ink-strong">{title}</h3>
-      <div className="h-[240px] flex-1">
+      <div className="h-[240px] min-w-0 flex-1">
         {loading ? (
           <div className="h-full w-full animate-pulse rounded-lg" style={{ background: "#eaeef4" }} />
         ) : empty ? (
@@ -201,7 +201,7 @@ export function ChartTile({
           </div>
         ) : (
           <div className="h-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
               {children as React.ReactElement}
             </ResponsiveContainer>
           </div>
@@ -221,7 +221,26 @@ export function AnalyticsGrid({ children }: { children: React.ReactNode }) {
 
 export function ColSpan({ span, children }: { span: 4 | 6 | 8 | 12; children: React.ReactNode }) {
   const map = { 4: "lg:col-span-4", 6: "lg:col-span-6", 8: "lg:col-span-8", 12: "lg:col-span-12" } as const;
-  return <div className={map[span]}>{children}</div>;
+  return <div className={`${map[span]} min-w-0`}>{children}</div>;
+}
+
+/** An explicit, visible error for a dashboard request that failed (never a silent blank page). */
+export function DashboardError({ what, error, onRetry }: { what: string; error: unknown; onRetry?: () => void }) {
+  const e = error as { response?: { status?: number; data?: { detail?: string } }; message?: string } | null;
+  const detail = e?.response?.data?.detail ?? e?.message ?? "Unknown error";
+  const status = e?.response?.status ? ` (HTTP ${e.response.status})` : "";
+  return (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+      <span>
+        Could not load {what}{status}: {detail}
+      </span>
+      {onRetry ? (
+        <button type="button" onClick={onRetry} className="rounded-pill border border-red-300 px-3 py-1 text-xs font-medium hover:bg-red-100">
+          Retry
+        </button>
+      ) : null}
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------

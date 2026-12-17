@@ -1,5 +1,6 @@
 /** Invoice DetailDrawer (Tab 1): itemized line items, applied concessions,
  * late fees, linked receipts, ledger mini-timeline, and actions. */
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "react-hot-toast";
 import { Printer, AlertTriangle, Trash2 } from "lucide-react";
@@ -212,7 +213,7 @@ export function InvoiceDetailDrawer({
                       {e.entry_type === "CREDIT" ? "−" : "+"} {formatInr(e.amount)}
                     </span>
                   </div>
-                  <p className="text-xs text-ink-500">{e.reference_no} · {new Date(e.created_at).toLocaleString("en-IN")}</p>
+                  <p className="text-xs text-ink-500">{e.reference_no} · {e.created_at ? new Date(e.created_at).toLocaleString("en-IN") : "—"}</p>
                   {e.remarks ? <p className="text-xs text-ink-400">{e.remarks}</p> : null}
                 </li>
               ))}
@@ -251,5 +252,3 @@ function AmountCard({ label, value, tone, strong }: { label: string; value: numb
     </div>
   );
 }
-
-import { useState } from "react";

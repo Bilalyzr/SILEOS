@@ -68,8 +68,7 @@ export function daysBetween(fromIso: string, toIso: string = todayIso()): number
   return Math.round((to.getTime() - from.getTime()) / 86_400_000);
 }
 
-export function formatCompact(amount: number, opts?: { currency?: "INR" | "USD" }): string {
-  const currency = opts?.currency ?? "INR";
+export function formatCompact(amount: number): string {
   const num = Number(amount ?? 0);
   if (num >= 1e7) return `₹${(num / 1e7).toFixed(1)} Cr`;
   if (num >= 1e5) return `₹${(num / 1e5).toFixed(1)} L`;

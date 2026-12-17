@@ -4,11 +4,10 @@
 import { useState } from "react";
 import { toast } from "react-hot-toast";
 import { Button } from "@/components/ui/button";
+import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { Input } from "@/components/ui/input";
-import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { financeService, type CrossModuleCostFeed, type PettyCashRow } from "@/services/financeService";
 import { formatInr } from "../finance-helpers";
-import { StatusBadge } from "@/components/shared/StatusBadge";
 
 export function CostFeedTab({
   iid,
@@ -37,7 +36,6 @@ export function CostFeedTab({
   });
   const [pending, setPending] = useState(false);
 
-  const openDrawer = (p: PettyCashRow) => setDrawer(p);
   const closeDrawer = () => setDrawer(null);
 
   const submitPetty = async () => {
@@ -204,6 +202,3 @@ function CostCard({ title, value, strong, tone }: { title: string; value: number
     </div>
   );
 }
-
-import { useState } from "react";
-import { formatInr } from "../finance-helpers";

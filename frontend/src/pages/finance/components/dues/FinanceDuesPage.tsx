@@ -1,16 +1,15 @@
 /** Pending Dues & Defaulters (F2 /finance/dues): aging bucket cards, filter
  * bar, defaulters table with Collect Now / Send Reminder / Promise-to-Pay actions. */
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { CampusOsLoading } from "@/components/institutions/CampusOsPrimitives";
-import { financeService, type DefaulterRow } from "@/services/financeService";
+import { financeService } from "@/services/financeService";
 import { AGING_BUCKETS } from "../finance-helpers";
 import { AgingBuckets } from "./AgingBuckets";
 import { DuesFilters } from "./DuesFilters";
 import { DefaultersTable } from "./DefaultersTable";
 
 export function FinanceDuesPage({ iid }: { iid: number }) {
-  const qc = useQueryClient();
   const [activeBucket, setActiveBucket] = useState<typeof AGING_BUCKETS[number]["key"]>("all");
   const [batchFilter, setBatchFilter] = useState("");
   const [headFilter, setHeadFilter] = useState("");
@@ -38,11 +37,9 @@ export function FinanceDuesPage({ iid }: { iid: number }) {
     window.location.href = url.toString();
   };
 
-  const refresh = () => void qc.invalidateQueries({ queryKey: ["finance-dues", iid] });
-
   return (
     <div className="space-y-4">
-      <AgingBuckets rows={rows} active={activeBucket} onPick={setActiveBucket} />
+      <AgingBuckets rows={rows} active={activeBucket} onPick={(key) => setActiveBucket(key as typeof activeBucket)} />
       <DuesFilters
         rows={rows}
         onBatchChange={setBatchFilter}

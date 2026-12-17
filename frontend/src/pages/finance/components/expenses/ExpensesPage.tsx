@@ -1,9 +1,8 @@
 /** Expenses & Vendor Payouts (F4 /finance/expenses): 3-tab structure —
  * Expense Ledger & Approvals, Vendors Directory, Cross-Module Cost Feed & Petty Cash. */
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CampusOsLoading } from "@/components/institutions/CampusOsPrimitives";
-import { financeService, type ExpenseRecord, type FinanceVendor, type PettyCashRow, type CrossModuleCostFeed } from "@/services/financeService";
+import { useQuery } from "@tanstack/react-query";
+import { financeService } from "@/services/financeService";
 import { ExpenseLedgerTab } from "./ExpenseLedgerTab";
 import { VendorsTab } from "./VendorsTab";
 import { CostFeedTab } from "./CostFeedTab";

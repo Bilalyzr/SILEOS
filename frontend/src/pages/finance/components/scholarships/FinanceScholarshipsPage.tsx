@@ -2,9 +2,8 @@
  * structure — Scholarship & Concession Schemes, Maker-Checker Concessions,
  * Refunds & Security Deposit Settlements. */
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CampusOsLoading } from "@/components/institutions/CampusOsPrimitives";
-import { financeService, type ScholarshipScheme, type ConcessionRequestRow, type RefundRequestRow } from "@/services/financeService";
+import { useQuery } from "@tanstack/react-query";
+import { financeService } from "@/services/financeService";
 import { SchemesTab } from "./SchemesTab";
 import { ConcessionsTab } from "./ConcessionsTab";
 import { RefundsTab } from "./RefundsTab";

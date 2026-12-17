@@ -14,6 +14,7 @@ const at = (path: string) => render(
       <Route path="/overview" element={<OwnHomeRedirect />} />
       <Route path="/hostel/dashboard" element={<div>hostel dashboard</div>} />
       <Route path="/finance/dashboard" element={<div>finance dashboard</div>} />
+      <Route path="/transport/dashboard" element={<div>transport dashboard</div>} />
     </Routes>
   </MemoryRouter>,
 );
@@ -34,6 +35,19 @@ describe("hostel warden never lands on the legacy campus page", () => {
     expect(screen.getByText("hostel dashboard")).toBeTruthy();
     cleanup(); as("camp_finance"); at("/overview");
     expect(screen.getByText("finance dashboard")).toBeTruthy();
+  });
+  it("sends finance and transport accounts off the legacy Overview too", () => {
+    as("camp_finance");
+    at("/institutions/3/overview");
+    expect(screen.getByText("finance dashboard")).toBeTruthy();
+    cleanup(); as("camp_manager"); at("/institutions/3/overview");
+    expect(screen.getByText("transport dashboard")).toBeTruthy();
+  });
+  it("sends teacher and student off the legacy page, but never a parent or an admin", () => {
+    cleanup(); as("camp_teacher"); at("/institutions/3/today");
+    expect(screen.queryByText("legacy campus page")).toBeNull();
+    cleanup(); as("camp_parent"); at("/institutions");
+    expect(screen.getByText("legacy campus page")).toBeTruthy();
   });
   it("still shows the campus page to the admin", () => {
     as("camp_admin");

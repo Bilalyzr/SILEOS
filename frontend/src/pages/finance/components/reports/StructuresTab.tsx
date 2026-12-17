@@ -10,8 +10,6 @@ import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { financeService, type FeeStructure, type FeeHead } from "@/services/financeService";
 import { formatInr } from "../finance-helpers";
 
-const CATEGORIES = ["TUITION", "ADMISSION", "EXAM", "LAB", "HOSTEL", "TRANSPORT", "DEPOSIT", "PENALTY", "OTHER"];
-
 export function StructuresTab({
   iid,
   structures,
@@ -29,7 +27,7 @@ export function StructuresTab({
   const [newStructure, setNewStructure] = useState({
     academic_year: "",
     program_or_grade: "",
-    batch_id: null,
+    batch_id: null as number | null,
     items: [] as { feeHeadId: number; amount: number; frequency: string }[],
     installments: [] as { label: string; due_date: string; amount: number }[],
     late_fee_grace_days: 0,
@@ -90,7 +88,7 @@ export function StructuresTab({
       key: "items", header: "Items",
       render: (r) => r.items.map((it) => {
         const head = heads.find((h) => h.id === it.feeHeadId);
-        return `${head?.code ?? `Head #${it.feeHeadId}`}: ${formatInr(it.amount)} (${it.frequency})`;
+        return `${head?.code ?? `Head #${it.feeHeadId}`}: ${formatInr(it.amount)}`;
       }).join(", "),
     },
     {
@@ -101,7 +99,6 @@ export function StructuresTab({
     { key: "late_fee_type", header: "Late Fee Type" },
     { key: "late_fee_amount", header: "Late Fee Amt", render: (r) => formatInr(r.late_fee_amount) },
     { key: "late_fee_max_cap", header: "Late Fee Cap", render: (r) => r.late_fee_max_cap ? formatInr(r.late_fee_max_cap) : "—" },
-    { key: "created_at", header: "Created", render: (r) => r.created_at ? r.created_at.slice(0, 10) : "—" },
     {
       key: "actions", header: "",
       render: (r) => <Button variant="outline" size="sm" onClick={() => openDrawer(r)}>View</Button>,
@@ -112,7 +109,7 @@ export function StructuresTab({
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <h3 className="text-sm font-semibold text-ink-strong">Fee Structures Config</h3>
-        <Button size="sm" onClick={() => setDrawer({ id: 0, academic_year: "", program_or_grade: "", batch_id: null, items: [], installments: [], late_fee_grace_days: 0, late_fee_type: "FLAT", late_fee_amount: 0, late_fee_max_cap: null, created_at: null } as FeeStructure)}>
+        <Button size="sm" onClick={() => setDrawer({ id: 0, academic_year: "", program_or_grade: "", batch_id: null, items: [], installments: [], late_fee_grace_days: 0, late_fee_type: "FLAT", late_fee_amount: 0, late_fee_max_cap: null } as FeeStructure)}>
           + Add Fee Structure
         </Button>
       </div>
@@ -311,6 +308,3 @@ export function StructuresTab({
     </div>
   );
 }
-
-import { useState } from "react";
-import { formatInr } from "../finance-helpers";

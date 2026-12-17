@@ -2,13 +2,14 @@ import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from "rec
 import { ChartTooltip } from "@/components/analytics/ChartTooltip";
 import type { HostelDashboard } from "@/api/campus-hostel";
 import { BED_COLORS } from "../dashboard-helpers";
+import type { ChartSize } from "@/components/analytics";
 
 const TICK = { fontSize: 12, fill: "#64748b" };
 
 /** Beds per block, stacked: occupied, available, under maintenance. */
-export function BlockBedsChart({ blocks }: { blocks: HostelDashboard["blocks"] }) {
+export function BlockBedsChart({ blocks, width, height }: { blocks: HostelDashboard["blocks"] } & ChartSize) {
   return (
-    <BarChart data={blocks as unknown[]} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+    <BarChart width={width as number} height={height as number} data={blocks as unknown[]} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
       <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="#454c58" strokeOpacity={0.15} />
       <XAxis dataKey="name" axisLine={false} tickLine={false} tick={TICK} />
       <YAxis axisLine={false} tickLine={false} tick={TICK} width={36} allowDecimals={false} />

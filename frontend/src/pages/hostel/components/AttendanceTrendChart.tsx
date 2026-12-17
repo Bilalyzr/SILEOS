@@ -1,13 +1,14 @@
 import { CartesianGrid, ComposedChart, Legend, Line, Tooltip, XAxis, YAxis, Area } from "recharts";
 import { ChartTooltip } from "@/components/analytics/ChartTooltip";
 import type { HostelDashboard } from "@/api/campus-hostel";
+import type { ChartSize } from "@/components/analytics";
 
 const TICK = { fontSize: 12, fill: "#64748b" };
 
 /** Roll-call attendance (left axis, %) against dinner plates cooked (right axis), day by day. */
-export function AttendanceTrendChart({ trend }: { trend: HostelDashboard["trend"] }) {
+export function AttendanceTrendChart({ trend, width, height }: { trend: HostelDashboard["trend"] } & ChartSize) {
   return (
-    <ComposedChart data={trend as unknown[]} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+    <ComposedChart width={width as number} height={height as number} data={trend as unknown[]} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
       <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="#454c58" strokeOpacity={0.15} />
       <XAxis dataKey="label" axisLine={false} tickLine={false} tick={TICK} interval="preserveStartEnd" />
       <YAxis yAxisId="pct" domain={[0, 100]} axisLine={false} tickLine={false} tick={TICK} width={40} tickFormatter={(v: number) => `${v}%`} />

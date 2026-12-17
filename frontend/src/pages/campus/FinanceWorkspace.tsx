@@ -47,7 +47,7 @@ export function FinanceInvoices() {
   return (
     <WorkspaceFrame
       role={role} ws={ws} loading={loading}
-      permission="finance.fees.view"
+      permission="finance.invoices.view"
       title="Invoices & billing"
       subtitle="All invoices, bulk term billing wizard, ad-hoc invoices & sync queue."
     >

@@ -71,10 +71,31 @@ export interface StudentClearance {
   hostel_cleared: boolean;
 }
 
+export interface MyConcession {
+  id: number;
+  invoice_id: number | null;
+  request_type: string;
+  amount: number;
+  reason: string;
+  status: string;
+  created_at: string | null;
+}
+
+export interface MyRefund {
+  id: number;
+  refund_type: string;
+  amount: number;
+  payout_mode: string;
+  status: string;
+  created_at: string | null;
+}
+
 export interface MyFinance {
   invoices: StudentInvoice[];
   receipts: PaymentReceipt[];
   clearance: StudentClearance;
+  concessions?: MyConcession[];
+  refunds?: MyRefund[];
 }
 
 // ---------------------------------------------------------------- F2 types
@@ -425,12 +446,6 @@ export const financeService = {
     (await api.post<{ id: number; status: string }>(`${root(institutionId)}/refunds/${requestId}/pay`)).data,
 
   // Vendors & expenses
-  createVendor: async (institutionId: number, data: { name: string; category?: string; gst_or_tax_id?: string; contact_phone?: string }) =>
-    (await api.post<{ id: number }>(`${root(institutionId)}/vendors`, data)).data,
-  createExpense: async (
-    institutionId: number,
-    data: { expense_date: string; category?: string; vendor_id?: number; description?: string; amount: number; payment_mode?: PaymentMode; source_module?: "MANUAL" | "TRANSPORT" | "HOSTEL" },
-  ) => (await api.post<{ id: number; voucher_no: string; approval_status: string }>(`${root(institutionId)}/expenses`, data)).data,
   reviewExpense: async (institutionId: number, expenseId: number, status: "APPROVED" | "REJECTED" | "PAID") =>
     (
       await api.post<{ id: number; approval_status: string }>(
@@ -579,8 +594,11 @@ export const financeService = {
     amount: number; payment_mode?: PaymentMode; source_module?: "MANUAL" | "TRANSPORT" | "HOSTEL";
   }) => (await api.post<ExpenseRecord>(`${root(institutionId)}/expenses`, data)).data,
   expenseReview: async (
-    institutionId: number, expenseId: number, data: { status: "APPROVED" | "REJECTED" | "PAID"; bank_ref?: string }
+    institutionId: number, expenseId: number, data: { status: "APPROVED" | "REJECTED"; bank_ref?: string }
   ) => (await api.post<ExpenseRecord>(`${root(institutionId)}/expenses/${expenseId}/review`, data)).data,
+  /** Finance pays an expense that management already approved. */
+  expensePay: async (institutionId: number, expenseId: number, data: { bank_ref?: string }) =>
+    (await api.post<ExpenseRecord>(`${root(institutionId)}/expenses/${expenseId}/pay`, data)).data,
   pettyCashUpsert: async (institutionId: number, data: {
     cashier_id?: number; date: string; opening_float: number; cash_outflows: number;
     replenishments: number; current_balance: number; notes?: string;

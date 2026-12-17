@@ -146,6 +146,7 @@ import { CampusRoute } from "@/components/routing/campus-route";
 import { RbacProtectedRoute } from "@/auth/rbac/ProtectedRoute"
 // Phase 6 perf: the five role dashboards are lazy — non-active role
 // dashboards never bloat the initial bundle.
+const ExecutiveDashboard = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.ExecutiveDashboard })));
 const FinanceDashboard = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.FinanceDashboard })));
 const HostelDashboard = lazyPage(() => import("@/pages/hostel/Dashboard").then((m) => ({ default: m.HostelDashboard })));
 const TransportDashboard = lazyPage(() => import("@/pages/campus/TransportWorkspace").then((m) => ({ default: m.TransportDashboard })));
@@ -1364,7 +1365,7 @@ function App() {
                         <Route path="/services/transport" element={<Navigate to="/transport/dashboard" replace />} />
                         <Route path="/finance" element={<Navigate to="/finance/dashboard" replace />} />
                         <Route path="/finance/collection" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.fees.collect"><FinanceCollection /></RbacProtectedRoute></CampusRoute>} />
-                        <Route path="/finance/invoices" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.fees.view"><FinanceInvoices /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/finance/invoices" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.invoices.view"><FinanceInvoices /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/finance/dues" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.dues.view"><FinanceDues /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/finance/scholarships" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.scholarships.view"><FinanceScholarships /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/finance/expenses" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.expenses.view"><FinanceExpenses /></RbacProtectedRoute></CampusRoute>} />
@@ -1478,7 +1479,10 @@ function App() {
                           path="/institutions"
                           element={<CampusRoute><LegacyCampusRedirect><InstitutionsPage /></LegacyCampusRedirect></CampusRoute>}
                         />
-                        <Route path="/overview" element={<CampusRoute><OwnHomeRedirect /></CampusRoute>} />
+                        {/* Retired legacy home pages: always go to the account's own home. */}
+                        {["/overview", "/today", "/daily-campus", "/campus-dashboard"].map((path) => (
+                          <Route key={path} path={path} element={<CampusRoute><OwnHomeRedirect /></CampusRoute>} />
+                        ))}
                         <Route
                           path="/institutions/:institutionId/*"
                           element={<CampusRoute><LegacyCampusRedirect><InstitutionsPage /></LegacyCampusRedirect></CampusRoute>}
@@ -1486,7 +1490,8 @@ function App() {
                         {/* Phase 2: dedicated per-role Campus dashboards. CampusRoute
                            bounces LMS roles; RbacProtectedRoute enforces the permission
                            and renders the 403 screen on cross-role URL entry. */}
-                        <Route path="/finance/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.fees.view"><FinanceDashboard /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/executive/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.campussettings.view"><ExecutiveDashboard /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/finance/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.reports.view"><FinanceDashboard /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/hostel/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="hostel.blocks.view"><HostelDashboard /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/transport/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="transport.routes.view"><TransportDashboard /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/teacher/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="courses.courses.view"><TeacherPortal /></RbacProtectedRoute></CampusRoute>} />

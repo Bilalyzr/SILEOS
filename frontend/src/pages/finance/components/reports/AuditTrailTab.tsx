@@ -21,7 +21,6 @@ const ACTION_FILTERS = [
 
 export function AuditTrailTab({
   iid,
-  onRefresh,
 }: {
   iid: number;
   onRefresh: () => void;
@@ -56,7 +55,7 @@ export function AuditTrailTab({
       toast.error("No data to export");
       return;
     }
-    const rows = auditData.map((r) => ({
+    const rows: Record<string, unknown>[] = auditData.map((r) => ({
       id: r.id,
       actor_id: r.actor_id,
       action: r.action,
@@ -128,6 +127,3 @@ export function AuditTrailTab({
     </div>
   );
 }
-
-import { useState } from "react";
-import { formatInr } from "../finance-helpers";

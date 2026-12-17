@@ -97,7 +97,7 @@ def dashboard(db, institution_id, user, role=None, days=30, student_user_id=None
         finally:
             _WINDOW.reset(token)
     own = actor.role
-    if role and own not in svc.OPERATIONS and role != own:
+    if role and own not in svc.OPERATIONS and role != own and not (own == "manager" and role == "transport"):
         raise HTTPException(403, "You can open your own dashboard only.")
     if own in svc.SERVICE_ROLES:
         kind = own
@@ -604,24 +604,48 @@ def _finance(db, institution, actor, user, days=30, student_user_id=None, compar
         mix[method] = mix.get(method, Decimal("0")) + amount
     cash_count, cash_total = collection.pending_cash(db, institution.id)
 
-    assessed = totals.get("assessed", 0)
-    overdue = totals.get("overdue", 0)
+    from app.models.campus_finance import ConcessionRequest, ExpenseRecord, RefundRequest
+
+    collected = sum((float(a) for a in mix.values()), 0.0)
+    spent = sum(
+        float(a)
+        for a, in db.query(ExpenseRecord.amount).filter(
+            ExpenseRecord.institution_id == institution.id,
+            ExpenseRecord.approval_status == "PAID",
+            ExpenseRecord.paid_at >= since,
+            ExpenseRecord.paid_at < until,
+        )
+    )
+    pending_concessions = db.query(ConcessionRequest).filter_by(institution_id=institution.id, status="PENDING").count()
+    pending_refunds = db.query(RefundRequest).filter_by(institution_id=institution.id, status="PENDING").count()
+    pending_expenses = db.query(ExpenseRecord).filter_by(institution_id=institution.id, approval_status="PENDING").count()
+    pending_total = pending_concessions + pending_refunds + pending_expenses
+
+    assessed = totals.get("assessed", 0) or 0
+    overdue = totals.get("overdue", 0) or 0
     tiles = [
+        _tile("collected", f"Collected, {_span(days)}", _money(currency, collected),
+              f"{_money(currency, totals.get('paid', 0) or 0)} collected to date", "green" if collected else "neutral"),
+        _tile("net_surplus", f"Net surplus, {_span(days)}", _money(currency, collected - spent),
+              f"{_money(currency, spent)} paid out in expenses", "red" if collected - spent < 0 else "neutral"),
+        _tile("pending_approvals", "Pending approvals", str(pending_total),
+              f"{pending_concessions} concessions · {pending_refunds} refunds · {pending_expenses} expenses",
+              "amber" if pending_total else "green", href="finance"),
         _tile(
             "collection_rate", "Collection rate",
-            f"{_pct(totals.get('paid', 0), assessed)}%" if summary else "—",
-            f"{_money(currency, totals.get('paid', 0))} of {_money(currency, assessed)}" if summary else "No fee data",
+            f"{_pct(totals.get('paid', 0) or 0, assessed) if assessed else 0}%",
+            f"{_money(currency, totals.get('paid', 0) or 0)} of {_money(currency, assessed)}" if summary else "No fee data yet",
             "green" if summary and totals.get("paid", 0) >= assessed else "neutral",
         ),
-        _tile("outstanding", "Outstanding", _money(currency, totals.get("outstanding", 0)) if summary else "—",
+        _tile("outstanding", "Outstanding", _money(currency, totals.get("outstanding", 0) or 0),
               f"{accounts.get('with_balance', 0)} accounts with a balance", href="finance"),
-        _tile("overdue", "Overdue", _money(currency, overdue) if summary else "—",
+        _tile("overdue", "Overdue", _money(currency, overdue),
               f"{accounts.get('overdue', 0)} accounts overdue", "amber" if overdue else "green", href="finance"),
         _tile("receipts_today", "Received today", _money(currency, sum((a for a, in todays), Decimal("0"))),
               f"{len(todays)} payment{'s' if len(todays) != 1 else ''}"),
         _tile("cash_to_verify", "Cash to verify", str(cash_count), f"{cash_total:,.2f} not yet counted",
               "amber" if cash_count else "green", href="finance"),
-        _tile("discounts", "Discounts and waivers", _money(currency, totals.get("discounts", 0) + totals.get("waivers", 0)) if summary else "—",
+        _tile("discounts", "Discounts and waivers", _money(currency, (totals.get("discounts", 0) or 0) + (totals.get("waivers", 0) or 0)),
               "Given up so far"),
         _tile("reminders", f"Reminders, {_span(days)}", f"{reminders.get('sent', 0)} sent",
               f"{reminders.get('failed', 0)} failed · {reminders.get('queued', 0)} queued",
@@ -649,8 +673,19 @@ def _finance(db, institution, actor, user, days=30, student_user_id=None, compar
             if row["overdue"] > 0:
                 rows.append([row["student_name"], row["plan_name"], f"{row['currency']} {row['overdue']:,.2f}",
                              row["oldest_due_on"].isoformat() if row["oldest_due_on"] else ""])
-    tables = [{"key": "top_overdue", "title": "Largest overdue balances", "columns": ["Student", "Plan", "Overdue", "Oldest due"],
-               "rows": rows, "href": "finance", "empty": "No overdue balances."}]
+    waiting = []
+    for c in db.query(ConcessionRequest).filter_by(institution_id=institution.id, status="PENDING").order_by(ConcessionRequest.id.desc()).limit(5):
+        waiting.append(["Concession", f"{currency} {float(c.amount):,.0f}", "Pending"])
+    for r in db.query(RefundRequest).filter_by(institution_id=institution.id, status="PENDING").order_by(RefundRequest.id.desc()).limit(5):
+        waiting.append(["Refund", f"{currency} {float(r.amount):,.0f}", "Pending"])
+    for e in db.query(ExpenseRecord).filter_by(institution_id=institution.id, approval_status="PENDING").order_by(ExpenseRecord.id.desc()).limit(5):
+        waiting.append([f"Expense {e.voucher_no}", f"{currency} {float(e.amount):,.0f}", "Pending"])
+    tables = [
+        {"key": "top_overdue", "title": "Largest overdue balances", "columns": ["Student", "Plan", "Overdue", "Oldest due"],
+         "rows": rows, "href": "finance", "empty": "No overdue balances."},
+        {"key": "pending_approvals", "title": "Pending approvals", "columns": ["Request", "Amount", "Status"],
+         "rows": waiting[:5], "href": "finance", "empty": "Nothing is waiting for approval."},
+    ]
     trends = [{"key": "collection", "title": f"Fees collected, {_span(days)}", "unit": currency, "points": collection_trend(db, institution, days)}]
     if compare:
         _compare_trend(db, institution, trends[0], days)

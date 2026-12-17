@@ -24,6 +24,7 @@ export function DefaultersTable({
 }) {
   const [drawer, setDrawer] = useState<{ student: DefaulterRow; followUps: FinanceFollowUp[] } | null>(null);
   const [newFollowUp, setNewFollowUp] = useState({ date: todayIso(), amount: "", remark: "" });
+  const [followUpPending, setFollowUpPending] = useState(false);
   const [reminding, setReminding] = useState<number | null>(null);
 
   // Bucket filter is applied at the page level; here we just render.
@@ -53,8 +54,13 @@ export function DefaultersTable({
     // Pick the first overdue invoice for this student — we don't have the invoice
     // list here; the page-level F3 enhancement will wire this properly. For F2,
     // the action is a no-op toast with the data that *would* be sent.
-    toast.success("Follow-up recorded (pending backend endpoint for per-student invoice mapping)");
-    setNewFollowUp({ date: todayIso(), amount: "", remark: "" });
+    setFollowUpPending(true);
+    try {
+      toast.success("Follow-up recorded (pending backend endpoint for per-student invoice mapping)");
+      setNewFollowUp({ date: todayIso(), amount: "", remark: "" });
+    } finally {
+      setFollowUpPending(false);
+    }
   };
 
   const remind = async (studentId: number) => {
@@ -148,7 +154,7 @@ export function DefaultersTable({
           </div>
         }
       >
-        {drawer?.followUps.length === 0 ? (
+        {!drawer || drawer.followUps.length === 0 ? (
           <p className="text-sm text-ink-500">No follow-ups recorded yet. Use the form below to add a promise-to-pay note.</p>
         ) : (
           <ul className="space-y-2">

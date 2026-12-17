@@ -208,3 +208,36 @@ def test_rider_own_route_is_scoped(client, fleet_world):
     # their own (empty) allocation — not the fleet data.
     r = client.get(f"{ROOT}/{w['inst'].id}/transport/my-route", headers=_headers(client, w["finance"]))
     assert r.status_code == 200 and r.json()["allocated"] is False
+
+
+def test_incident_log_filters_open_and_resolved(client, fleet_world, db):
+    """Regression: resolved=open used to 500 (filter() after limit()), which
+    broke the transport dashboard's open-incidents call."""
+    from app.models.campus_transport_fleet import CampusTransportTripIncident
+
+    w = fleet_world
+    iid = w["inst"].id
+    openi = CampusTransportTripIncident(
+        institution_id=iid, route_id=w["route"].id, vehicle_id=w["vehicle"].id,
+        incident_type="BREAKDOWN", severity="MEDIUM", description="Flat tyre", reported_by=w["manager"].id,
+    )
+    done = CampusTransportTripIncident(
+        institution_id=iid, route_id=w["route"].id, vehicle_id=w["vehicle"].id,
+        incident_type="DELAY", severity="LOW", description="Traffic", resolved_at=datetime.now(), reported_by=w["manager"].id,
+    )
+    db.add_all([openi, done])
+    db.commit()
+    h = _headers(client, w["manager"])
+    base = f"{ROOT}/{iid}/transport/incidents"
+    assert [i["description"] for i in client.get(base, params={"resolved": "open"}, headers=h).json()] == ["Flat tyre"]
+    assert [i["description"] for i in client.get(base, params={"resolved": "resolved"}, headers=h).json()] == ["Traffic"]
+    assert len(client.get(base, headers=h).json()) == 2
+
+
+def test_transport_manager_can_open_the_transport_dashboard(client, fleet_world):
+    w = fleet_world
+    r = client.get(f"{ROOT}/{w['inst'].id}/dashboard?days=30&role=transport", headers=_headers(client, w["manager"]))
+    assert r.status_code == 200, r.text
+    assert any(t["key"] == "routes" for t in r.json()["tiles"])
+    # ...but not another service's dashboard
+    assert client.get(f"{ROOT}/{w['inst'].id}/dashboard?days=30&role=finance", headers=_headers(client, w["manager"])).status_code == 403

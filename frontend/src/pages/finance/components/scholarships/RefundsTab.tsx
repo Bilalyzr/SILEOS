@@ -2,7 +2,7 @@
  * refunds (Hostel/Campus checkout), excess-fee refunds, withdrawal refunds.
  * State flow: Pending Approval → Approved → Mark Paid (records bank/UPI ref). */
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "react-hot-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ConfirmModal } from "@/components/shared/ConfirmModal";
 import { PermissionGate } from "@/auth/rbac/PermissionGate";
-import { financeService, type RefundRequestRow, type StudentSearchRow } from "@/services/financeService";
+import { financeService, type PaymentMode, type RefundRequestRow, type StudentSearchRow } from "@/services/financeService";
 import { formatInr, REFUND_TYPE_LABEL, PAYMENT_MODE_LABEL } from "../finance-helpers";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 
@@ -24,13 +24,13 @@ export function RefundsTab({
   onChanged: () => void;
 }) {
   const [drawer, setDrawer] = useState<RefundRequestRow | null>(null);
-  const [newRequest, setNewRequest] = useState({ studentId: 0, type: "SECURITY_DEPOSIT", amount: "", payoutMode: "BANK_TRANSFER", bankRef: "" });
+  const [newRequest, setNewRequest] = useState<{ studentId: number; type: string; amount: string; payoutMode: PaymentMode; bankRef: string }>({ studentId: 0, type: "SECURITY_DEPOSIT", amount: "", payoutMode: "BANK_TRANSFER", bankRef: "" });
   const [pending, setPending] = useState(false);
   const [action, setAction] = useState<{ kind: "approve" | "pay" | "reject"; request: RefundRequestRow } | null>(null);
   const [payoutRef, setPayoutRef] = useState("");
-  const qc = useQueryClient();
 
-  const students = useQuery({
+  // Prefetch the student directory for the picker (result is read from the query cache).
+  useQuery({
     queryKey: ["finance-students-all", iid],
     queryFn: () => financeService.searchStudents(iid, ""),
   });
@@ -114,15 +114,15 @@ export function RefundsTab({
           <Button variant="outline" size="sm" onClick={() => openDrawer(r)}>View</Button>
           {r.status === "PENDING" ? (
             <>
-              <PermissionGate permission="finance.scholarships.manage">
+              <PermissionGate permission="finance.refunds.approve">
                 <Button variant="outline" size="sm" onClick={() => setAction({ kind: "approve", request: r })}>Approve</Button>
               </PermissionGate>
-              <PermissionGate permission="finance.scholarships.manage">
+              <PermissionGate permission="finance.refunds.approve">
                 <Button variant="outline" size="sm" className="text-rose-600" onClick={() => setAction({ kind: "reject", request: r })}>Reject</Button>
               </PermissionGate>
             </>
           ) : r.status === "APPROVED" ? (
-            <PermissionGate permission="finance.scholarships.manage">
+            <PermissionGate permission="finance.refunds.manage">
               <Button variant="outline" size="sm" onClick={() => setAction({ kind: "pay", request: r })}>Mark Paid</Button>
             </PermissionGate>
           ) : null}
@@ -171,12 +171,12 @@ export function RefundsTab({
           footer={
             drawer.id && drawer.status === "PENDING" ? (
               <div className="flex justify-end gap-2">
-                <PermissionGate permission="finance.scholarships.manage">
+                <PermissionGate permission="finance.refunds.approve">
                   <Button variant="outline" size="sm" onClick={() => setAction({ kind: "approve", request: drawer })}>
                     Approve
                   </Button>
                 </PermissionGate>
-                <PermissionGate permission="finance.scholarships.manage">
+                <PermissionGate permission="finance.refunds.approve">
                   <Button variant="outline" size="sm" className="text-rose-600" onClick={() => setAction({ kind: "reject", request: drawer })}>
                     Reject
                   </Button>
@@ -184,7 +184,7 @@ export function RefundsTab({
               </div>
             ) : drawer.id && drawer.status === "APPROVED" ? (
               <div className="flex justify-end gap-2">
-                <PermissionGate permission="finance.scholarships.manage">
+                <PermissionGate permission="finance.refunds.manage">
                   <Button variant="outline" size="sm" onClick={() => setAction({ kind: "pay", request: drawer })}>
                     Mark Paid
                   </Button>
@@ -295,5 +295,3 @@ function StudentPicker({ value, onChange }: { value: number; onChange: (s: Stude
     </Button>
   );
 }
-
-import { useState } from "react";

@@ -25,8 +25,8 @@ import {
  */
 export const CAMPUS_LANDING_ROUTE: Record<CampusRoleKey, string> = {
   ...DEFAULT_LANDING_ROUTE,
-  superadmin: "/institutions",
-  admin: "/institutions",
+  superadmin: "/institutions", // creates campuses, which only the /institutions page offers
+  admin: "/executive/dashboard",
 };
 
 export interface UsePermissionResult {

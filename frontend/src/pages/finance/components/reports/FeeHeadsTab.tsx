@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { financeService, type FeeHead } from "@/services/financeService";
-import { formatInr } from "../finance-helpers";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 
 export function FeeHeadsTab({
@@ -64,7 +63,6 @@ export function FeeHeadsTab({
       key: "is_recurring", header: "Recurring",
       render: (r) => <StatusBadge status={r.is_recurring ? "approved" : "neutral"} label={r.is_recurring ? "Yes" : "No"} />,
     },
-    { key: "created_at", header: "Created", render: (r) => r.created_at ? r.created_at.slice(0, 10) : "—" },
     {
       key: "actions", header: "",
       render: (r) => (
@@ -77,7 +75,7 @@ export function FeeHeadsTab({
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <h3 className="text-sm font-semibold text-ink-strong">Fee Heads Master Catalog</h3>
-        <Button size="sm" onClick={() => setDrawer({ id: 0, code: "", name: "", category: "OTHER", is_refundable: false, is_recurring: false, created_at: null } as FeeHead)}>
+        <Button size="sm" onClick={() => setDrawer({ id: 0, code: "", name: "", category: "OTHER", is_refundable: false, is_recurring: false } as FeeHead)}>
           + Add Fee Head
         </Button>
       </div>
@@ -182,19 +180,4 @@ export function FeeHeadsTab({
       ) : null}
     </div>
   );
-}
-
-import { useState } from "react";
-
-async function submitHead(this: { iid: number; newHead: typeof newHead; onChanged: () => void; setPending: (v: boolean) => void; toast: typeof toast }) {
-  try {
-    await financeService.createHead(this.iid, this.newHead);
-    this.toast.success("Fee head created");
-    this.setNewHead({ code: "", name: "", category: "OTHER", is_refundable: false, is_recurring: false });
-    this.onChanged();
-  } catch (e: unknown) {
-    this.toast.error((e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? "Creation failed");
-  } finally {
-    this.setPending(false);
-  }
 }

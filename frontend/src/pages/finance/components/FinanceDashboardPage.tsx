@@ -105,7 +105,7 @@ export function FinanceDashboardPage({ iid }: { iid: number }) {
     return [
       {
         label: "Total Collected",
-        value: formatCompact(totalCollected, { currency: "INR" }),
+        value: formatCompact(totalCollected),
         delta: `${collectionRate}% of billed`,
         deltaDirection: "up" as const,
         deltaTone: "good" as const,
