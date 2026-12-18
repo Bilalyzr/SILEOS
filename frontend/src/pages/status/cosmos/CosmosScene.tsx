@@ -10,7 +10,7 @@ import type { Palette } from "./field-engine";
 
 export interface CosmosSceneProps {
   /** The numerals the starlight forms: "404" or "503". */
-  code: "404" | "503";
+  code: "404" | "503" | "ERR";
   diagCode: string;
   eyebrow: string;
   /** "live" pulses the dot while reconnecting; "ok" is emerald; "plain" is steady. */

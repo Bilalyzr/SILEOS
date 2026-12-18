@@ -1,5 +1,8 @@
 import React from 'react'
 import { SiteDownPage } from '@/pages/status'
+import { isStaleChunkError, reloadForNewBuild } from '@/utils/stale-chunk'
+
+export { isStaleChunkError }
 
 interface AppErrorBoundaryProps {
   children: React.ReactNode
@@ -46,19 +49,6 @@ export function isNetworkError(error: Error): boolean {
 }
 
 /**
- * A deploy replaced the JS chunks while this tab was open: the in-memory app
- * still requests the old hashed filenames, the server answers with the HTML
- * fallback, and the browser rejects the module. The server is fine — one
- * reload pulls the new shell and fixes it. Detected and self-healed below.
- */
-const STALE_CHUNK_RE = /failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module/i
-const STALE_RELOADED_KEY = 'sf.stale-chunk-reloaded'
-
-export function isStaleChunkError(error: Error): boolean {
-  return STALE_CHUNK_RE.test(error?.message ?? '')
-}
-
-/**
  * App-wide error boundary. A render-time crash shows the SILEOS site-down page
  * (never a blank screen): network failures reconnect on their own, anything else
  * offers "Reload Workspace".
@@ -75,12 +65,7 @@ export class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, App
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error('Unhandled render error:', error, info?.componentStack)
-    // A deploy replaced the JS chunks while this tab was open: one reload pulls the new
-    // shell. The session flag prevents a loop if the new build is itself unreachable.
-    if (isStaleChunkError(error) && !sessionStorage.getItem(STALE_RELOADED_KEY)) {
-      sessionStorage.setItem(STALE_RELOADED_KEY, '1')
-      window.location.reload()
-    }
+    if (isStaleChunkError(error)) reloadForNewBuild()
   }
 
   componentDidUpdate(prev: AppErrorBoundaryProps) {
@@ -101,7 +86,7 @@ export class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, App
     if (!stale && error != null && isNetworkError(error)) {
       return <SiteDownPage mode="outage" healthUrl="/health" onRetry={this.handleReload} />
     }
-    return <SiteDownPage mode="unexpected-error" onRetry={this.handleReload} />
+    return <SiteDownPage mode="unexpected-error" onRetry={this.handleReload} errorDetail={error ? String(error.message || error).slice(0, 200) : undefined} />
   }
 }
 

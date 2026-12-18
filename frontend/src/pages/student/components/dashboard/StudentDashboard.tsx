@@ -13,8 +13,8 @@ import { ActionsCard } from "./ActionsCard";
 import { AttendanceBars } from "./AttendanceBars";
 import { ProgressTrend } from "./ProgressTrend";
 import { TodayCard } from "./TodayCard";
-import { attendanceBars, blueprintKpis, termTrend } from "./dashboard-helpers";
-import type { AssignmentRow, AttendanceRow, FeeAccounts, ProgressSnapshot, TodayPayload } from "./dashboard-types";
+import { attendanceBars, blueprintKpis, list, termTrend } from "./dashboard-helpers";
+import type { AssignmentRow, AttendanceRow, FeeAccounts, ProgressSnapshot, TodayAction, TodayNotice, TodayPayload, TodayScheduleItem } from "./dashboard-types";
 
 const root = (iid: number) => `/institutions/${iid}`;
 
@@ -34,11 +34,12 @@ export function StudentDashboard() {
   if (!hasPermission(role, "academics.timetable.view")) return <AccessDenied permission="academics.timetable.view" />;
 
   const d = today.data;
-  const bars = attendanceBars(Array.isArray(attendance.data) ? attendance.data : []);
+  const bars = attendanceBars(attendance.data);
   const trend = termTrend(progress.data);
   const name = d?.student?.first_name || account?.first_name || account?.display_name;
+  const actions = list<TodayAction>(d?.actions), schedule = list<TodayScheduleItem>(d?.schedule), notices = list<TodayNotice>(d?.notices);
   const errors = [["your day", today], ["attendance", attendance], ["progress", progress], ["assignments", assignments], ["fees", fees]] as const;
-  const kpis = blueprintKpis({ metrics: d?.metrics, attendance: Array.isArray(attendance.data) ? attendance.data : [], progress: progress.data, assignments: Array.isArray(assignments.data) ? assignments.data : [], fees: fees.data });
+  const kpis = blueprintKpis({ metrics: d?.metrics, attendance: attendance.data, progress: progress.data, assignments: assignments.data, fees: fees.data });
   return (
     <CampusWorkspaceShell role={role} institutionId={ws.institutionId} institutionName={ws.institutionName}>
       <div className="space-y-6 px-5 py-5">
@@ -58,8 +59,8 @@ export function StudentDashboard() {
           </ColSpan>
         </AnalyticsGrid>
         <div className="grid gap-6 lg:grid-cols-2">
-          <ActionsCard actions={d?.actions ?? []} />
-          <TodayCard schedule={d?.schedule ?? []} notices={d?.notices ?? []} />
+          <ActionsCard actions={actions} />
+          <TodayCard schedule={schedule} notices={notices} />
         </div>
       </div>
     </CampusWorkspaceShell>

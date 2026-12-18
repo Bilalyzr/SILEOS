@@ -30,6 +30,7 @@ if (typeof window !== "undefined") {
   });
 }
 
+installStaleChunkHandler();
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <HelmetProvider>
@@ -53,4 +54,5 @@ import "./styles/campus-glass.css";
 import "./styles/campus-growth.css";
 import "./styles/sunrise.css";
 import "./styles/sympho-editorial.css";
+import { installStaleChunkHandler } from "@/utils/stale-chunk";
 

@@ -2,10 +2,16 @@ import { lazy, Suspense, type ComponentType } from "react";
 import { PageGuide } from "./PageGuide";
 import { LearningPreferences } from "@/components/labs/LearningPreferences";
 import { InfinityTrace } from "@/components/loading/InfinityTrace";
+import { isStaleChunkError, reloadForNewBuild } from "@/utils/stale-chunk";
 
 /** Keep the surrounding navigation mounted while a route's code loads. */
 export function lazyPage(load: () => Promise<{ default: ComponentType<any> }>) {
-  const Page = lazy(load);
+  // A tab opened before a deploy asks for chunk files that no longer exist: reload once into the new
+  // build instead of crashing the page (the pending promise keeps the spinner up during the reload).
+  const Page = lazy(() => load().catch((error: unknown) => {
+    if (isStaleChunkError(error) && reloadForNewBuild()) return new Promise<never>(() => undefined);
+    throw error;
+  }));
   return function DeferredPage(props: any) {
     return (
       <div className="astra-route-page">

@@ -119,7 +119,8 @@ describe("app error boundary", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     render(<AppErrorBoundary><Boom /></AppErrorBoundary>);
     expect(screen.getByRole("button", { name: "Reload Workspace" })).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toMatch(/Status 503/);
+    expect(screen.getByRole("alert").textContent).toMatch(/could not be displayed/);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).not.toMatch(/breather/);
   });
   it("reconnects on its own for a network crash", () => {
     const Boom = () => { throw new Error("Network Error"); };
