@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { ProofField } from "./ProofField";
+import { ProofLink } from "./ProofLink";
 import { fmtDate, QueryBoundary, studentRoot } from "./student-ui";
 
 interface LeaveRequest {
@@ -21,15 +23,18 @@ interface LeaveRequest {
   status: string;
   reviewed_at: string | null;
   review_remark: string | null;
+  attachment_url?: string | null;
+  proof_file?: string | null;
 }
 
 const EMPTY = { leave_type: "MEDICAL", from_date: "", to_date: "", reason: "", attachment_url: "" };
 
-const COLUMNS: DataTableColumn<LeaveRequest>[] = [
+const columns = (institutionId: number): DataTableColumn<LeaveRequest>[] => [
   { key: "leave_type", header: "Type", render: (r) => <StatusBadge status={r.leave_type} label={r.leave_type.replace(/_/g, " ").toLowerCase()} /> },
   { key: "from_date", header: "From", render: (r) => fmtDate(r.from_date) },
   { key: "to_date", header: "To", render: (r) => fmtDate(r.to_date) },
   { key: "status", header: "Status", render: (r) => <StatusBadge status={r.status} /> },
+  { key: "proof_file", header: "Proof", render: (r) => <ProofLink institutionId={institutionId} proofFile={r.proof_file} link={r.attachment_url} /> },
   { key: "reviewed_at", header: "Reviewed", render: (r) => fmtDate(r.reviewed_at) },
   { key: "review_remark", header: "Remark", render: (r) => r.review_remark || "—" },
 ];
@@ -63,7 +68,7 @@ export function LeaveSection({ institutionId }: { institutionId: number }) {
           rows={Array.isArray(query.data) ? query.data : []}
           rowKey={(r) => r.id}
           emptyTitle="No leave requests"
-          columns={COLUMNS}
+          columns={columns(institutionId)}
         />
       </QueryBoundary>
       <DetailDrawer open={open} title="Apply leave / on-duty" onClose={() => setOpen(false)}>
@@ -99,11 +104,7 @@ export function LeaveSection({ institutionId }: { institutionId: number }) {
             <label className="mb-1 block text-sm font-medium text-ink-700">Reason</label>
             <Textarea value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} rows={3} required />
           </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-ink-700">Proof link (optional)</label>
-            <Input value={form.attachment_url} onChange={(e) => setForm({ ...form, attachment_url: e.target.value })} placeholder="https://..." />
-            <p className="mt-1 text-xs text-ink-500">Proof upload is not available to students yet. Upload the medical certificate or invitation to a shared drive and paste the link.</p>
-          </div>
+          <ProofField institutionId={institutionId} value={form.attachment_url} onChange={(attachment_url) => setForm({ ...form, attachment_url })} />
           {submit.isError && <p role="alert" className="text-sm text-rose-600">{errorMessage(submit.error, "Could not submit the request.")}</p>}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>

@@ -392,3 +392,24 @@ class StudentProfileStaffUpdate(StudentProfileSelfUpdate):
     guardian_relation: Optional[str] = Field(default=None, max_length=40)
     guardian_phone: Optional[str] = Field(default=None, max_length=30)
     guardian_verified: Optional[bool] = None
+
+
+class LibraryReservationCreate(BaseModel):
+    book_title: str = Field(min_length=2, max_length=200)
+    author: Optional[str] = Field(default=None, max_length=120)
+    note: Optional[str] = Field(default=None, max_length=500)
+
+
+class LibraryReservationReview(BaseModel):
+    status: str = Field(pattern="^(READY|REJECTED)$")
+    staff_note: Optional[str] = Field(default=None, max_length=500)
+
+
+class LibraryIssue(BaseModel):
+    """Library desk issues a book. Passing reservation_id marks that reservation FULFILLED."""
+    student_member_id: int
+    book_title: str = Field(min_length=2, max_length=200)
+    isbn: Optional[str] = Field(default=None, max_length=20)
+    author: Optional[str] = Field(default=None, max_length=120)
+    due_days: int = Field(default=14, ge=1, le=90)
+    reservation_id: Optional[int] = None

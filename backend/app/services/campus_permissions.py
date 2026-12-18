@@ -55,6 +55,7 @@ STUDENT = ("student",)
 # Hall-ticket eligibility: the student reads their own; fee staff check any student.
 STUDENT_OR_FEE = ("student", "owner", "admin", "finance")
 STAFF_FIN = STAFF + ("finance",)
+STUDENT_OR_STAFF = ("student",) + STAFF
 
 ALL_ROLES = ("owner", "admin", "manager", "teacher", "parent", "student", "finance", "warden", "transport")
 
@@ -63,6 +64,7 @@ AUDIENCES = {
     "STUDENT": STUDENT,
     "STUDENT_OR_FEE": STUDENT_OR_FEE,
     "STAFF_FIN": STAFF_FIN,
+    "STUDENT_OR_STAFF": STUDENT_OR_STAFF,
     "MANAGERS": MANAGERS,
     "ADMISSIONS_VIEW": ADMISSIONS_VIEW,
     "OPERATIONS": OPERATIONS,
@@ -83,6 +85,15 @@ AUDIENCES = {
 
 ENDPOINT_AUDIENCE = {
     # ---- Student domain (campus_student router; students see only their own rows) ----
+    ("GET", "/student/library/reservations"): "STUDENT",
+    ("POST", "/student/library/reservations"): "STUDENT",
+    ("GET", "/student/library/reservations/all"): "MANAGERS",
+    ("POST", "/student/library/reservations/{reservation_id}/cancel"): "STUDENT",
+    ("POST", "/student/library/reservations/{reservation_id}/review"): "MANAGERS",
+    ("POST", "/student/library/issue"): "MANAGERS",
+    ("POST", "/student/leave/proof"): "STUDENT",
+    ("GET", "/student/leave/proof/{name}"): "STUDENT_OR_STAFF",
+    ("GET", "/student/leave/all"): "STAFF",
     ("GET", "/student/timetable"): "STUDENT",
     ("POST", "/student/timetable"): "STAFF",
     ("GET", "/student/attendance"): "STUDENT",

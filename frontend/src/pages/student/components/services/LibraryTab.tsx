@@ -1,10 +1,11 @@
-/** The student's own library loans, from GET /institutions/{id}/student/library (read-only: returns are recorded at the library desk). */
+/** The student's library: their loans (returns are recorded at the library desk) and book reservations. */
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, BookOpen } from "lucide-react";
 import { api } from "@/api/axios";
 import { CampusOsError, CampusOsLoading, errorMessage, formatDate, formatMoney } from "@/components/institutions/CampusOsPrimitives";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { LibraryReservations } from "./LibraryReservations";
 
 interface Borrow {
   id: number;
@@ -38,7 +39,7 @@ export function LibraryTab({ iid }: { iid: number }) {
   const overdue = rows.filter((b) => !b.returned_at && Number.isFinite(Date.parse(b.due_at)) && Date.parse(b.due_at) < Date.now());
   const fines = rows.reduce((sum, b) => sum + (Number.isFinite(Number(b.fine_amount)) ? Number(b.fine_amount) : 0), 0);
   return (
-    <div className="space-y-3">
+    <div className="space-y-6">
       {overdue.length > 0 || fines > 0 ? (
         <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
           <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
@@ -51,6 +52,7 @@ export function LibraryTab({ iid }: { iid: number }) {
       ) : null}
       <p className="flex items-center gap-2 text-sm text-ink-600"><BookOpen size={16} aria-hidden="true" /> Books issued to you. Returns are recorded at the library desk.</p>
       <DataTable<Borrow> rows={rows} rowKey={(b) => b.id} columns={COLUMNS} emptyTitle="No library loans" emptyDescription="Books issued to you will appear here." />
+      <LibraryReservations iid={iid} />
     </div>
   );
 }

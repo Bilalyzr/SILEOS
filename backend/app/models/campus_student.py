@@ -550,3 +550,24 @@ class StudentProfileRecord(Base):
     __table_args__ = (
         UniqueConstraint("institution_id", "student_member_id", name="uq_student_profile_record"),
     )
+
+
+class StudentLibraryReservation(Base):
+    """A student's request to reserve a book. The library desk marks it READY, or issues the book."""
+    __tablename__ = "student_library_reservations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    institution_id = Column(Integer, ForeignKey("institutions.id"), nullable=False, index=True)
+    student_member_id = Column(Integer, ForeignKey("institution_members.id"), nullable=False, index=True)
+    book_title = Column(String(200), nullable=False)
+    author = Column(String(120), nullable=True)
+    note = Column(String(500), nullable=True)
+    status = Column(String(20), nullable=False, default="PENDING")  # PENDING, READY, FULFILLED, REJECTED, CANCELLED
+    staff_note = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    handled_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    handled_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index("ix_library_reservation_student", "institution_id", "student_member_id", "status"),
+    )

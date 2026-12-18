@@ -297,6 +297,10 @@ def create_leave_request(
     """Create a leave request for the authenticated student."""
     institution, member = institution_svc.scope(db, institution_id, user, ("student",))
     from app.models.campus_student import StudentLeaveRequest, LeaveType, LeaveStatus
+    from app.services.campus_student_proofs import check_attachment
+    if data["to_date"] < data["from_date"]:
+        raise HTTPException(422, "The end date is before the start date.")
+    attachment = check_attachment(db, institution.id, member.id, data.get("attachment_url"))
     
     leave = StudentLeaveRequest(
         institution_id=institution.id,
@@ -305,7 +309,7 @@ def create_leave_request(
         from_date=data["from_date"],
         to_date=data["to_date"],
         reason=data.get("reason", ""),
-        attachment_url=data.get("attachment_url"),
+        attachment_url=attachment,
     )
     db.add(leave)
     institution_svc.save(db)
@@ -334,7 +338,8 @@ def list_leave_requests(
             "from_date": r.from_date.isoformat(),
             "to_date": r.to_date.isoformat(),
             "reason": r.reason,
-            "attachment_url": r.attachment_url,
+            "attachment_url": r.attachment_url if (r.attachment_url or "").startswith("https://") else None,
+            "proof_file": r.attachment_url[6:] if (r.attachment_url or "").startswith("proof:") else None,
             "status": r.status.value,
             "reviewed_by": r.reviewed_by,
             "review_remark": r.review_remark,
