@@ -170,7 +170,8 @@ const LinkedInCallbackPage = lazyPage(() =>
 );
 import { Toaster } from "react-hot-toast";
 import ScrollToTop from "@/components/common/scroll-to-top";
-import { ErrorBoundary } from "@/components/common/ErrorBoundary";
+import { AppErrorBoundary } from "@/components/common/AppErrorBoundary";
+import { OutageGate } from "@/pages/status";
 import { usePageViewTracker } from "@/hooks/use-page-view-tracker";
 
 // Pages
@@ -272,6 +273,15 @@ const AboutPage = lazyPage(() =>
 );
 const ContactPage = lazyPage(() =>
   import("@/pages/Contact").then((m) => ({ default: m.ContactPage })),
+);
+const Status503Preview = lazyPage(() =>
+  import("@/pages/status-preview").then((m) => ({ default: m.Status503Preview })),
+);
+const Status404Preview = lazyPage(() =>
+  import("@/pages/status-preview").then((m) => ({ default: m.Status404Preview })),
+);
+const ServerDownPage = lazyPage(() =>
+  import("@/pages/server-down").then((m) => ({ default: m.ServerDownPage })),
 );
 const NotFoundPage = lazyPage(() =>
   import("@/pages/not-found").then((m) => ({ default: m.NotFoundPage })),
@@ -798,13 +808,14 @@ function SpocDashboardGuard({ children }: { children: React.ReactNode }) {
  */
 function RouteErrorBoundary({ children }: { children: React.ReactNode }) {
   const location = useLocation();
-  return <ErrorBoundary resetKey={location.pathname}>{children}</ErrorBoundary>;
+  return <AppErrorBoundary resetKey={location.pathname}>{children}</AppErrorBoundary>;
 }
 
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <ErrorBoundary>
+      <AppErrorBoundary>
+        <OutageGate healthEndpoint="/health">
         <Router>
           <AuthProvider>
             <StudentLiveProvider><CartProvider>
@@ -2807,14 +2818,10 @@ function App() {
                         />
 
                         {/* 404 Route */}
-                        <Route
-                          path="*"
-                          element={
-                            <MainLayout>
-                              <NotFoundPage />
-                            </MainLayout>
-                          }
-                        />
+                        <Route path="/server-down" element={<ServerDownPage />} />
+                        <Route path="/status/503-preview" element={<Status503Preview />} />
+                        <Route path="/status/404-preview" element={<Status404Preview />} />
+                        <Route path="*" element={<NotFoundPage />} />
                       </Routes>
                     </RouteErrorBoundary>
 
@@ -2848,7 +2855,8 @@ function App() {
             </CartProvider></StudentLiveProvider>
           </AuthProvider>
         </Router>
-      </ErrorBoundary>
+        </OutageGate>
+      </AppErrorBoundary>
     </QueryClientProvider>
   );
 }
