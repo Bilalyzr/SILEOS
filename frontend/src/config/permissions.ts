@@ -31,6 +31,8 @@ export const CAMPUS_MODULES = [
   'hostel',
   'transport',
   'administration',
+  'services',
+  'profile',
 ] as const;
 
 export type CampusModule = (typeof CAMPUS_MODULES)[number];
@@ -330,7 +332,7 @@ const CAMP_STUDENT: readonly PermissionKey[] = (
     'transport.boarding.view',
     'resources.library.view',
     'services.requests.view',
-    'profile.view',
+    'profile.view.view',
   ] as PermissionKey[]
 ).sort();
 

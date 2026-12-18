@@ -297,6 +297,7 @@ class StudentLibraryBorrowOut(BaseModel):
 
 # Request Models
 class TimetableSlotCreate(BaseModel):
+    student_member_id: int
     day_of_week: int = Field(ge=0, le=6)  # 0=Mon ... 6=Sun
     period_no: int = Field(gt=0)
     start_time: str  # HH:MM
@@ -340,8 +341,9 @@ class ServiceRequestUpdate(BaseModel):
 
 
 class LibraryBorrowReturn(BaseModel):
-    returned_at: date
-    fine_amount: Optional[float] = 0
+    """Library-desk staff only. The return date is today and the fine is computed
+    on the server from the overdue days and this per-day rate."""
+    fine_per_day: Optional[float] = Field(default=0, ge=0, le=1000)
 
 
 # Query Parameters
@@ -358,3 +360,35 @@ class AssignmentQueryParams(BaseModel):
     status: Optional[str] = None
     limit: int = Field(default=50, le=200)
     offset: int = 0
+
+class ExamReevalCreate(BaseModel):
+    exam_id: int
+    subject: str = Field(min_length=1, max_length=160)
+    reason: str = Field(min_length=3, max_length=2000)
+
+
+class ExamReevalReview(BaseModel):
+    status: str = Field(pattern="^(APPROVED|REJECTED|COMPLETED)$")
+    fee_amount: Optional[float] = Field(default=None, ge=0)
+    staff_note: Optional[str] = Field(default=None, max_length=2000)
+
+
+class StudentProfileSelfUpdate(BaseModel):
+    """What the student may change themselves."""
+    phone: Optional[str] = Field(default=None, max_length=30)
+    address: Optional[str] = Field(default=None, max_length=1000)
+    emergency_contact: Optional[str] = Field(default=None, max_length=120)
+    notify_email: Optional[bool] = None
+    notify_sms: Optional[bool] = None
+    notify_push: Optional[bool] = None
+
+
+class StudentProfileStaffUpdate(StudentProfileSelfUpdate):
+    """Verified master-record fields, written by campus staff."""
+    date_of_birth: Optional[date] = None
+    blood_group: Optional[str] = Field(default=None, max_length=8)
+    medical_notes: Optional[str] = Field(default=None, max_length=2000)
+    guardian_name: Optional[str] = Field(default=None, max_length=120)
+    guardian_relation: Optional[str] = Field(default=None, max_length=40)
+    guardian_phone: Optional[str] = Field(default=None, max_length=30)
+    guardian_verified: Optional[bool] = None

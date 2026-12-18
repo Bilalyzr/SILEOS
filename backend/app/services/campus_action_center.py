@@ -202,7 +202,6 @@ def today(db, institution_id, user):
     # Get student member for student role
     student_member = None
     if actor.role == "student":
-        from app.models.institution import InstitutionMember
         student_member = db.query(InstitutionMember).filter_by(
             institution_id=institution_id,
             user_id=actor.id,
@@ -598,7 +597,7 @@ def today(db, institution_id, user):
             for item in announcements[:5]
         ],
         "student": {
-            "first_name": student_member.user.first_name if student_member else None,
+            "first_name": getattr(user, "first_name", None) if student_member else None,
         } if student_member else None,
     }
 

@@ -25,10 +25,12 @@ import {
   Megaphone,
   GraduationCap,
   Eye,
+  FileText,
   Layers,
   ScrollText,
   ShieldCheck,
   UserCheck,
+  User,
   UserPlus,
   LayoutDashboard,
   Users,
@@ -262,7 +264,7 @@ export const STUDENT_PORTAL_BRANCH: readonly CampusNavNode[] = [
   { key: 'student-fees', label: 'My Fees', icon: WalletCards, route: '/student/fees', permission: 'finance.fees.view' },
   { key: 'student-services', label: 'Campus Services', icon: BedDouble, route: '/student/services', permission: 'hostel.gatepass.view' },
   { key: 'student-requests', label: 'Notices & Requests', icon: FileText, route: '/student/requests', permission: 'services.requests.view' },
-  { key: 'student-profile', label: 'My Profile', icon: User, route: '/student/profile', permission: 'profile.view' },
+  { key: 'student-profile', label: 'My Profile', icon: User, route: '/student/profile', permission: 'profile.view.view' },
 ];
 
 /** Branches visible to a role: the role must hold at least one item's permission. */

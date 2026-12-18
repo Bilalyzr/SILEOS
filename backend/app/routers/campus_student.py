@@ -5,7 +5,7 @@ Notices, Certificates, Library — strictly self-scoped per student.
 from datetime import date, datetime
 from typing import Optional, List
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -16,8 +16,10 @@ from app.schemas.campus_student import (
     LeaveRequestUpdate,
     AssignmentSubmissionCreate,
     AssignmentSubmissionGrade,
-    ReevaluationRequestCreate,
-    ReevaluationRequestUpdate,
+    ExamReevalCreate,
+    ExamReevalReview,
+    StudentProfileSelfUpdate,
+    StudentProfileStaffUpdate,
     StudentServiceRequestCreate,
     ServiceRequestUpdate,
     LibraryBorrowReturn,
@@ -25,6 +27,7 @@ from app.schemas.campus_student import (
     AssignmentQueryParams,
 )
 from app.services import campus_student as engine
+from app.services import campus_student_extras as extras
 from app.services import institution_service as institution_svc
 from app.services.auth_service import AuthService
 
@@ -162,8 +165,8 @@ def create_campus_assignment(
     db: Session = Depends(get_db),
     user=Current,
 ):
-    """Create a campus assignment (admin/finance only)."""
-    institution, _ = institution_svc.scope(db, institution_id, user, ("owner", "admin", "finance", "camp_finance"))
+    """Create a campus assignment (owner, admin, teacher)."""
+    institution, _ = institution_svc.scope(db, institution_id, user, ("owner", "admin", "teacher"))
     return engine.create_campus_assignment(db, institution_id, user, data)
 
 
@@ -230,14 +233,14 @@ def get_hall_ticket_status(
     """Get hall ticket eligibility status (dual gate: attendance + finance).
     Student can only see their own. Admin/Finance can check any student.
     """
-    if student_member_id is not None:
-        # Admin/Finance checking for a specific student
-        institution, _ = institution_svc.scope(db, institution_id, user, ("owner", "admin", "finance", "camp_finance"))
-        target_member_id = student_member_id
-    else:
-        # Student checking their own
-        institution, member = engine._student_scope(db, institution_id, user)
+    institution, member = institution_svc.scope(db, institution_id, user, ("student", "owner", "admin", "finance"))
+    if member.role == "student":
+        # Students only ever see their own ticket status.
         target_member_id = member.id
+    elif student_member_id is None:
+        raise HTTPException(422, "student_member_id is required.")
+    else:
+        target_member_id = student_member_id
     return engine.get_hall_ticket_status(db, institution_id, target_member_id, exam_cycle_id)
 
 
@@ -294,7 +297,7 @@ def mark_notice_read(
 ):
     """Mark a notice as read."""
     institution, member = engine._student_scope(db, institution_id, user)
-    return engine.mark_notice_read(db, institution_id, member, notice_id)
+    return engine.mark_notice_read(db, institution_id, user, notice_id)
 
 
 # =====================================================================
@@ -359,9 +362,8 @@ def return_library_book(
     db: Session = Depends(get_db),
     user=Current,
 ):
-    """Return a library book."""
-    institution, member = engine._student_scope(db, institution_id, user)
-    return engine.return_library_book(db, institution_id, member.id, borrow_id, data.model_dump())
+    """Record a book return (library-desk staff; the server sets the date and fine)."""
+    return engine.return_library_book(db, institution_id, user, borrow_id, data.model_dump())
 
 
 # =====================================================================
@@ -377,7 +379,70 @@ def get_student_dashboard(
 ):
     """Aggregated student dashboard data."""
     institution, member = engine._student_scope(db, institution_id, user)
-    return engine.get_student_dashboard(db, institution_id, member, days)
+    return engine.get_student_dashboard(db, institution_id, user, days)
+
+
+# =====================================================================
+# Re-evaluation requests
+# =====================================================================
+
+@router.post("/{institution_id}/student/reevaluation-requests", status_code=status.HTTP_201_CREATED)
+def create_reevaluation_request(
+    institution_id: int, data: ExamReevalCreate, db: Session = Depends(get_db), user=Current,
+):
+    return extras.create_reeval(db, institution_id, user, data.model_dump())
+
+
+@router.get("/{institution_id}/student/reevaluation-requests")
+def list_my_reevaluation_requests(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return extras.list_my_reevals(db, institution_id, user)
+
+
+@router.get("/{institution_id}/student/reevaluation-requests/all")
+def list_all_reevaluation_requests(
+    institution_id: int, status: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db), user=Current,
+):
+    return extras.list_all_reevals(db, institution_id, user, status)
+
+
+@router.post("/{institution_id}/student/reevaluation-requests/{reeval_id}/review")
+def review_reevaluation_request(
+    institution_id: int, reeval_id: int, data: ExamReevalReview,
+    db: Session = Depends(get_db), user=Current,
+):
+    return extras.review_reeval(db, institution_id, user, reeval_id, data.model_dump())
+
+
+# =====================================================================
+# Student profile
+# =====================================================================
+
+@router.get("/{institution_id}/student/profile")
+def get_my_profile(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return extras.get_my_profile(db, institution_id, user)
+
+
+@router.put("/{institution_id}/student/profile")
+def update_my_profile(
+    institution_id: int, data: StudentProfileSelfUpdate, db: Session = Depends(get_db), user=Current,
+):
+    return extras.update_my_profile(db, institution_id, user, data.model_dump(exclude_unset=True))
+
+
+@router.get("/{institution_id}/student/profile/{member_id}")
+def get_student_profile(institution_id: int, member_id: int, db: Session = Depends(get_db), user=Current):
+    return extras.get_student_profile_for_staff(db, institution_id, user, member_id)
+
+
+@router.put("/{institution_id}/student/profile/{member_id}")
+def update_student_profile(
+    institution_id: int, member_id: int, data: StudentProfileStaffUpdate,
+    db: Session = Depends(get_db), user=Current,
+):
+    return extras.update_student_profile_for_staff(
+        db, institution_id, user, member_id, data.model_dump(exclude_unset=True)
+    )
 
 
 # =====================================================================

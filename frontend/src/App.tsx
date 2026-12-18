@@ -64,6 +64,8 @@ const StudentCourses = lazyPage(() => import("@/pages/campus/StudentPortalPages"
 const StudentExams = lazyPage(() => import("@/pages/campus/StudentPortalPages").then((m) => ({ default: m.StudentExams })));
 const StudentProgress = lazyPage(() => import("@/pages/campus/StudentPortalPages").then((m) => ({ default: m.StudentProgress })));
 const StudentFees = lazyPage(() => import("@/pages/campus/StudentPortalPages").then((m) => ({ default: m.StudentFees })));
+const StudentRequests = lazyPage(() => import("@/pages/campus/StudentPortalPages").then((m) => ({ default: m.StudentRequests })));
+const StudentProfile = lazyPage(() => import("@/pages/campus/StudentPortalPages").then((m) => ({ default: m.StudentProfile })));
 const StudentServices = lazyPage(() => import("@/pages/campus/StudentPortalPages").then((m) => ({ default: m.StudentServices })));
 // Phase 4: admin core workspaces.
 const AdmissionsDashboard = lazyPage(() => import("@/pages/campus/AdmissionsWorkspace").then((m) => ({ default: m.AdmissionsDashboard })));
@@ -1431,6 +1433,8 @@ function App() {
                         <Route path="/student/exams" element={<CampusRoute><RbacProtectedRoute requiredPermission="exams.schedule.view"><StudentExams /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/student/progress" element={<CampusRoute><RbacProtectedRoute requiredPermission="progress.growth.view"><StudentProgress /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/student/fees" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.fees.view"><StudentFees /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/student/requests" element={<CampusRoute><RbacProtectedRoute requiredPermission="services.requests.view"><StudentRequests /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/student/profile" element={<CampusRoute><RbacProtectedRoute requiredPermission="profile.view.view"><StudentProfile /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/student/services" element={<CampusRoute><RbacProtectedRoute requiredPermission="hostel.gatepass.view"><StudentServices /></RbacProtectedRoute></CampusRoute>} />
                         {/* Phase 4: admin core workspaces. */}
                         <Route path="/admissions" element={<Navigate to="/admissions/dashboard" replace />} />

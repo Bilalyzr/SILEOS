@@ -51,11 +51,18 @@ SERVICE_ROLES = ("finance", "warden", "transport")
 ADMISSIONS_VIEW = MANAGERS + ("finance",)  # finance reads admissions for fee handoff
 CAMP_ID_CREATORS = ("owner", "admin", "teacher", "parent")
 OWNER = ("owner",)
+STUDENT = ("student",)
+# Hall-ticket eligibility: the student reads their own; fee staff check any student.
+STUDENT_OR_FEE = ("student", "owner", "admin", "finance")
+STAFF_FIN = STAFF + ("finance",)
 
 ALL_ROLES = ("owner", "admin", "manager", "teacher", "parent", "student", "finance", "warden", "transport")
 
 AUDIENCES = {
     "OWNER": OWNER,
+    "STUDENT": STUDENT,
+    "STUDENT_OR_FEE": STUDENT_OR_FEE,
+    "STAFF_FIN": STAFF_FIN,
     "MANAGERS": MANAGERS,
     "ADMISSIONS_VIEW": ADMISSIONS_VIEW,
     "OPERATIONS": OPERATIONS,
@@ -75,6 +82,40 @@ AUDIENCES = {
 }
 
 ENDPOINT_AUDIENCE = {
+    # ---- Student domain (campus_student router; students see only their own rows) ----
+    ("GET", "/student/timetable"): "STUDENT",
+    ("POST", "/student/timetable"): "STAFF",
+    ("GET", "/student/attendance"): "STUDENT",
+    ("POST", "/student/attendance/recalculate"): "STAFF",
+    ("GET", "/student/leave"): "STUDENT",
+    ("POST", "/student/leave"): "STUDENT",
+    ("POST", "/student/leave/{leave_id}/review"): "STAFF",
+    ("GET", "/student/courses"): "STUDENT",
+    ("GET", "/student/courses/{course_id}/materials"): "STUDENT",
+    ("POST", "/campus-assignments"): "STAFF",
+    ("GET", "/student/assignments"): "STUDENT",
+    ("POST", "/student/assignments/{assignment_id}/submit"): "STUDENT",
+    ("POST", "/student/assignments/{assignment_id}/grade"): "STAFF",
+    ("GET", "/student/exams"): "STUDENT",
+    ("GET", "/student/hall-ticket/{exam_cycle_id}"): "STUDENT_OR_FEE",
+    ("GET", "/student/results"): "STUDENT",
+    ("GET", "/student/progress"): "STUDENT",
+    ("GET", "/student/notices"): "STUDENT",
+    ("POST", "/student/notices/{notice_id}/read"): "STUDENT",
+    ("GET", "/student/service-requests"): "STUDENT",
+    ("POST", "/student/service-requests"): "STUDENT",
+    ("POST", "/student/service-requests/{request_id}/review"): "MANAGERS",
+    ("GET", "/student/library"): "STUDENT",
+    ("POST", "/student/library/{borrow_id}/return"): "MANAGERS",
+    ("GET", "/student/dashboard"): "STUDENT",
+    ("GET", "/student/reevaluation-requests"): "STUDENT",
+    ("POST", "/student/reevaluation-requests"): "STUDENT",
+    ("GET", "/student/reevaluation-requests/all"): "STAFF_FIN",
+    ("POST", "/student/reevaluation-requests/{reeval_id}/review"): "MANAGERS",
+    ("GET", "/student/profile"): "STUDENT",
+    ("PUT", "/student/profile"): "STUDENT",
+    ("GET", "/student/profile/{member_id}"): "STAFF",
+    ("PUT", "/student/profile/{member_id}"): "MANAGERS",
     ("GET", "/"): "ANY_MEMBER",  # institutions.overview
     ("PATCH", "/"): "MANAGERS",  # institutions.update
     ("POST", "/invitations"): "OPERATIONS",  # institutions.invite

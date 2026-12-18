@@ -482,3 +482,71 @@ class StudentLibraryBorrow(Base):
         Index("ix_library_borrow_student_status", "institution_id", "student_member_id", "status"),
         Index("ix_library_borrow_dates", "institution_id", "issued_at", "due_at"),
     )
+
+class StudentNoticeRead(Base):
+    """Per-student read state for a campus notice (one row per student per notice)."""
+    __tablename__ = "student_notice_reads"
+
+    id = Column(Integer, primary_key=True, index=True)
+    institution_id = Column(Integer, ForeignKey("institutions.id"), nullable=False, index=True)
+    notice_id = Column(Integer, ForeignKey("campus_notices.id", ondelete="CASCADE"), nullable=False, index=True)
+    student_member_id = Column(Integer, ForeignKey("institution_members.id"), nullable=False, index=True)
+    read_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("notice_id", "student_member_id", name="uq_student_notice_read"),
+    )
+
+
+class ExamReevalRequest(Base):
+    """A student's re-evaluation request for one subject of a published exam."""
+    __tablename__ = "exam_reeval_requests"
+
+    id = Column(Integer, primary_key=True, index=True)
+    institution_id = Column(Integer, ForeignKey("institutions.id"), nullable=False, index=True)
+    student_member_id = Column(Integer, ForeignKey("institution_members.id"), nullable=False, index=True)
+    exam_id = Column(Integer, nullable=False, index=True)
+    subject = Column(String(160), nullable=False)
+    reason = Column(Text, nullable=False)
+    status = Column(String(20), nullable=False, default="PENDING")  # PENDING, APPROVED, REJECTED, COMPLETED
+    fee_amount = Column(MONEY, nullable=True)
+    staff_note = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    reviewed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    __table_args__ = (
+        Index("ix_exam_reeval_student", "institution_id", "student_member_id", "status"),
+    )
+
+
+class StudentProfileRecord(Base):
+    """Master-record extras for a student: guardian, medical and preference data.
+
+    Guardian and medical fields are written by campus staff (verified records);
+    the student may only update contact and notification preferences.
+    """
+    __tablename__ = "student_profile_records"
+
+    id = Column(Integer, primary_key=True, index=True)
+    institution_id = Column(Integer, ForeignKey("institutions.id"), nullable=False, index=True)
+    student_member_id = Column(Integer, ForeignKey("institution_members.id"), nullable=False, index=True)
+
+    phone = Column(String(30), nullable=False, default="")
+    address = Column(Text, nullable=False, default="")
+    date_of_birth = Column(Date, nullable=True)
+    blood_group = Column(String(8), nullable=False, default="")
+    medical_notes = Column(Text, nullable=False, default="")
+    guardian_name = Column(String(120), nullable=False, default="")
+    guardian_relation = Column(String(40), nullable=False, default="")
+    guardian_phone = Column(String(30), nullable=False, default="")
+    guardian_verified = Column(Boolean, nullable=False, default=False)
+    emergency_contact = Column(String(120), nullable=False, default="")
+    notify_email = Column(Boolean, nullable=False, default=True)
+    notify_sms = Column(Boolean, nullable=False, default=False)
+    notify_push = Column(Boolean, nullable=False, default=True)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("institution_id", "student_member_id", name="uq_student_profile_record"),
+    )

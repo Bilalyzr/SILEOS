@@ -84,7 +84,7 @@ def _headers(client, user):
 def _issue_assignment(client, w, course_id=1, due=None) -> dict:
     r = client.post(
         f"{ROOT}/{w['inst'].id}/campus-assignments",
-        headers=_headers(client, w["finance"]),  # finance can create
+        headers=_headers(client, w["teacher"]),  # teachers publish assignments
         json={
             "course_id": course_id,
             "title": "HW 1",
@@ -95,7 +95,26 @@ def _issue_assignment(client, w, course_id=1, due=None) -> dict:
         },
     )
     assert r.status_code == 201, r.text
+    _enrol_students(db_session(w), w, course_id)
     return r.json()
+
+
+def db_session(w):
+    from sqlalchemy.orm import object_session
+    return object_session(w["inst"])
+
+
+def _enrol_students(db, w, course_id):
+    """A student can only submit to assignments of a course they are enrolled in."""
+    members = db.query(InstitutionMember).filter_by(institution_id=w["inst"].id, role="student").all()
+    for m in members:
+        if not db.query(EnrolledCourse).filter_by(institution_id=w["inst"].id, student_member_id=m.id, course_id=course_id).first():
+            db.add(EnrolledCourse(
+                institution_id=w["inst"].id, student_member_id=m.id, course_id=course_id,
+                course_code=f"C{course_id}", title="Course", credits=3, faculty_name="Faculty",
+                enrollment_date=date.today(),
+            ))
+    db.commit()
 
 
 # ------------------------------------------------------------ anti-IDOR
@@ -187,7 +206,7 @@ def test_attendance_calculation_and_at_risk_flag(client, db, student_world):
 
     r = client.post(
         f"{ROOT}/{w['inst'].id}/student/attendance/recalculate",
-        headers=_headers(client, w["finance"]),
+        headers=_headers(client, w["teacher"]),
         json={"student_member_id": w["student"].id, "course_id": None},
     )
     assert r.status_code == 200, r.text
@@ -215,7 +234,7 @@ def test_attendance_recovery_calculation(client, db, student_world):
 
     r = client.post(
         f"{ROOT}/{w['inst'].id}/student/attendance/recalculate",
-        headers=_headers(client, w["finance"]),
+        headers=_headers(client, w["teacher"]),
         json={"student_member_id": w["student"].id},
     )
     assert r.status_code == 200
@@ -378,34 +397,15 @@ def test_rbac_student_only_access(client, db, student_world):
 
 def test_rbac_finance_403_teacher_can_access(client, db, student_world):
     w = student_world
-    # Finance can create campus assignments
-    r = client.post(
-        f"{ROOT}/{w['inst'].id}/campus-assignments",
-        headers=_headers(client, w["finance"]),
-        json={
-            "course_id": 1,
-            "title": "Test HW",
-            "instructions": "Do it",
-            "due_at": (date.today() + timedelta(days=7)).isoformat(),
-            "max_marks": 100,
-            "allow_late": False,
-        },
-    )
-    assert r.status_code == 201, f"Finance cannot create assignment: {r.status_code} {r.text}"
-    # Teacher cannot create campus assignments (only admin/finance)
-    r = client.post(
-        f"{ROOT}/{w['inst'].id}/campus-assignments",
-        headers=_headers(client, w["teacher"]),
-        json={
-            "course_id": 1,
-            "title": "Test HW",
-            "instructions": "Do it",
-            "due_at": (date.today() + timedelta(days=7)).isoformat(),
-            "max_marks": 100,
-            "allow_late": False,
-        },
-    )
-    assert r.status_code == 403, f"Teacher should not create assignments: {r.status_code}"
+    body = {
+        "course_id": 1, "title": "Test HW", "instructions": "Do it",
+        "due_at": (date.today() + timedelta(days=7)).isoformat(), "max_marks": 100, "allow_late": False,
+    }
+    url = f"{ROOT}/{w['inst'].id}/campus-assignments"
+    # Teachers publish assignments; finance and students may not.
+    assert client.post(url, headers=_headers(client, w["teacher"]), json=body).status_code == 201
+    assert client.post(url, headers=_headers(client, w["finance"]), json=body).status_code == 403
+    assert client.post(url, headers=_headers(client, w["student"]), json=body).status_code == 403
 
 
 def test_rbac_admin_can_approve_leave(client, db, student_world):
