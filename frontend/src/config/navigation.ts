@@ -255,12 +255,14 @@ export const TEACHER_PORTAL_BRANCH: readonly CampusNavNode[] = [
 /** The Student Portal: a student's own campus day. */
 export const STUDENT_PORTAL_BRANCH: readonly CampusNavNode[] = [
   { key: 'student-dashboard', label: 'Dashboard', icon: LayoutDashboard, route: '/student/dashboard', permission: 'academics.timetable.view' },
-  { key: 'student-academics', label: 'My academics', icon: CalendarDays, route: '/student/academics', permission: 'academics.timetable.view' },
-  { key: 'student-courses', label: 'My courses', icon: BookOpen, route: '/student/courses', permission: 'courses.courses.view' },
-  { key: 'student-exams', label: 'Exams & results', icon: ClipboardList, route: '/student/exams', permission: 'exams.schedule.view' },
-  { key: 'student-progress', label: 'My progress', icon: BarChart3, route: '/student/progress', permission: 'progress.progress.view' },
-  { key: 'student-fees', label: 'My fees', icon: WalletCards, route: '/student/fees', permission: 'finance.fees.view' },
-  { key: 'student-services', label: 'My services', icon: BedDouble, route: '/student/services', permission: 'hostel.gatepass.view' },
+  { key: 'student-academics', label: 'Timetable & Attendance', icon: CalendarDays, route: '/student/academics', permission: 'academics.timetable.view' },
+  { key: 'student-courses', label: 'Courses & Assignments', icon: BookOpen, route: '/student/courses', permission: 'courses.courses.view' },
+  { key: 'student-exams', label: 'Exams & Results', icon: ClipboardList, route: '/student/exams', permission: 'exams.schedule.view' },
+  { key: 'student-progress', label: 'My Progress', icon: BarChart3, route: '/student/progress', permission: 'progress.progress.view' },
+  { key: 'student-fees', label: 'My Fees', icon: WalletCards, route: '/student/fees', permission: 'finance.fees.view' },
+  { key: 'student-services', label: 'Campus Services', icon: BedDouble, route: '/student/services', permission: 'hostel.gatepass.view' },
+  { key: 'student-requests', label: 'Notices & Requests', icon: FileText, route: '/student/requests', permission: 'services.requests.view' },
+  { key: 'student-profile', label: 'My Profile', icon: User, route: '/student/profile', permission: 'profile.view' },
 ];
 
 /** Branches visible to a role: the role must hold at least one item's permission. */

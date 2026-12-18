@@ -160,6 +160,12 @@ const MODULE_PAGES: Record<CampusModule, PermissionSpec> = {
     maintenance: ['view', 'manage'],
     riderfees: ['badge'], // read-only allocated rider/bus fee badge for non-finance roles
   },
+  services: {
+    requests: ['view', 'manage'],
+  },
+  profile: {
+    view: ['view', 'edit'],
+  },
   administration: {
     plan: ['view', 'manage'],
     trust: ['view', 'manage'],
@@ -323,6 +329,8 @@ const CAMP_STUDENT: readonly PermissionKey[] = (
     'hostel.gatepass.view', 'hostel.gatepass.request',
     'transport.boarding.view',
     'resources.library.view',
+    'services.requests.view',
+    'profile.view',
   ] as PermissionKey[]
 ).sort();
 
