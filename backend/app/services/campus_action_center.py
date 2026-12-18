@@ -199,6 +199,17 @@ def today(db, institution_id, user):
     batch_ids = _member_batch_ids(db, actor.id)
     base = f"/institutions/{institution_id}"
 
+    # Get student member for student role
+    student_member = None
+    if actor.role == "student":
+        from app.models.institution import InstitutionMember
+        student_member = db.query(InstitutionMember).filter_by(
+            institution_id=institution_id,
+            user_id=actor.id,
+            role="student",
+            status="active"
+        ).first()
+
     event_query = db.query(CampusEvent).filter(
         CampusEvent.institution_id == institution_id,
         CampusEvent.starts_at >= day_start,
@@ -586,6 +597,9 @@ def today(db, institution_id, user):
             }
             for item in announcements[:5]
         ],
+        "student": {
+            "first_name": student_member.user.first_name if student_member else None,
+        } if student_member else None,
     }
 
 
