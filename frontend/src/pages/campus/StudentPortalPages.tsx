@@ -17,6 +17,10 @@ import { StudentAcademics } from "@/pages/student/components/academics/StudentAc
 import { StudentCourses } from "@/pages/student/components/courses/StudentCourses";
 import { StudentExams } from "@/pages/student/components/exams/StudentExams";
 import { StudentProgress } from "@/pages/student/components/progress/StudentProgress";
+import { StudentFees } from "@/pages/student/components/fees/StudentFees";
+import { StudentServices } from "@/pages/student/components/services/StudentServices";
+import { StudentRequests } from "@/pages/student/components/requests/StudentRequests";
+import { StudentProfile } from "@/pages/student/components/profile/StudentProfile";
 
 import type { Row } from "./AdminShared";
 
@@ -102,27 +106,22 @@ export function StudentProgress() {
   return <StudentProgress />;
 }
 
-export { StudentFeesPage as StudentFees } from "@/pages/finance/components/StudentFeesPage";
+export function StudentFees() {
+  const { role, ws, loading, permission } = useStudentPage("finance.fees.view");
+  return <StudentFees />;
+}
 
 export function StudentServices() {
   const { role, ws, loading, permission } = useStudentPage("hostel.gatepass.view");
-  return (
-    <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
-      title="My services" subtitle="Hostel, transport and library — your room, route and issued books.">
-      <div className="space-y-4">
-        <section aria-label="My hostel">
-          <h3 className="mb-2 font-semibold text-ink-900">My hostel</h3>
-          <StudentHostel iid={ws!.institutionId} />
-        </section>
-        <section aria-label="My transport">
-          <h3 className="mb-2 font-semibold text-ink-900">My transport</h3>
-          <StudentTransport iid={ws!.institutionId} />
-        </section>
-        <section className="rounded-xl border border-ink-900/10 bg-limestone-50 p-4">
-          <h3 className="font-semibold text-ink-900">Library</h3>
-          <p className="text-xs text-ink-500">Issued books — awaiting the library backend endpoint.</p>
-        </section>
-      </div>
-    </WorkspaceFrame>
-  );
+  return <StudentServices />;
+}
+
+export function StudentRequests() {
+  const { role, ws, loading, permission } = useStudentPage("services.requests.view");
+  return <StudentRequests />;
+}
+
+export function StudentProfile() {
+  const { role, ws, loading, permission } = useStudentPage("profile.view");
+  return <StudentProfile />;
 }
