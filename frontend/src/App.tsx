@@ -50,7 +50,7 @@ const ProgressGrowth = lazyPage(() => import("@/pages/campus/AcademicWorkspaces"
 const ProgressAtRisk = lazyPage(() => import("@/pages/campus/AcademicWorkspaces").then((m) => ({ default: m.ProgressAtRisk })));
 const ProgressOutcomeTracking = lazyPage(() => import("@/pages/campus/AcademicWorkspaces").then((m) => ({ default: m.ProgressOutcomeTracking })));
 const ProgressReports = lazyPage(() => import("@/pages/campus/AcademicWorkspaces").then((m) => ({ default: m.ProgressReports })));
-const TeacherDashboard = lazyPage(() => import("@/pages/campus/TeacherPortalPages").then((m) => ({ default: m.TeacherDashboard })));
+const TeacherDashboard = lazyPage(() => import("@/pages/campus/TeacherPortalPages").then((m) => ({ default: m.TeacherDashboardPage })));
 const TeacherAcademics = lazyPage(() => import("@/pages/campus/TeacherPortalPages").then((m) => ({ default: m.TeacherAcademics })));
 const TeacherCourses = lazyPage(() => import("@/pages/campus/TeacherPortalPages").then((m) => ({ default: m.TeacherCourses })));
 const TeacherBatches = lazyPage(() => import("@/pages/campus/TeacherPortalPages").then((m) => ({ default: m.TeacherBatches })));

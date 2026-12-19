@@ -1,5 +1,5 @@
 /**
- * Teacher portal sub-pages (Phase 5): /teacher/{dashboard, academics, courses,
+ * Teacher portal sub-pages (Phase TC1): /teacher/{dashboard, academics, courses,
  * batches, exams, progress, resources, profile}. Scoped to the signed-in
  * teacher — the backend narrows every call to their batches/courses.
  */
@@ -13,6 +13,7 @@ import { WorkspaceFrame, useWorkspace, PendingBackendNotice } from "./workspace-
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { api } from "@/api/axios";
+import { TeacherDashboard } from "@/pages/teacher/components/dashboard/TeacherDashboard";
 
 function useTeacherPage(permission: Parameters<ReturnType<typeof usePermission>["can"]>[0]) {
   const { role } = usePermission();
@@ -27,21 +28,8 @@ const teacherExams = (iid: number) =>
 const teacherOverview = (iid: number) =>
   api.get<Record<string, unknown>>(`/institutions/${iid}`).then((r) => r.data);
 
-export function TeacherDashboard() {
-  const { role, ws, loading, permission } = useTeacherPage("academics.timetable.view");
-  const today = useQuery({
-    queryKey: ["teacher-today", ws?.institutionId],
-    queryFn: () => api.get(`/institutions/${ws!.institutionId}/today`).then((r) => r.data),
-    enabled: !!ws,
-  });
-  return (
-    <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
-      title="My teaching day" subtitle="Today's classes, actions and notices — scoped to your batches.">
-      <pre className="overflow-x-auto rounded-lg border border-ink-900/10 bg-white p-4 text-xs text-ink-700">
-        {JSON.stringify(today.data ?? { message: "Loading…" }, null, 2)}
-      </pre>
-    </WorkspaceFrame>
-  );
+export function TeacherDashboardPage() {
+  return <TeacherDashboard />;
 }
 
 export function TeacherAcademics() {
