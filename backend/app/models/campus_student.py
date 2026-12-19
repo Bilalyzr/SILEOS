@@ -440,7 +440,7 @@ class CampusNotice(Base):
     published_at = Column(DateTime(timezone=True), server_default=func.now())
     is_read = Column(Integer, nullable=False, default=0)
     attachment_url = Column(String(500), nullable=True)
-    
+
     __table_args__ = (
         Index("ix_notice_institution_published", "institution_id", "published_at"),
         Index("ix_notice_category", "institution_id", "category"),
@@ -527,6 +527,7 @@ class ExamReevalRequest(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     reviewed_at = Column(DateTime(timezone=True), nullable=True)
     reviewed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    revised_marks = Column(Float, nullable=True)
 
     __table_args__ = (
         Index("ix_exam_reeval_student", "institution_id", "student_member_id", "status"),

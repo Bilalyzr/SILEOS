@@ -312,15 +312,22 @@ def approve_leave(db, institution_id, user, leave_id, data):
     for event in _events_in_range(db, institution, row.member_id, row.starts_on, row.ends_on):
         exists = db.query(CampusSubstitution).filter_by(leave_id=row.id, event_id=event.id).first()
         if exists is None:
-            db.add(
-                CampusSubstitution(
-                    institution_id=institution.id,
-                    leave_id=row.id,
-                    event_id=event.id,
-                    absent_member_id=row.member_id,
-                    status="open",
-                )
+            sub = CampusSubstitution(
+                institution_id=institution.id,
+                leave_id=row.id,
+                event_id=event.id,
+                absent_member_id=row.member_id,
+                status="open",
             )
+            # A colleague the teacher proposed when applying covers the class, if still free.
+            from app.models.campus_teacher_ops import CampusLeaveHandover
+
+            pick = db.query(CampusLeaveHandover).filter_by(leave_id=row.id, event_id=event.id).first()
+            if pick and pick.proposed_member_id not in _busy_member_ids(db, institution, event) | {row.member_id}:
+                sub.substitute_member_id, sub.status = pick.proposed_member_id, "assigned"
+                sub.assigned_by, sub.assigned_at, sub.note = user.id, datetime.now(timezone.utc), "Proposed by the teacher"
+            db.add(sub)
+            db.flush()
             created += 1
     institution_svc.audit(db, institution.id, user, "staff.leave_approved", f"#{row.id} {leave_type.code} {row.days} day(s), {created} substitution(s)")
     institution_svc.save(db)

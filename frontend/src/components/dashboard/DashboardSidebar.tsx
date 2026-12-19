@@ -18,6 +18,7 @@ import {
   PanelLeftClose, PanelLeftOpen, ExternalLink, type LucideIcon,
 } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
+import { profileRouteFor } from '@/utils/camp-roles'
 import { useNavBadges } from '@/hooks/useNavBadges'
 import { getAvatarUrl } from '@/utils/media'
 
@@ -415,7 +416,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                 <UserIcon className="w-4 h-4 text-slate-500" /> My dashboard
               </Link>
               <Link
-                to={isSpocView ? `/spoc/${user?.id || 0}/profile` : '/profile'}
+                to={isSpocView ? `/spoc/${user?.id || 0}/profile` : profileRouteFor(user?.role)}
                 onClick={() => setMenuOpen(false)}
                 className="flex items-center gap-2 px-3 py-2 text-sm text-secondary-800 rounded-md hover:bg-slate-50"
               >

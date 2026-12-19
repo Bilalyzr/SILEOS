@@ -1612,5 +1612,7 @@ app.include_router(campus_hostel_ops.router, prefix="/api/v1/institutions", tags
 app.include_router(campus_teacher.router, prefix="/api/v1/institutions", tags=["Campus teacher"])
 from app.routers import campus_teacher_courses
 app.include_router(campus_teacher_courses.router, prefix="/api/v1/institutions", tags=["Campus teacher"])
+from app.routers import campus_teacher_ops
+app.include_router(campus_teacher_ops.router, prefix="/api/v1/institutions", tags=["Campus teacher"])
 from app.routers import whatsapp
 app.include_router(whatsapp.router, prefix="/api/v1/whatsapp", tags=["WhatsApp"])

@@ -7,6 +7,7 @@ import { errorMessage } from "@/components/institutions/CampusOsPrimitives";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { Button } from "@/components/ui/button";
 import { EmptyState, fmtDate, QueryBoundary } from "../academics/student-ui";
+import { NoticeAttachment } from "./NoticeAttachment";
 
 export interface Announcement {
   id: number;
@@ -16,6 +17,8 @@ export interface Announcement {
   batch_name: string | null;
   created_at: string;
   read_at: string | null;
+  priority?: string;
+  attachment_url?: string | null;
 }
 
 type Filter = "all" | "unread" | "read";
@@ -72,7 +75,10 @@ export function NoticesTab({ institutionId }: { institutionId: number }) {
               <li key={n.id} className="flex items-start gap-3 p-4">
                 <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.read_at ? "bg-transparent" : "bg-blue-600"}`} aria-hidden="true" />
                 <button type="button" className="min-w-0 flex-1 text-left" onClick={() => show(n)}>
-                  <p className={`truncate ${n.read_at ? "text-ink-600" : "font-semibold text-ink-900"}`}>{n.title}</p>
+                  <p className={`truncate ${n.read_at ? "text-ink-600" : "font-semibold text-ink-900"}`}>
+                    {n.priority && n.priority !== "NORMAL" ? <span className={`mr-2 rounded-full px-2 py-0.5 text-xs font-medium ${n.priority === "URGENT" ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-800"}`}>{n.priority.toLowerCase()}</span> : null}
+                    {n.title}
+                  </p>
                   <p className="line-clamp-2 text-sm text-ink-500">{n.body}</p>
                   <p className="mt-1 text-xs text-ink-400">{fmtDate(n.created_at)} · {n.batch_name ? n.batch_name : "Whole campus"}</p>
                 </button>
@@ -93,6 +99,7 @@ export function NoticesTab({ institutionId }: { institutionId: number }) {
           <div className="space-y-3">
             <p className="text-xs text-ink-500">{fmtDate(open.created_at, "PPp")} · {open.batch_name ? open.batch_name : "Whole campus"}</p>
             <p className="whitespace-pre-wrap text-sm text-ink-800">{open.body}</p>
+            <NoticeAttachment institutionId={institutionId} value={open.attachment_url} />
           </div>
         )}
       </DetailDrawer>

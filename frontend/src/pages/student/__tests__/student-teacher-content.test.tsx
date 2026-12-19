@@ -55,3 +55,20 @@ describe("assignments the teacher returned or closed", () => {
     expect(screen.queryByRole("button", { name: "Submit assignment" })).toBeNull();
   });
 });
+
+describe("class notices from a teacher", () => {
+  it("opens an uploaded notice file through the authenticated API and keeps https links as links", async () => {
+    const { NoticeAttachment } = await import("../components/requests/NoticeAttachment");
+    get.mockResolvedValue({ data: new Blob(["x"]) });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => undefined }));
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    wrap(<NoticeAttachment institutionId={5} value={`notice:${"b".repeat(32)}.pdf`} />);
+    expect(document.querySelector("a")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /open attachment/i }));
+    await waitFor(() => expect(open).toHaveBeenCalled());
+    expect(get.mock.calls[0][0]).toBe(`/institutions/5/notice-files/${"b".repeat(32)}.pdf`);
+    cleanup();
+    wrap(<NoticeAttachment institutionId={5} value="https://x.example/a" />);
+    expect((screen.getByRole("link", { name: /open attachment/i }) as HTMLAnchorElement).href).toBe("https://x.example/a");
+  });
+});

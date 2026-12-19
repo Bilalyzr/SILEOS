@@ -169,6 +169,13 @@ def ensure_schema():
         "ALTER TABLE campus_assignment_submissions ALTER COLUMN marks_obtained TYPE DOUBLE PRECISION",
         # The Postgres enum `submissionstatus` belongs to the LMS model and lacks ASSIGNED / LATE_SUBMITTED.
         "ALTER TABLE campus_assignment_submissions ALTER COLUMN submission_status TYPE VARCHAR(20) USING submission_status::text",
+        # Teacher operations (migration 0061): paper locking, class notices, re-evaluation marks
+        "ALTER TABLE campus_exam_papers ADD COLUMN IF NOT EXISTS locked_at TIMESTAMP WITH TIME ZONE",
+        "ALTER TABLE campus_exam_papers ADD COLUMN IF NOT EXISTS locked_by INTEGER",
+        "ALTER TABLE campus_announcements ADD COLUMN IF NOT EXISTS priority VARCHAR(20) NOT NULL DEFAULT 'NORMAL'",
+        "ALTER TABLE campus_announcements ADD COLUMN IF NOT EXISTS course_id INTEGER",
+        "ALTER TABLE campus_announcements ADD COLUMN IF NOT EXISTS attachment_url VARCHAR(500)",
+        "ALTER TABLE exam_reeval_requests ADD COLUMN IF NOT EXISTS revised_marks DOUBLE PRECISION",
         # finance_expenses was created before the approve/pay columns existed
         "ALTER TABLE finance_expenses ADD COLUMN IF NOT EXISTS approved_at TIMESTAMP WITH TIME ZONE",
         "ALTER TABLE finance_expenses ADD COLUMN IF NOT EXISTS paid_by INTEGER",

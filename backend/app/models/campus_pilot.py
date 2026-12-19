@@ -53,6 +53,10 @@ class CampusAnnouncement(Base):
     batch_id = Column(Integer, ForeignKey("institution_batches.id"))
     title = Column(String(160), nullable=False)
     body = Column(Text, nullable=False)
+    # Class notices from a teacher: urgency, an optional course and one attachment (https link or `notice:<file>`).
+    priority = Column(String(20), nullable=False, default="NORMAL", server_default="NORMAL")
+    course_id = Column(Integer, ForeignKey("campus_learning_courses.id"), nullable=True)
+    attachment_url = Column(String(500), nullable=True)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

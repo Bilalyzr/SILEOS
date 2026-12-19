@@ -20,6 +20,10 @@ export const CAMP_ONLY_ROLES = [
 export const isCampOnlyRole = (role?: string | null): boolean =>
   CAMP_ONLY_ROLES.includes(((role ?? "").toString().trim().toLowerCase()) as (typeof CAMP_ONLY_ROLES)[number])
 
+/** Where a signed-in account's own profile lives. Camp-Teachers have a dedicated page; everyone else the shared one. */
+export const profileRouteFor = (role?: string | null): string =>
+  (role ?? "").toString().trim().toLowerCase() === "camp_teacher" ? "/teacher/profile" : "/profile"
+
 /** Label for an institution membership role as shown inside Campus. */
 export const campRoleLabel = (role?: string | null): string => {
   switch ((role ?? "").toString().trim().toLowerCase()) {

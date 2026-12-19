@@ -60,6 +60,9 @@ class CampusExamPaper(Base):
     room = Column(String(80), nullable=False, default="")
     event_id = Column(Integer, ForeignKey("campus_events.id"), nullable=True)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    # A teacher submits a finished sheet and it locks; only owner/admin (exam controller) can unlock it.
+    locked_at = Column(DateTime(timezone=True), nullable=True)
+    locked_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     __table_args__ = (
         UniqueConstraint("exam_id", "batch_id", "subject", name="uq_campus_exam_paper"),
     )

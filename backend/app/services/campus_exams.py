@@ -371,10 +371,19 @@ def delete_paper(db, institution_id, user, exam_id, paper_id):
 # ------------------------------------------------------------------ marks
 
 
+def _teacher_owns(db, member, paper):
+    """A teacher reads and writes marks only for batches they belong to (owner/admin are not restricted)."""
+    if member.role == "teacher":
+        from app.models.institution import InstitutionBatchMember
+        if not db.query(InstitutionBatchMember).filter_by(batch_id=paper.batch_id, member_id=member.id).first():
+            raise HTTPException(404, "Exam paper not found.")
+
+
 def roster(db, institution_id, user, exam_id, paper_id):
-    institution, _ = _actor(db, institution_id, user, institution_svc.STAFF)
+    institution, member = _actor(db, institution_id, user, institution_svc.STAFF)
     exam = _exam(db, institution, exam_id)
     paper = _paper(db, exam, paper_id)
+    _teacher_owns(db, member, paper)
     ids = _batch_student_ids(db, paper.batch_id)
     people = _students(db, ids)
     marks = {
@@ -404,11 +413,14 @@ def roster(db, institution_id, user, exam_id, paper_id):
 
 
 def put_marks(db, institution_id, user, exam_id, paper_id, entries):
-    institution, _ = _actor(db, institution_id, user, institution_svc.STAFF, lock=True)
+    institution, member = _actor(db, institution_id, user, institution_svc.STAFF, lock=True)
     exam = _exam(db, institution, exam_id, lock=True)
     if exam.status == "published":
         raise HTTPException(409, "Results are published. Unpublish the exam to change marks.")
     paper = _paper(db, exam, paper_id)
+    _teacher_owns(db, member, paper)
+    if paper.locked_at is not None:
+        raise HTTPException(409, "This sheet is locked. Ask the Exam Controller to unlock it.")
     allowed = set(_batch_student_ids(db, paper.batch_id))
     seen = set()
     for entry in entries:

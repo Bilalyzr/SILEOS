@@ -4,6 +4,7 @@ import { AstraRouteTheme } from "@/components/design-system/AstraRouteTheme";
 import React from "react";
 const LabsPage = lazyPage(() => import("@/pages/labs"));
 import { LegacyCampusRedirect, OwnHomeRedirect } from "@/components/routing/legacy-campus-redirect";
+import { ProfileEntry } from "@/components/routing/profile-entry";
 const InstitutionsPage = lazyPage(() => import("@/pages/institutions"));
 // Phase 3: dedicated Finance / Hostel / Transport workspaces.
 const FinanceCollection = lazyPage(() => import("@/pages/campus/FinanceWorkspace").then((m) => ({ default: m.FinanceCollection })));
@@ -1364,9 +1365,9 @@ function App() {
                           path="/profile"
                           element={
                             <ProtectedRoute allowCampus>
-                              <AutoRoleLayout>
+                              <ProfileEntry>
                                 <ProfilePage />
-                              </AutoRoleLayout>
+                              </ProfileEntry>
                             </ProtectedRoute>
                           }
                         />

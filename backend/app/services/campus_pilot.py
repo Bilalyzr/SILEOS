@@ -285,6 +285,9 @@ def announcement_dict(db, row, actor):
         "audience": "batch" if row.batch_id else "institution",
         "batch_id": row.batch_id,
         "batch_name": batch_name(db, row.batch_id),
+        "priority": row.priority or "NORMAL",
+        "course_id": row.course_id,
+        "attachment_url": row.attachment_url,
         "created_at": institution_svc.utc(row.created_at).isoformat(),
         "read_at": institution_svc.utc(read.read_at).isoformat() if read else None,
     }

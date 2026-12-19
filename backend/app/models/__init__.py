@@ -453,3 +453,12 @@ from .campus_student import (  # noqa: F401  (Phase S1 student domain)
     StudentServiceRequest,
     StudentLibraryBorrow,
 )
+
+from app.models.campus_teacher_ops import (  # noqa: E402,F401
+    CampusIntervention,
+    CampusRoom,
+    CampusRoomBooking,
+    CampusInvigilation,
+    CampusStaffProfile,
+    CampusLeaveHandover,
+)
