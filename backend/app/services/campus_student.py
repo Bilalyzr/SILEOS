@@ -368,6 +368,10 @@ def update_leave_request(
         raise HTTPException(404, "Leave request not found.")
     if leave.status != LeaveStatusEnum.PENDING:
         raise HTTPException(409, "Leave already reviewed.")
+    if member.role == "teacher":   # a teacher decides only for students in their own batches
+        from app.services.campus_teacher_roster import batch_ids_for, students_by_batch
+        if leave.student_member_id not in students_by_batch(db, batch_ids_for(db, institution, member)):
+            raise HTTPException(404, "Leave request not found.")
     
     leave.status = LeaveStatusEnum(data["status"])
     leave.reviewed_by = user.id
@@ -766,6 +770,28 @@ def get_student_results(
     ]
 
 
+def _mentor_entries(db: Session, institution_id: int, student_member_id: int):
+    """The student's own mentor interventions (written on /teacher/progress), newest first. Visible to the mentee by design."""
+    from app.models.campus_teacher_ops import CampusIntervention
+    from app.services.campus_teacher_roster import names
+
+    rows = (db.query(CampusIntervention).filter_by(institution_id=institution_id, student_member_id=student_member_id)
+            .order_by(CampusIntervention.id.desc()).limit(20).all())
+    mentors = names(db, [r.mentor_member_id for r in rows])
+    out = []
+    for r in rows:
+        parts = [r.trigger_reason]
+        if r.notes:
+            parts.append(r.notes)
+        if r.action_plan:
+            parts.append(f"Plan: {r.action_plan}")
+        if r.follow_up_on:
+            parts.append(f"Follow-up on {r.follow_up_on.isoformat()}")
+        out.append({"date": r.created_at.date().isoformat() if r.created_at else None, "mentor": mentors.get(r.mentor_member_id, "Mentor"),
+                    "feedback": " ".join(parts), "type": r.status})
+    return out, rows
+
+
 def get_progress_snapshot(
     db: Session,
     institution_id: int,
@@ -775,16 +801,21 @@ def get_progress_snapshot(
         institution_id=institution_id,
         student_member_id=student_member_id,
     ).first()
-    if not snap:
-        return {"term_history": [], "subject_mastery": [], "mentor_feedback": [], "at_risk_flag": False, "intervention_plan": None}
-    return {
-        "term_history": _json_loads(snap.term_history),
-        "subject_mastery": _json_loads(snap.subject_mastery),
-        "mentor_feedback": _json_loads(snap.mentor_feedback),
-        "at_risk_flag": bool(snap.at_risk_flag),
-        "intervention_plan": snap.intervention_plan,
-        "snapshot_at": snap.snapshot_at.isoformat() if snap.snapshot_at else None,
+    entries, rows = _mentor_entries(db, institution_id, student_member_id)
+    live = next((r for r in rows if r.status != "resolved"), None)
+    base = {
+        "term_history": _json_loads(snap.term_history) if snap else [],
+        "subject_mastery": _json_loads(snap.subject_mastery) if snap else [],
+        "mentor_feedback": entries + (_json_loads(snap.mentor_feedback) if snap else []),
+        "at_risk_flag": bool(snap.at_risk_flag) if snap else False,
+        "intervention_plan": snap.intervention_plan if snap else None,
     }
+    if snap and snap.snapshot_at:
+        base["snapshot_at"] = snap.snapshot_at.isoformat()
+    if live:
+        base["at_risk_flag"] = True
+        base["intervention_plan"] = live.action_plan or base["intervention_plan"]
+    return base
 
 
 # =====================================================================

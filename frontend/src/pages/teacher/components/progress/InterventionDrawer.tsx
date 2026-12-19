@@ -45,6 +45,7 @@ export function InterventionDrawer({ iid, student, interventions, onClose }: Pro
       <form className="space-y-3" noValidate onSubmit={(e) => { e.preventDefault(); setTouched(true); if (!invalid) save.mutate(); }}>
         <Field label="Trigger reason" error={touched ? errors.reason : ""}><Input value={form.reason} maxLength={200} onChange={(e) => set("reason", e.target.value)} /></Field>
         <Field label="Counselling notes" error={touched ? errors.notes : ""}><textarea className={area} rows={3} maxLength={4000} value={form.notes} onChange={(e) => set("notes", e.target.value)} /></Field>
+        <p className="rounded-md bg-sky-50 px-3 py-2 text-xs text-sky-800">The student sees this trigger, your notes, the action plan and the follow-up date on their Progress page.</p>
         <Field label="Action plan" error={touched ? errors.plan : ""}><textarea className={area} rows={3} maxLength={4000} value={form.plan} onChange={(e) => set("plan", e.target.value)} /></Field>
         <Field label="Follow-up date" error={touched ? errors.followUp : ""}><Input type="date" min={todayIso()} value={form.followUp} onChange={(e) => set("followUp", e.target.value)} /></Field>
         {save.isError ? <p role="alert" className="text-sm text-rose-600">{errorMessage(save.error, "Could not save the intervention.")}</p> : null}

@@ -145,7 +145,13 @@ def list_batches(db: Session, institution_id: int, user) -> List[dict]:
     counts = defaultdict(int)
     for bid in students_by_batch(db, ids).values():
         counts[bid] += 1
-    return [{"id": b.id, "name": b.name, "department": b.department, "academic_year": b.academic_year, "student_count": counts[b.id]}
+    # A teacher is the mentor of the students they have opened an intervention for.
+    mentees = defaultdict(set)
+    for bid, sid in db.query(CampusIntervention.batch_id, CampusIntervention.student_member_id).filter(
+            CampusIntervention.institution_id == institution.id, CampusIntervention.mentor_member_id == member.id):
+        mentees[bid].add(sid)
+    return [{"id": b.id, "name": b.name, "department": b.department, "academic_year": b.academic_year, "student_count": counts[b.id],
+             "mentee_count": len(mentees[b.id]), "is_mentor": bool(mentees[b.id])}
             for b in db.query(InstitutionBatch).filter(InstitutionBatch.id.in_(ids)).order_by(InstitutionBatch.name)] if ids else []
 
 
@@ -222,7 +228,9 @@ def analytics(db: Session, institution_id: int, user, batch_id: Optional[int] = 
         CampusIntervention.institution_id == institution.id, CampusIntervention.status != "resolved")}
     for row in flagged:
         row["has_open_intervention"] = row["member_id"] in open_iv
-    return {"student_count": len(ids), "scored_count": len(averages), "distribution": bucket_counts(averages), "batch_trend": trend,
+    passed = sum(1 for a in averages if a >= AT_RISK_AVERAGE)
+    return {"student_count": len(ids), "scored_count": len(averages), "distribution": bucket_counts(averages),
+            "pass_fail": {"pass": passed, "fail": len(averages) - passed, "threshold": AT_RISK_AVERAGE}, "batch_trend": trend,
             "term_trend": term, "at_risk": sorted(flagged, key=lambda r: (r["attendance_pct"] if r["attendance_pct"] is not None else 101))}
 
 

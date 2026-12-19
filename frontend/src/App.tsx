@@ -5,6 +5,8 @@ import React from "react";
 const LabsPage = lazyPage(() => import("@/pages/labs"));
 import { LegacyCampusRedirect, OwnHomeRedirect } from "@/components/routing/legacy-campus-redirect";
 import { ProfileEntry } from "@/components/routing/profile-entry";
+import { HomeEntry } from "@/components/routing/home-entry";
+import { TeacherRedirect } from "@/components/routing/teacher-redirect";
 const InstitutionsPage = lazyPage(() => import("@/pages/institutions"));
 // Phase 3: dedicated Finance / Hostel / Transport workspaces.
 const FinanceCollection = lazyPage(() => import("@/pages/campus/FinanceWorkspace").then((m) => ({ default: m.FinanceCollection })));
@@ -153,7 +155,6 @@ const ExecutiveDashboard = lazyPage(() => import("@/pages/campus/CampusRoleDashb
 const FinanceDashboard = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.FinanceDashboard })));
 const HostelDashboard = lazyPage(() => import("@/pages/hostel/Dashboard").then((m) => ({ default: m.HostelDashboard })));
 const TransportDashboard = lazyPage(() => import("@/pages/campus/TransportWorkspace").then((m) => ({ default: m.TransportDashboard })));
-const TeacherPortal = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.TeacherPortal })));
 const StudentPortal = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.StudentPortal })));
 import { ProfileCompletionGuard } from "@/components/auth/ProfileCompletionGuard";
 import { MainLayout } from "@/components/layout/main-layout";
@@ -946,9 +947,11 @@ function App() {
                         <Route
                           path="/"
                           element={
-                            <MainLayout>
-                              <HomePage />
-                            </MainLayout>
+                            <HomeEntry>
+                              <MainLayout>
+                                <HomePage />
+                              </MainLayout>
+                            </HomeEntry>
                           }
                         />
                         <Route
@@ -1409,7 +1412,7 @@ function App() {
                         <Route path="/courses/materials" element={<CampusRoute><RbacProtectedRoute requiredPermission="courses.materials.view"><CoursesMaterials /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/courses/credits" element={<CampusRoute><RbacProtectedRoute requiredPermission="courses.credits.view"><CoursesCreditsPrerequisites /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/academics" element={<Navigate to="/academics/dashboard" replace />} />
-                        <Route path="/academics/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="academics.timetable.view"><AcademicsDashboard /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/academics/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="academics.timetable.view"><TeacherRedirect to="/teacher/academics"><AcademicsDashboard /></TeacherRedirect></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/academics/calendar" element={<CampusRoute><RbacProtectedRoute requiredPermission="academics.calendar.view"><AcademicsCalendar /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/academics/timetables" element={<CampusRoute><RbacProtectedRoute requiredPermission="academics.timetable.manage"><AcademicsTimetables /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/academics/attendance-logs" element={<CampusRoute><RbacProtectedRoute requiredPermission="academics.attendance_logs.view"><AcademicsAttendanceLogs /></RbacProtectedRoute></CampusRoute>} />
@@ -1472,10 +1475,10 @@ function App() {
                         <Route path="/batches/sectioning" element={<CampusRoute><RbacProtectedRoute requiredPermission="batches.sectioning.view"><BatchesSectioning /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/batches/promotions" element={<CampusRoute><RbacProtectedRoute requiredPermission="batches.promotions.view"><BatchesPromotions /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/staff" element={<Navigate to="/staff/dashboard" replace />} />
-                        <Route path="/staff/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.leave.view"><StaffDashboardPage /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/staff/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.leave.view"><TeacherRedirect to="/teacher/profile"><StaffDashboardPage /></TeacherRedirect></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/staff/directory" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.directory.view"><StaffDirectory /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/staff/roles-access" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.roles.manage"><StaffRolesAccess /></RbacProtectedRoute></CampusRoute>} />
-                        <Route path="/staff/attendance-leave" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.leave.view"><StaffAttendanceLeave /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/staff/attendance-leave" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.leave.view"><TeacherRedirect to="/teacher/profile"><StaffAttendanceLeave /></TeacherRedirect></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/staff/workload" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.workload.view"><StaffWorkload /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/staff/payroll-info" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.payroll.view"><StaffPayrollInfo /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/resources/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="resources.library.view"><ResourcesDashboardPage /></RbacProtectedRoute></CampusRoute>} />
@@ -1510,7 +1513,6 @@ function App() {
                         <Route path="/finance/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.reports.view"><FinanceDashboard /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/hostel/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="hostel.blocks.view"><HostelDashboard /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/transport/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="transport.routes.view"><TransportDashboard /></RbacProtectedRoute></CampusRoute>} />
-                        <Route path="/teacher/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="courses.courses.view"><TeacherPortal /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/student/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="academics.timetable.view"><StudentPortal /></RbacProtectedRoute></CampusRoute>} />
                         <Route
                           path="/settings"

@@ -90,3 +90,20 @@ class CampusLeaveHandover(Base):
     event_id = Column(Integer, ForeignKey("campus_events.id"), nullable=False)
     proposed_member_id = Column(Integer, ForeignKey("institution_members.id"), nullable=False)
     __table_args__ = (UniqueConstraint("leave_id", "event_id", name="uq_campus_leave_handover"),)
+
+
+class CampusLectureLog(Base):
+    """What a teacher taught in a session, optionally tied to a syllabus unit (Phase TC6)."""
+    __tablename__ = "campus_lecture_logs"
+    id = Column(Integer, primary_key=True)
+    institution_id = Column(Integer, ForeignKey("institutions.id"), nullable=False, index=True)
+    teacher_member_id = Column(Integer, ForeignKey("institution_members.id"), nullable=False, index=True)
+    course_id = Column(Integer, ForeignKey("campus_learning_courses.id"), nullable=False, index=True)
+    batch_id = Column(Integer, ForeignKey("institution_batches.id"), nullable=False, index=True)
+    day = Column(Date, nullable=False)
+    unit_id = Column(Integer, ForeignKey("campus_syllabus_units.id"), nullable=True)
+    topic_covered = Column(String(300), nullable=False)
+    delivery_mode = Column(String(12), nullable=False, default="LECTURE")
+    notes = Column(Text, nullable=False, default="")
+    unit_completed = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

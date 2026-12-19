@@ -52,6 +52,7 @@ def every_role(client, as_user, make_user, db):
 # Reads that need a query parameter to get past validation.
 QUERY = {
     "/exams/{exam_id}/results": "?batch_id=1",
+    "/teacher/attendance/session": "?slot_id=1&date=2026-12-20",
     "/teacher/leave/slots": "?starts_on=2026-12-20&ends_on=2026-12-20",
     "/teacher/rooms/check": "?room_id=1&starts_at=2026-12-20T10:00:00Z&ends_at=2026-12-20T11:00:00Z",
 }

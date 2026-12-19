@@ -30,6 +30,8 @@ export interface CanvasKpi {
   delta?: string;
   deltaDirection?: "up" | "down";
   deltaTone?: "good" | "bad" | "neutral";
+  /** Plain context line under the value (no arrow). */
+  detail?: string;
 }
 
 export function KpiStrip({ items, loading }: { items: readonly CanvasKpi[]; loading?: boolean }) {
@@ -46,6 +48,7 @@ export function KpiStrip({ items, loading }: { items: readonly CanvasKpi[]; load
             delta={kpi.delta}
             deltaDirection={kpi.deltaDirection}
             deltaTone={kpi.deltaTone}
+            detail={kpi.detail}
             loading={loading}
           />
         ) : (
@@ -171,9 +174,12 @@ export function ChartTile({
   loading,
   empty,
   emptyMessage,
+  fixedHeight,
   children,
 }: {
   title: string;
+  /** Render the chart in a ResponsiveContainer of exactly this pixel height (e.g. 240). */
+  fixedHeight?: number;
   loading?: boolean;
   empty?: boolean;
   emptyMessage?: string;
@@ -201,7 +207,7 @@ export function ChartTile({
           </div>
         ) : (
           <div className="h-full">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
+            <ResponsiveContainer width="100%" height={fixedHeight ?? "100%"} minWidth={0} minHeight={fixedHeight ?? 200}>
               {children as React.ReactElement}
             </ResponsiveContainer>
           </div>
@@ -219,8 +225,8 @@ export function AnalyticsGrid({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function ColSpan({ span, children }: { span: 4 | 6 | 8 | 12; children: React.ReactNode }) {
-  const map = { 4: "lg:col-span-4", 6: "lg:col-span-6", 8: "lg:col-span-8", 12: "lg:col-span-12" } as const;
+export function ColSpan({ span, children }: { span: 4 | 5 | 6 | 7 | 8 | 12; children: React.ReactNode }) {
+  const map = { 4: "lg:col-span-4", 5: "lg:col-span-5", 6: "lg:col-span-6", 7: "lg:col-span-7", 8: "lg:col-span-8", 12: "lg:col-span-12" } as const;
   return <div className={`${map[span]} min-w-0`}>{children}</div>;
 }
 

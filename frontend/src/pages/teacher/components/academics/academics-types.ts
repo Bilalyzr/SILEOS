@@ -14,6 +14,7 @@ export interface TimetableSlot {
   room_no: string | null;
   status: "REGULAR" | "SUBSTITUTE" | "CANCELLED";
   attendance_status: "PENDING" | "SUBMITTED" | "LOCKED";
+  date?: string; // ISO date of this week's occurrence
 }
 
 export interface ClassAttendanceSession {

@@ -1,68 +1,27 @@
-/** Teacher dashboard — shared payload types for the 3-band canvas. */
-import type { TodayAction as StudentTodayAction, TodayScheduleItem as StudentTodayScheduleItem, TodayNotice as StudentTodayNotice, TodayPayload as StudentTodayPayload } from "@/pages/student/components/dashboard/dashboard-types";
+/** /teacher/dashboard payload (GET /institutions/{id}/teacher/dashboard). */
+export type Period = "today" | "7d" | "term";
+export type ScheduleState = "now" | "next" | "upcoming" | "done";
 
-/** Teacher-specific today payload — extends the base TodayPayload with teacher-specific fields. */
-export interface TeacherTodayPayload extends Omit<StudentTodayPayload, 'actions' | 'schedule' | 'notices'> {
-  /** Teacher's assigned classes for today */
-  schedule: TodayScheduleItem[];
-  /** Unread announcements for the teacher */
-  notices: TodayNotice[];
-  /** Action items for the teacher */
-  actions: TodayAction[];
-}
-
-/** A class/event on the teacher's schedule today. */
-export interface TodayScheduleItem extends StudentTodayScheduleItem {
-  batch_name: string;
-  course_name: string;
-}
-
-/** A notice/announcement for the teacher. */
-export interface TodayNotice extends StudentTodayNotice {
-}
-
-/** An assignable action item. */
-export interface TodayAction extends StudentTodayAction {
-}
-
-/** Teacher attendance summary row. */
-export interface TeacherAttendanceRow {
-  batch_name: string;
-  course_name: string;
-  present: number;
-  total: number;
-  percent: number;
-}
-
-/** Teacher progress/performance snapshot. */
-export interface TeacherProgressSnapshot {
-  classes_taught: number;
-  assignments_graded: number;
+export interface DashboardKpis {
+  classes_today: number;
+  classes_marked: number;
+  classes_pending: number;
+  avg_attendance: number;
+  attendance_records: number;
   pending_grading: number;
-  average_score: number;
+  at_risk: number;
+  student_count: number;
 }
-
-/** Teacher KPI item. */
-export interface TeacherKpiItem {
-  key: string;
-  label: string;
-  value: string | number;
-  detail?: string;
-  tone: "orange" | "green" | "blue" | "amber" | "purple";
+export interface CourseAttendance { label: string; percent: number; present: number; total: number }
+export interface ScoreBand { label: string; count: number }
+export interface ScheduleItem {
+  id: number; title: string; batch_name: string; room: string;
+  starts_at: string; ends_at: string; state: ScheduleState; attendance_marked: boolean;
 }
-
-/** Attendance bars chart data. */
-export interface AttendanceBarItem {
-  label: string;
-  present: number;
-  total: number;
-  percent: number;
-}
-
-/** Term trend data point. */
-export interface TrendPoint {
-  term: string;
-  average: number;
-  graded: number;
-  total: number;
+export interface QueueItem { id: string; kind: "grading" | "marks" | "od"; title: string; detail: string; href: string; count: number }
+export interface TeacherDashboardData {
+  period: Period; greeting: string; first_name: string; department: string; term: string;
+  kpis: DashboardKpis; attendance_by_course: CourseAttendance[]; target: number;
+  score_distribution: ScoreBand[]; scored_count: number;
+  schedule: ScheduleItem[]; queue: QueueItem[]; queue_total: number;
 }

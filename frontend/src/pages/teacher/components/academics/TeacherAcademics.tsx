@@ -61,11 +61,11 @@ export function TeacherAcademics() {
 
   // Student roster for selected slot
   const studentRoster = useQuery({
-    queryKey: ["teacher-student-roster", iid, selectedSlot?.batch_id],
+    queryKey: ["teacher-student-roster", iid, selectedSlot?.batch_id, attendanceDate],
     queryFn: async () => {
       if (!selectedSlot) return [];
       return (await api.get<{ student_id: number; student_name: string; pre_tagged_od: boolean }[]>(
-        `${root(iid!)}/teacher/students/batch/${selectedSlot.batch_id}`
+        `${root(iid!)}/teacher/students/batch/${selectedSlot.batch_id}`, { params: { date: attendanceDate } }
       )).data;
     },
     enabled: !!iid && !!selectedSlot,
@@ -146,11 +146,21 @@ export function TeacherAcademics() {
   });
   const [odRemark, setOdRemark] = useState("");
 
+  // A class belongs to one date: choosing it sets the register date; opening it from the timetable goes to the register.
+  const pickSlot = (slot: TimetableSlot) => {
+    setSelectedSlot(slot);
+    if (slot.date) setAttendanceDate(slot.date);
+  };
+  const openRegister = (slot: TimetableSlot) => {
+    pickSlot(slot);
+    setTab("attendance");
+  };
+
   // Auto-select today's current/next class when timetable loads
   useEffect(() => {
     if (timetable.data && !selectedSlot) {
       const current = currentOrNextClass(timetable.data);
-      if (current) setSelectedSlot(current);
+      if (current) pickSlot(current);
     }
   }, [timetable.data, selectedSlot]);
 
@@ -178,7 +188,7 @@ export function TeacherAcademics() {
           <TimetableTab
             timetable={timetable}
             selectedSlot={selectedSlot}
-            onSelectSlot={setSelectedSlot}
+            onSelectSlot={openRegister}
           />
         </TabsContent>
 
@@ -187,7 +197,7 @@ export function TeacherAcademics() {
           <AttendanceTab
             timetable={timetable}
             selectedSlot={selectedSlot}
-            onSelectSlot={setSelectedSlot}
+            onSelectSlot={pickSlot}
             attendanceDate={attendanceDate}
             setAttendanceDate={setAttendanceDate}
             attendanceSession={attendanceSession}

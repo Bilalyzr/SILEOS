@@ -63,11 +63,13 @@ export interface KpiCardProps {
   deltaDirection?: "up" | "down";
   /** "good" = green when up, "bad" = red when up. Default neutral. */
   deltaTone?: "good" | "bad" | "neutral";
+  /** Plain one-line context under the value (no trend arrow), e.g. "2 marked, 2 pending". */
+  detail?: string;
   icon?: React.ReactNode;
   loading?: boolean;
 }
 
-export function KpiCard({ label, value, delta, deltaDirection, deltaTone = "neutral", icon, loading }: KpiCardProps) {
+export function KpiCard({ label, value, delta, deltaDirection, deltaTone = "neutral", detail, icon, loading }: KpiCardProps) {
   const ToneIcon = deltaDirection === "down" ? TrendingDown : TrendingUp;
   const toneClass =
     deltaTone === "good" ? "text-green-700" : deltaTone === "bad" ? "text-red-700" : "text-ink-500";
@@ -82,6 +84,7 @@ export function KpiCard({ label, value, delta, deltaDirection, deltaTone = "neut
       ) : (
         <p className="mt-1 text-2xl font-semibold tabular-nums text-ink-900">{value}</p>
       )}
+      {detail && !loading ? <p className="mt-1 text-xs tabular-nums text-ink-500">{detail}</p> : null}
       {delta && !loading ? (
         <p className={`mt-1 flex items-center gap-1 text-xs font-medium ${toneClass}`}>
           <ToneIcon size={12} /> {delta}

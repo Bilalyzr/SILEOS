@@ -5,10 +5,9 @@
  */
 
 import { usePermission } from "@/auth/rbac/usePermission";
-import type { Row } from "./AdminShared";
-import { WorkspaceFrame, useWorkspace, PendingBackendNotice } from "./workspace-helpers";
-import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
+import { WorkspaceFrame, useWorkspace } from "./workspace-helpers";
 import { TeacherDashboard } from "@/pages/teacher/components/dashboard/TeacherDashboard";
+import { TeacherAcademics as TeacherAcademicsWorkspace } from "@/pages/teacher/components/academics/TeacherAcademics";
 import { TeacherCourses as TeacherCoursesWorkspace } from "@/pages/teacher/components/courses/TeacherCourses";
 import { TeacherBatches as TeacherBatchesWorkspace } from "@/pages/teacher/components/batches/TeacherBatches";
 import { TeacherExams as TeacherExamsWorkspace } from "@/pages/teacher/components/exams/TeacherExams";
@@ -27,22 +26,7 @@ export function TeacherDashboardPage() {
 }
 
 export function TeacherAcademics() {
-  const { role, ws, loading, permission } = useTeacherPage("academics.attendance.mark");
-  return (
-    <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
-      title="Academics" subtitle="Today's timetable, class attendance for your batches and the lecture log."
-      actions={<PendingBackendNotice apiMarker="timetable/lecture-log — batch attendance lives in Today → Attendance today" />}>
-      <DataTable<Row> rows={[]} rowKey={(r) => Number(r.id)}
-        emptyTitle="No timetable published"
-        emptyDescription="Awaiting the timetable backend endpoint."
-        columns={[
-          { key: "slot", header: "Slot" },
-          { key: "batch", header: "Batch" },
-          { key: "room", header: "Room" },
-        ] as DataTableColumn<Row>[]}
-      />
-    </WorkspaceFrame>
-  );
+  return <TeacherAcademicsWorkspace />;
 }
 
 export function TeacherCourses() {

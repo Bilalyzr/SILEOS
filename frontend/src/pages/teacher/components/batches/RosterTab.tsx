@@ -35,6 +35,7 @@ export function RosterTab({ iid, batches }: { iid: number; batches: readonly Tea
           <button key={b.id} type="button" aria-pressed={b.id === batchId} onClick={() => setPick(b.id)}
             className={`rounded-pill px-3 py-1.5 text-sm font-medium ${b.id === batchId ? "bg-copper-500 text-white" : "border border-ink-900/15 bg-white text-ink-800 hover:bg-limestone-100"}`}>
             {b.name} <span className="tabular-nums opacity-80">({b.student_count})</span>
+            {b.is_mentor ? <span className="ml-1.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800" title={`You mentor ${b.mentee_count ?? 0} student(s) here`}>Mentor · {b.mentee_count ?? 0}</span> : null}
           </button>
         ))}
       </div>

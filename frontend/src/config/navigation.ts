@@ -245,13 +245,13 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
 /** The Teacher Portal: a teacher's own teaching day. */
 export const TEACHER_PORTAL_BRANCH: readonly CampusNavNode[] = [
   { key: 'teacher-dashboard', label: 'Dashboard', icon: LayoutDashboard, route: '/teacher/dashboard', permission: 'academics.timetable.view' },
-  { key: 'teacher-academics', label: 'Academics', icon: CalendarDays, route: '/teacher/academics', permission: 'academics.attendance.mark' },
-  { key: 'teacher-courses', label: 'My courses', icon: BookOpen, route: '/teacher/courses', permission: 'courses.courses.view' },
-  { key: 'teacher-batches', label: 'My batches', icon: Layers, route: '/teacher/batches', permission: 'batches.students.view' },
-  { key: 'teacher-exams', label: 'Exams & marks', icon: ClipboardList, route: '/teacher/exams', permission: 'exams.marks.enter' },
-  { key: 'teacher-progress', label: 'Mentee progress', icon: BarChart3, route: '/teacher/progress', permission: 'progress.mentees.view' },
-  { key: 'teacher-resources', label: 'Bookings & library', icon: FolderOpen, route: '/teacher/resources', permission: 'resources.bookings.view' },
-  { key: 'teacher-profile', label: 'Leave & workload', icon: UserCheck, route: '/teacher/profile', permission: 'staff.leave.view' },
+  { key: 'teacher-academics', label: 'Timetable & Attendance', icon: CalendarDays, route: '/teacher/academics', permission: 'academics.attendance.mark' },
+  { key: 'teacher-courses', label: 'Courses & Assignments', icon: BookOpen, route: '/teacher/courses', permission: 'courses.courses.view' },
+  { key: 'teacher-batches', label: 'My Batches & Students', icon: Layers, route: '/teacher/batches', permission: 'batches.students.view' },
+  { key: 'teacher-exams', label: 'Exams & Grading', icon: ClipboardList, route: '/teacher/exams', permission: 'exams.marks.enter' },
+  { key: 'teacher-progress', label: 'Student Progress', icon: BarChart3, route: '/teacher/progress', permission: 'progress.mentees.view' },
+  { key: 'teacher-resources', label: 'Resources & Bookings', icon: FolderOpen, route: '/teacher/resources', permission: 'resources.bookings.view' },
+  { key: 'teacher-profile', label: 'My Leave & Profile', icon: UserCheck, route: '/teacher/profile', permission: 'staff.leave.view' },
 ];
 
 /** The Student Portal: a student's own campus day. */

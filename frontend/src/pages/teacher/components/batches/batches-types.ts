@@ -1,6 +1,6 @@
 /** Teacher Batches — payload types (mirror backend campus_teacher_roster / campus_teacher_profile). */
 
-export interface TeacherBatch { id: number; name: string; department: string; academic_year: string; student_count: number }
+export interface TeacherBatch { id: number; name: string; department: string; academic_year: string; student_count: number; mentee_count?: number; is_mentor?: boolean }
 
 export interface RosterStudent {
   member_id: number;

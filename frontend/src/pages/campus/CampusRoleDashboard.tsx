@@ -364,5 +364,4 @@ export const ExecutiveDashboard = () => <CampusRoleDashboard dash="executive" />
 export const FinanceDashboard = () => <CampusRoleDashboard dash="finance" />;
 export const HostelDashboard = () => <CampusRoleDashboard dash="hostel" />;
 export const TransportDashboard = () => <CampusRoleDashboard dash="transport" />;
-export const TeacherPortal = () => <CampusRoleDashboard dash="teacher" />;
 export const StudentPortal = () => <CampusRoleDashboard dash="student" />;

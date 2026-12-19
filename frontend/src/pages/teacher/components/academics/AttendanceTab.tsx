@@ -48,7 +48,7 @@ export function AttendanceTab({
   const [remarks, setRemarks] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (attendanceSession.data?.entries) {
+    if (attendanceSession.data?.entries?.length) {
       const newEntries: Record<number, "PRESENT" | "ABSENT" | "LATE" | "OD"> = {};
       const newRemarks: Record<string, string> = {};
       for (const e of attendanceSession.data.entries) {
@@ -67,8 +67,10 @@ export function AttendanceTab({
     }
   }, [attendanceSession.data, studentRoster.data, attendanceDate, selectedSlot?.id]);
 
+  const [reopened, setReopened] = useState(false);
+  useEffect(() => { setReopened(false); }, [selectedSlot?.id, attendanceDate, attendanceSession.data]);
   const isLocked = attendanceSession.data?.status === "LOCKED";
-  const isSubmitted = attendanceSession.data?.status === "SUBMITTED" || attendanceSession.data?.status === "LOCKED";
+  const isSubmitted = (attendanceSession.data?.status === "SUBMITTED" && !reopened) || attendanceSession.data?.status === "LOCKED";
   const counts = countAttendance(
     Object.entries(entries).map(([student_id, status]) => ({
       student_id: Number(student_id),
@@ -234,7 +236,7 @@ export function AttendanceTab({
 
       {isSubmitted && !isLocked && (
         <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-          Attendance submitted. <Button variant="ghost" size="sm" className="p-0" onClick={() => { /* TODO: reopen */ }}>Reopen to edit</Button>
+          Attendance submitted. <Button variant="ghost" size="sm" className="p-0" onClick={() => setReopened(true)}>Reopen to edit</Button>
         </div>
       )}
 

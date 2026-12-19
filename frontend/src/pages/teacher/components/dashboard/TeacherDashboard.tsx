@@ -1,115 +1,68 @@
-/** /teacher/dashboard: "My teaching day" on the 3-band Canvas, from the real teacher endpoints. */
+/** /teacher/dashboard: the locked 3-band Canvas for a teacher, fed by ONE endpoint (GET /teacher/dashboard). */
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/axios";
 import { AccessDenied } from "@/auth/rbac/AccessDenied";
 import { usePermission } from "@/auth/rbac/usePermission";
 import { InfinityTrace } from "@/components/loading/InfinityTrace";
-import { useAuthStore } from "@/store/auth";
 import { CampusWorkspaceShell } from "@/components/layout/CampusWorkspaceShell";
 import { hasPermission } from "@/config/permissions";
 import { useWorkspace } from "@/pages/campus/workspace-helpers";
-import { ActionsCard } from "./ActionsCard";
-import { AttendanceBars } from "./AttendanceBars";
-import { ProgressTrend } from "./ProgressTrend";
-import { TodayCard } from "./TodayCard";
-import {
-  teacherKpis,
-  teacherAttendanceBars,
-  listSchedule,
-  listActions,
-  listNotices,
-} from "./dashboard-helpers";
-import {
-  CanvasHeader,
-  KpiStrip,
-  AnalyticsGrid,
-  ChartTile,
-  ColSpan,
-  DashboardError,
-} from "@/components/analytics/DashboardCanvas";
-import type { TeacherTodayPayload, TeacherAttendanceRow, TeacherProgressSnapshot } from "./dashboard-types";
-
-const root = (iid: number) => `/institutions/${iid}`;
+import { AnalyticsGrid, CanvasHeader, ChartTile, ColSpan, DashboardError, KpiStrip } from "@/components/analytics/DashboardCanvas";
+import { AttendanceChart } from "./AttendanceChart";
+import { QueueCard, ScheduleCard } from "./Band3";
+import { ScoreChart } from "./ScoreChart";
+import { PERIOD_OPTIONS, greetingLine, num, subtitleLine, teacherKpis } from "./dashboard-helpers";
+import type { Period, TeacherDashboardData } from "./dashboard-types";
 
 export function TeacherDashboard() {
   const { role } = usePermission();
   const { ws, loading } = useWorkspace();
+  const [period, setPeriod] = useState<Period>("today");
   const iid = ws?.institutionId;
-  const account = useAuthStore((s) => s.user);
-
-  // Teacher-specific /today endpoint that returns timetable, notices, actions
-  const today = useQuery({
-    queryKey: ["teacher-day", iid],
+  const q = useQuery({
+    queryKey: ["teacher-dashboard", iid, period],
     enabled: !!iid,
-    queryFn: async () => (await api.get<TeacherTodayPayload>(`${root(iid!)}/teacher/today`)).data,
-  });
-
-  // Teacher attendance summary per class
-  const attendance = useQuery({
-    queryKey: ["teacher-attendance", iid],
-    enabled: !!iid,
-    queryFn: async () => (await api.get<TeacherAttendanceRow[]>(`${root(iid!)}/teacher/attendance`)).data,
-  });
-
-  // Teacher progress snapshot
-  const progress = useQuery({
-    queryKey: ["teacher-progress-snap", iid],
-    enabled: !!iid,
-    queryFn: async () => (await api.get<TeacherProgressSnapshot>(`${root(iid!)}/teacher/progress`)).data,
+    queryFn: async () => (await api.get<TeacherDashboardData>(`/institutions/${iid}/teacher/dashboard`, { params: { period } })).data,
   });
 
   if (loading || !ws) return <InfinityTrace label="Opening your teaching day" fullscreen />;
   if (!hasPermission(role, "academics.timetable.view")) return <AccessDenied permission="academics.timetable.view" />;
 
-  const d = today.data;
-  const bars = teacherAttendanceBars(attendance.data);
-  const kpis = teacherKpis(today.data, attendance.data, progress.data);
-  const schedule = listSchedule(today.data);
-  const actions = listActions(today.data);
-  const notices = listNotices(today.data);
-
-  const errors = [
-    ["your day", today],
-    ["attendance", attendance],
-    ["progress", progress],
-  ] as const;
-
-  const name = d?.greeting ? "" : account?.first_name || account?.display_name;
-
+  const d = q.data;
+  const bars = d?.attendance_by_course ?? [];
+  const bands = d?.score_distribution ?? [];
   return (
     <CampusWorkspaceShell role={role} institutionId={ws.institutionId} institutionName={ws.institutionName}>
       <div className="space-y-6 px-5 py-5">
-        <CanvasHeader
-          title="My teaching day"
-          subtitle={`${d?.greeting ?? "Good morning"}${name ? `, ${name}` : ""}. ${d?.headline ?? "Today's classes, grading and notices."}`}
-          range="30D"
+        <CanvasHeader<Period>
+          title={greetingLine(d)}
+          subtitle={subtitleLine(d)}
+          range={period}
+          onRangeChange={setPeriod}
+          rangeOptions={PERIOD_OPTIONS}
+          cta={{ label: "Mark Attendance", to: "/teacher/academics" }}
         />
-        {errors.map(([what, q]) => q.isError ? <DashboardError key={what} what={what} error={q.error} onRetry={() => void q.refetch()} /> : null)}
-        <KpiStrip items={kpis} loading={today.isLoading} />
+        {q.isError ? <DashboardError what="your dashboard" error={q.error} onRetry={() => void q.refetch()} /> : null}
+        <KpiStrip items={teacherKpis(d)} loading={q.isLoading} />
         <AnalyticsGrid>
-          <ColSpan span={6}>
-            <ChartTile
-              title="Attendance by class"
-              loading={attendance.isLoading}
-              empty={bars.length === 0}
-              emptyMessage="No attendance has been recorded for your classes yet."
-            >
-              <AttendanceBars data={bars} />
+          <ColSpan span={7}>
+            <ChartTile title="Course-wise Attendance Overview" fixedHeight={240} loading={q.isLoading} empty={bars.length === 0}
+              emptyMessage="No attendance recorded for this period yet.">
+              <AttendanceChart data={bars} target={num(d?.target) || 75} />
             </ChartTile>
           </ColSpan>
-          <ColSpan span={6}>
-            <ChartTile
-              title="Score distribution"
-              loading={progress.isLoading}
-              empty={true}
-              emptyMessage="Term score distribution will appear here when results are published."
-            >
-              <ProgressTrend data={[]} />
+          <ColSpan span={5}>
+            <ChartTile title="Assessment Score Distribution" fixedHeight={240} loading={q.isLoading} empty={num(d?.scored_count) === 0}
+              emptyMessage="Score bands appear once marks are entered.">
+              <ScoreChart data={bands} />
             </ChartTile>
           </ColSpan>
         </AnalyticsGrid>
-        <TodayCard schedule={schedule} notices={notices} />
-        <ActionsCard actions={actions} />
+        <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
+          <ScheduleCard schedule={d?.schedule ?? []} />
+          <QueueCard queue={d?.queue ?? []} total={num(d?.queue_total)} />
+        </div>
       </div>
     </CampusWorkspaceShell>
   );

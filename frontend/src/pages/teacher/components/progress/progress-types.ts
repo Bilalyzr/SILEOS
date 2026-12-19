@@ -19,6 +19,7 @@ export interface ProgressAnalytics {
   student_count: number;
   scored_count: number;
   distribution: { label: string; count: number }[];
+  pass_fail?: { pass: number; fail: number; threshold: number };
   batch_trend: { label: string; attendance: number | null; performance: number | null }[];
   term_trend: { label: string; average: number }[];
   at_risk: AtRiskStudent[];

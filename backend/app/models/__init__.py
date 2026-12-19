@@ -461,4 +461,5 @@ from app.models.campus_teacher_ops import (  # noqa: E402,F401
     CampusInvigilation,
     CampusStaffProfile,
     CampusLeaveHandover,
+    CampusLectureLog,
 )

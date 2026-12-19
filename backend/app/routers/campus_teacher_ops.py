@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.campus_staff import LeaveCreate
+from app.services import campus_teacher_dashboard as dash
 from app.services import campus_teacher_exams as exams
 from app.services import campus_teacher_profile as profile
 from app.services import campus_teacher_roster as roster
@@ -111,6 +112,11 @@ class LeaveApply(LeaveCreate):
 
 
 # ---- batches, roster, progress
+@router.get(T + "/dashboard")
+def teacher_dashboard(institution_id: int, period: Literal["today", "7d", "term"] = "today", db: Session = Depends(get_db), user=Current):
+    return dash.dashboard(db, institution_id, user, period)
+
+
 @router.get(T + "/batches")
 def get_batches(institution_id: int, db: Session = Depends(get_db), user=Current):
     return roster.list_batches(db, institution_id, user)

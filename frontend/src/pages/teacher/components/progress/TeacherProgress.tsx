@@ -29,7 +29,14 @@ export function TeacherProgress() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="w-60"><SelectBox aria-label="Batch" value={batchId} placeholder="All my batches" options={(batches.data ?? []).map((b) => ({ value: b.id, label: b.name }))} onChange={(e) => setBatchId(e.target.value)} /></div>
-        {data ? <p className="text-sm tabular-nums text-ink-600">{data.student_count} students · {data.scored_count} with scores</p> : null}
+        {data ? (
+          <p className="text-sm tabular-nums text-ink-600">
+            {data.student_count} students · {data.scored_count} with scores
+            {data.pass_fail && data.scored_count > 0 ? (
+              <> · <span className="font-medium text-emerald-700">Pass {data.pass_fail.pass}</span> · <span className="font-medium text-rose-700" title={`Pass means an average of ${data.pass_fail.threshold}% or more`}>Fail {data.pass_fail.fail}</span></>
+            ) : null}
+          </p>
+        ) : null}
       </div>
       {data ? (
         <div className="grid gap-4 lg:grid-cols-2">
