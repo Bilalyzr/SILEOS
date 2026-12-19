@@ -425,6 +425,7 @@ def get_course_materials(
     rows = db.query(CourseMaterial).filter_by(
         institution_id=institution_id,
         course_id=course_id,
+        published=True,
     ).order_by(CourseMaterial.unit_no, CourseMaterial.uploaded_at).all()
     return [
         {
@@ -482,10 +483,12 @@ def list_assignments(
     """List assignments for the student's courses."""
     _verify_course_access(db, institution_id, student_member_id, course_id) if course_id else None
     
-    query = db.query(CampusAssignment).filter_by(institution_id=institution_id)
+    from app.models.institution import InstitutionBatchMember
+    query = db.query(CampusAssignment).filter_by(institution_id=institution_id).filter(CampusAssignment.status != "DRAFT")
     if course_id:
         query = query.filter(CampusAssignment.course_id == course_id)
-    rows = query.order_by(CampusAssignment.due_at).all()
+    my_batches = {r[0] for r in db.query(InstitutionBatchMember.batch_id).filter_by(member_id=student_member_id)}
+    rows = [a for a in query.order_by(CampusAssignment.due_at).all() if not a.batch_id or a.batch_id in my_batches]
     
     # Get submissions for this student
     from app.models.campus_student import CampusAssignmentSubmission
@@ -504,11 +507,13 @@ def list_assignments(
             "due_at": a.due_at.isoformat(),
             "max_marks": a.max_marks,
             "allow_late": a.allow_late,
+            "status": a.status,
             "submission": {
                 "status": submission_map[a.id].submission_status.value if a.id in submission_map else "ASSIGNED",
                 "submitted_at": submission_map[a.id].submitted_at.isoformat() if a.id in submission_map and submission_map[a.id].submitted_at else None,
                 "marks_obtained": submission_map[a.id].marks_obtained,
                 "faculty_feedback": submission_map[a.id].faculty_feedback,
+                "needs_revision": bool(submission_map[a.id].needs_revision),
             } if a.id in submission_map else None,
         }
         for a in rows
@@ -536,11 +541,14 @@ def submit_assignment(
     if not enrolled:
         raise HTTPException(403, "You are not enrolled in this course.")
 
+    if assignment.status != "PUBLISHED":
+        raise HTTPException(409, "This assignment is not open for submissions.")
     due_at = assignment.due_at
     if due_at.tzinfo is None:
         due_at = due_at.replace(tzinfo=timezone.utc)
     is_late = due_at < datetime.now(timezone.utc)
-    if is_late and not assignment.allow_late:
+    existing = db.query(CampusAssignmentSubmission).filter_by(assignment_id=assignment_id, student_member_id=member.id).first()
+    if is_late and not assignment.allow_late and not (existing and existing.needs_revision):
         raise HTTPException(400, "CampusAssignment deadline passed and late submission not allowed.")
     new_status = SubmissionStatus.LATE_SUBMITTED if is_late else SubmissionStatus.SUBMITTED
     
@@ -555,6 +563,7 @@ def submit_assignment(
         submission.submitted_at = func.now()
         submission.file_url = data.get("file_url")
         submission.student_note = data.get("student_note")
+        submission.needs_revision = False
     else:
         submission = CampusAssignmentSubmission(
             institution_id=institution.id,

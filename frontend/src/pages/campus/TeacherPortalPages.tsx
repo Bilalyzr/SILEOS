@@ -14,6 +14,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { api } from "@/api/axios";
 import { TeacherDashboard } from "@/pages/teacher/components/dashboard/TeacherDashboard";
+import { TeacherCourses as TeacherCoursesWorkspace } from "@/pages/teacher/components/courses/TeacherCourses";
 
 function useTeacherPage(permission: Parameters<ReturnType<typeof usePermission>["can"]>[0]) {
   const { role } = usePermission();
@@ -21,8 +22,6 @@ function useTeacherPage(permission: Parameters<ReturnType<typeof usePermission>[
   return { role, ws, loading, permission };
 }
 
-const teacherCourses = (iid: number) =>
-  api.get<Record<string, unknown>[]>(`/institutions/${iid}/learning-courses`).then((r) => r.data);
 const teacherExams = (iid: number) =>
   api.get<Record<string, unknown>[]>(`/institutions/${iid}/exams`).then((r) => r.data);
 const teacherOverview = (iid: number) =>
@@ -53,34 +52,10 @@ export function TeacherAcademics() {
 
 export function TeacherCourses() {
   const { role, ws, loading, permission } = useTeacherPage("courses.courses.view");
-  const query = useQuery({
-    queryKey: ["teacher-courses", ws?.institutionId],
-    queryFn: () => teacherCourses(ws!.institutionId),
-    enabled: !!ws,
-  });
   return (
     <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
-      title="My courses" subtitle="Assigned courses, syllabus progress and study materials.">
-      <DataTable<Row>
-        rows={query.data ?? []} loading={query.isLoading}
-        rowKey={(r) => Number(r.id)}
-        searchKeys={["title", "name"]}
-        searchPlaceholder="Search courses…"
-        exportCsv={{ filename: `my-courses-${ws?.institutionId ?? "campus"}` }}
-        emptyTitle="No assigned courses"
-        columns={[
-          { key: "title", header: "Course", render: (r) => String(r.title ?? r.name ?? "—") },
-          { key: "status", header: "Status", render: (r) => <StatusBadge status={String(r.status ?? "draft")} /> },
-          {
-            key: "materials", header: "",
-            render: () => (
-              <PermissionGate permission="courses.materials.manage">
-                <Button size="sm" variant="outline">Upload material</Button>
-              </PermissionGate>
-            ),
-          },
-        ] as DataTableColumn<Row>[]}
-      />
+      title="My courses" subtitle="Assigned courses, syllabus progress, study materials and assignment grading.">
+      <TeacherCoursesWorkspace />
     </WorkspaceFrame>
   );
 }

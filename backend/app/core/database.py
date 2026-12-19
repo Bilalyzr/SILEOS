@@ -160,6 +160,15 @@ def ensure_schema():
         "ALTER TABLE campus_hostel_passes ADD COLUMN IF NOT EXISTS actual_in_at TIMESTAMP WITH TIME ZONE",
         "ALTER TABLE campus_hostel_visitors ADD COLUMN IF NOT EXISTS id_proof_type VARCHAR(30) NOT NULL DEFAULT ''",
         "ALTER TABLE institution_members ADD COLUMN IF NOT EXISTS gender VARCHAR(10)",
+        # Teacher courses workspace (migration 0060): syllabus, material publishing, assignment lifecycle
+        "ALTER TABLE course_materials ADD COLUMN IF NOT EXISTS unit_id INTEGER",
+        "ALTER TABLE course_materials ADD COLUMN IF NOT EXISTS published BOOLEAN NOT NULL DEFAULT TRUE",
+        "ALTER TABLE campus_assignments ADD COLUMN IF NOT EXISTS batch_id INTEGER",
+        "ALTER TABLE campus_assignments ADD COLUMN IF NOT EXISTS status VARCHAR(12) NOT NULL DEFAULT 'PUBLISHED'",
+        "ALTER TABLE campus_assignment_submissions ADD COLUMN IF NOT EXISTS needs_revision BOOLEAN NOT NULL DEFAULT FALSE",
+        "ALTER TABLE campus_assignment_submissions ALTER COLUMN marks_obtained TYPE DOUBLE PRECISION",
+        # The Postgres enum `submissionstatus` belongs to the LMS model and lacks ASSIGNED / LATE_SUBMITTED.
+        "ALTER TABLE campus_assignment_submissions ALTER COLUMN submission_status TYPE VARCHAR(20) USING submission_status::text",
         # finance_expenses was created before the approve/pay columns existed
         "ALTER TABLE finance_expenses ADD COLUMN IF NOT EXISTS approved_at TIMESTAMP WITH TIME ZONE",
         "ALTER TABLE finance_expenses ADD COLUMN IF NOT EXISTS paid_by INTEGER",

@@ -15,7 +15,7 @@ from app.models.campus_operations import CampusAttendance, CampusAssessment, Cam
 from app.models.campus_student import CampusAssignment, CampusAssignmentSubmission as CampusSubmission
 from app.models.campus_pilot import CampusEvent
 from app.models.campus_pilot import CampusAnnouncement, CampusNoticeRead
-from app.models.campus_student import StudentLeaveRequest as CampusLeave, LeaveType
+from app.models.campus_student import LeaveRequestStatus, LeaveType, StudentLeaveRequest as CampusLeave
 from app.models.institution import (
     InstitutionBatch,
     InstitutionBatchMember,
@@ -376,8 +376,8 @@ def teacher_today(institution_id: int, db: Session = Depends(get_db), user=Curre
         .join(InstitutionBatchMember, InstitutionBatchMember.member_id == CampusLeave.student_member_id)
         .filter(
             InstitutionBatchMember.batch_id.in_(batch_ids),
-            CampusLeave.status == "pending",
-            CampusLeave.leave_type.in_(["OD", "ON_DUTY"]),
+            CampusLeave.status == LeaveRequestStatus.PENDING,
+            CampusLeave.leave_type == LeaveType.ON_DUTY_EVENT,
         )
         .count()
     )

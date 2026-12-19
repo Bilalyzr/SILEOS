@@ -116,7 +116,7 @@ export function AttendanceTab({
         <div className="flex items-center gap-2 flex-1 min-w-0">
           <BookOpen size={16} className="text-ink-400" />
           <label className="text-xs text-ink-600">Class</label>
-          <Select value={String(selectedSlot.id)} onValueChange={(v) => onSelectSlot(timetable.data?.find((s) => s.id === Number(v))!)} disabled={isSubmitted}>
+          <Select value={String(selectedSlot.id)} onValueChange={(v) => { const slot = timetable.data?.find((s) => s.id === Number(v)); if (slot) onSelectSlot(slot); }} disabled={isSubmitted}>
             <SelectTrigger className="w-full max-w-md">
               <SelectValue placeholder="Select class…" />
             </SelectTrigger>

@@ -12,9 +12,11 @@ export interface DetailDrawerProps {
   children: React.ReactNode;
   /** Optional footer actions (buttons) pinned to the bottom. */
   footer?: React.ReactNode;
+  /** Wider panel (max-w-3xl) for workspaces such as grading. */
+  wide?: boolean;
 }
 
-export function DetailDrawer({ open, title, onClose, children, footer }: DetailDrawerProps) {
+export function DetailDrawer({ open, title, onClose, children, footer, wide = false }: DetailDrawerProps) {
   return (
     <div
       aria-hidden={!open}
@@ -30,7 +32,7 @@ export function DetailDrawer({ open, title, onClose, children, footer }: DetailD
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === "string" ? title : "Details"}
-        className={`absolute right-0 top-0 flex h-full w-full max-w-md flex-col border-l border-ink-900/10 bg-limestone-50 shadow-lift transition-transform duration-300 ${
+        className={`absolute right-0 top-0 flex h-full w-full ${wide ? "max-w-3xl" : "max-w-md"} flex-col border-l border-ink-900/10 bg-limestone-50 shadow-lift transition-transform duration-300 ${
           open ? "translate-x-0" : "translate-x-full"
         }`}
       >

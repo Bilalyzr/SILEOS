@@ -440,6 +440,7 @@ from .campus_student import (  # noqa: F401  (Phase S1 student domain)
     StudentLeaveRequest,
     EnrolledCourse,
     CourseMaterial,
+    CampusSyllabusUnit,
     CampusAssignment,
     CampusAssignmentSubmission,
     StudentExamSchedule,

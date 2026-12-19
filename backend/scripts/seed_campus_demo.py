@@ -420,9 +420,14 @@ for rid, kids in zip([r["id"] for r in ROUTE.values()],
              {"day": (TODAY - timedelta(days=1)).isoformat(), "entries": entries})
 
 print(" hostel")
-for name, gender, warden in (("Sona Boys Hostel", "male", "t_eng"), ("Sona Girls Hostel", "female", "t_phy")):
+# A block's warden must be an active Camp-Warden member (a teacher cannot hold a block), so each hostel gets one.
+warden_mid = {
+    "male": mint(CID, owner, "warden_boys", "Mr. Gopal Krishnan", f"warden.boys@{DEMO}", "warden", "Hostel"),
+    "female": mint(CID, owner, "warden_girls", "Mrs. Revathi Narayanan", f"warden.girls@{DEMO}", "warden", "Hostel"),
+}
+for name, gender in (("Sona Boys Hostel", "male"), ("Sona Girls Hostel", "female")):
     call(owner, "POST", f"{ROOT}/{SID}/hostel/blocks", {
-        "name": name, "warden_member_id": teacher_mid[warden], "gender": gender, "fee_amount": 65000, "currency": "INR",
+        "name": name, "warden_member_id": warden_mid[gender], "gender": gender, "fee_amount": 65000, "currency": "INR",
         "rooms": [{"number": f"{100 + i + 1}", "floor": "1", "room_type": "double", "capacity": 2} for i in range(6)]})
 occupancy = soft(owner, "GET", f"{ROOT}/{SID}/hostel/occupancy") or {}
 room_ids = {}

@@ -19,6 +19,7 @@ interface Submission {
   submitted_at: string | null;
   marks_obtained: number | null;
   faculty_feedback: string | null;
+  needs_revision?: boolean;
 }
 
 interface Assignment {
@@ -29,11 +30,12 @@ interface Assignment {
   due_at: string;
   max_marks: number | null;
   allow_late: boolean;
+  status?: string;
   submission: Submission | null;
 }
 
-const FILTERS = [["all", "All"], ["ASSIGNED", "Pending"], ["SUBMITTED", "Submitted"], ["LATE_SUBMITTED", "Late"], ["GRADED", "Graded"]] as const;
-const statusOf = (a: Assignment) => a.submission?.status ?? "ASSIGNED";
+const FILTERS = [["all", "All"], ["ASSIGNED", "Pending"], ["RETURNED", "Returned"], ["SUBMITTED", "Submitted"], ["LATE_SUBMITTED", "Late"], ["GRADED", "Graded"]] as const;
+const statusOf = (a: Assignment) => (a.submission?.needs_revision ? "RETURNED" : a.submission?.status ?? "ASSIGNED");
 const isOverdue = (a: Assignment) => {
   const due = new Date(a.due_at).getTime();
   return Number.isFinite(due) && due < Date.now();
@@ -44,11 +46,11 @@ const dueIn = (a: Assignment) => {
 };
 const maxMarks = (a: Assignment) => (typeof a.max_marks === "number" ? a.max_marks : 0);
 
-function SubmitForm({ institutionId, assignment, onDone }: { institutionId: number; assignment: Assignment; onDone: () => void }) {
+function SubmitForm({ institutionId, assignment, onDone, resubmit = false }: { institutionId: number; assignment: Assignment; onDone: () => void; resubmit?: boolean }) {
   const client = useQueryClient();
   const [fileUrl, setFileUrl] = React.useState("");
   const [note, setNote] = React.useState("");
-  const blocked = isOverdue(assignment) && !assignment.allow_late;
+  const blocked = isOverdue(assignment) && !assignment.allow_late && !resubmit;
   const submit = useMutation({
     mutationFn: () =>
       api.post(`${studentRoot(institutionId)}/assignments/${assignment.id}/submit`, {
@@ -149,7 +151,7 @@ export function Assignments({ institutionId }: { institutionId: number }) {
             </div>
             <div className="border-t border-ink-900/10 pt-2">
               <p className="mb-3 flex items-center gap-1 font-medium text-ink-900"><FileText size={14} /> Your submission</p>
-              {open.submission ? (
+              {open.submission && !open.submission.needs_revision ? (
                 <div className="space-y-3">
                   <div className="flex items-center gap-3">
                     <StatusBadge status={open.submission.status} label={open.submission.status.replace(/_/g, " ").toLowerCase()} />
@@ -163,8 +165,18 @@ export function Assignments({ institutionId }: { institutionId: number }) {
                     </div>
                   )}
                 </div>
+              ) : open.status === "CLOSED" ? (
+                <p className="text-sm text-ink-600">This assignment is closed and no longer accepts submissions.</p>
               ) : (
-                <SubmitForm institutionId={institutionId} assignment={open} onDone={() => setOpen(null)} />
+                <div className="space-y-3">
+                  {open.submission?.needs_revision ? (
+                    <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                      <p className="font-medium">Returned for revision</p>
+                      {open.submission.faculty_feedback ? <p className="mt-1">{open.submission.faculty_feedback}</p> : null}
+                    </div>
+                  ) : null}
+                  <SubmitForm institutionId={institutionId} assignment={open} resubmit={!!open.submission?.needs_revision} onDone={() => setOpen(null)} />
+                </div>
               )}
             </div>
           </div>

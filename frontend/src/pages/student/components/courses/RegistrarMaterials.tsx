@@ -1,10 +1,11 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, Download, ExternalLink, File, FileText, Layers, Video } from "lucide-react";
+import { BookOpen, File, FileText, Layers, Video } from "lucide-react";
 import { api } from "@/api/axios";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState, fmtDate, QueryBoundary, studentRoot } from "../academics/student-ui";
 import { useEnrolledCourses } from "./courses-shared";
+import { OpenMaterial } from "./OpenMaterial";
 
 interface CourseMaterial {
   id: number;
@@ -97,14 +98,7 @@ export function RegistrarMaterials({ institutionId }: { institutionId: number })
                                 <p className="text-xs text-ink-500">{m.material_type} · Uploaded {fmtDate(m.uploaded_at)}</p>
                               </div>
                             </div>
-                            <a
-                              href={m.file_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-ink-900/15 bg-limestone-50 px-3 py-1.5 text-sm text-ink-700 hover:bg-ink-900/5"
-                            >
-                              {m.material_type === "LINK" ? <><ExternalLink size={14} /> Open</> : <><Download size={14} /> Download</>}
-                            </a>
+                            <OpenMaterial institutionId={institutionId} fileUrl={m.file_url} type={m.material_type} />
                           </div>
                         ))}
                       </div>

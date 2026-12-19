@@ -214,9 +214,12 @@ class CourseMaterial(Base):
     
     unit_no = Column(Integer, nullable=False)
     unit_title = Column(String(160), nullable=False)
+    unit_id = Column(Integer, ForeignKey("campus_syllabus_units.id"), nullable=True, index=True)
     title = Column(String(200), nullable=False)
     material_type = Column(String(20), nullable=False)  # PDF, SLIDES, VIDEO, LINK
     file_url = Column(String(500), nullable=False)
+    # Drafts stay invisible to students until the teacher publishes them.
+    published = Column(Boolean, nullable=False, default=True, server_default="true")
     
     uploaded_at = Column(DateTime(timezone=True), server_default=func.now())
     uploaded_by = Column(Integer, ForeignKey("users.id"), nullable=False)
@@ -232,7 +235,10 @@ class CampusAssignment(Base):
     id = Column(Integer, primary_key=True, index=True)
     institution_id = Column(Integer, ForeignKey("institutions.id"), nullable=False, index=True)
     course_id = Column(Integer, ForeignKey("campus_learning_courses.id"), nullable=False, index=True)
-    
+    batch_id = Column(Integer, ForeignKey("institution_batches.id"), nullable=True, index=True)
+    # DRAFT is teacher-only; PUBLISHED is open to students; CLOSED is read-only for everyone.
+    status = Column(String(12), nullable=False, default="PUBLISHED", server_default="PUBLISHED")
+
     title = Column(String(200), nullable=False)
     instructions = Column(Text, nullable=True)
     due_at = Column(DateTime(timezone=True), nullable=False)
@@ -255,13 +261,20 @@ class CampusAssignmentSubmission(Base):
     assignment_id = Column(Integer, ForeignKey("campus_assignments.id"), nullable=False, index=True)
     student_member_id = Column(Integer, ForeignKey("institution_members.id"), nullable=False, index=True)
     
-    submission_status = Column(SQLEnum(SubmissionStatus), default=SubmissionStatus.ASSIGNED, nullable=False)
+    # Stored as text: the Postgres enum name `submissionstatus` is already taken by the LMS assignment
+    # model (labels SUBMITTED/GRADED/RETURNED), so a native enum here rejected ASSIGNED and LATE_SUBMITTED.
+    submission_status = Column(
+        SQLEnum(SubmissionStatus, native_enum=False, length=20, create_constraint=False, name="campus_submission_status"),
+        default=SubmissionStatus.ASSIGNED, nullable=False,
+    )
     submitted_at = Column(DateTime(timezone=True), nullable=True)
     file_url = Column(String(500), nullable=True)
     student_note = Column(Text, nullable=True)
     
-    marks_obtained = Column(Integer, nullable=True)
+    marks_obtained = Column(Float, nullable=True)
     faculty_feedback = Column(Text, nullable=True)
+    # Set when a teacher sends the work back; cleared when the student resubmits.
+    needs_revision = Column(Boolean, nullable=False, default=False, server_default="false")
     graded_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     graded_at = Column(DateTime(timezone=True), nullable=True)
     
@@ -570,4 +583,22 @@ class StudentLibraryReservation(Base):
 
     __table_args__ = (
         Index("ix_library_reservation_student", "institution_id", "student_member_id", "status"),
+    )
+
+
+class CampusSyllabusUnit(Base):
+    """One ordered unit of a course syllabus, ticked off by the teacher as it is taught."""
+    __tablename__ = "campus_syllabus_units"
+
+    id = Column(Integer, primary_key=True, index=True)
+    institution_id = Column(Integer, ForeignKey("institutions.id"), nullable=False, index=True)
+    course_id = Column(Integer, ForeignKey("campus_learning_courses.id"), nullable=False, index=True)
+    unit_no = Column(Integer, nullable=False)
+    title = Column(String(160), nullable=False)
+    topics = Column(Text, nullable=False, default="")  # newline-separated
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+    completed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("course_id", "unit_no", name="uq_campus_syllabus_unit"),
     )

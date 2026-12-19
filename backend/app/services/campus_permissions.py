@@ -25,6 +25,7 @@ MANAGERS = ("owner", "admin")
 # `manager` is the Transport Manager (decision 2026-12-10): it runs transport and
 # nothing else. It holds no fee, hostel, staff, exam, batch or people power.
 STAFF = ("owner", "admin", "teacher")
+TEACHER = ("teacher",)  # the personal teacher workspace (today, attendance, progress)
 # Kept as its own name so the ENDPOINT_AUDIENCE rows stay readable. Today it is
 # the same set as MANAGERS.
 # The manager membership role runs transport only (TRANSPORT_OPS/STAFF);
@@ -69,6 +70,7 @@ AUDIENCES = {
     "ADMISSIONS_VIEW": ADMISSIONS_VIEW,
     "OPERATIONS": OPERATIONS,
     "STAFF": STAFF,
+    "TEACHER": TEACHER,
     "FEE_OPS": FEE_OPS,
     "WARDEN_OPS": WARDEN_OPS,
     "TRANSPORT_OPS": TRANSPORT_OPS,
@@ -107,6 +109,26 @@ ENDPOINT_AUDIENCE = {
     ("GET", "/student/assignments"): "STUDENT",
     ("POST", "/student/assignments/{assignment_id}/submit"): "STUDENT",
     ("POST", "/student/assignments/{assignment_id}/grade"): "STAFF",
+    # Teacher workspace (TC1 today/attendance/progress; TC3 courses, syllabus, materials, assignment desk).
+    ("GET", "/teacher/today"): "TEACHER",
+    ("GET", "/teacher/attendance"): "TEACHER",
+    ("GET", "/teacher/progress"): "TEACHER",
+    ("GET", "/teacher/courses"): "STAFF",
+    ("GET", "/teacher/syllabus-units"): "STAFF",
+    ("POST", "/teacher/courses/{course_id}/syllabus-units"): "STAFF",
+    ("POST", "/teacher/syllabus-units/{unit_id}/complete"): "STAFF",
+    ("DELETE", "/teacher/syllabus-units/{unit_id}"): "STAFF",
+    ("GET", "/teacher/materials"): "STAFF",
+    ("POST", "/teacher/materials"): "STAFF",
+    ("PATCH", "/teacher/materials/{material_id}"): "STAFF",
+    ("DELETE", "/teacher/materials/{material_id}"): "STAFF",
+    ("POST", "/teacher/materials/upload"): "STAFF",
+    ("GET", "/teacher/assignments"): "STAFF",
+    ("POST", "/teacher/assignments"): "STAFF",
+    ("POST", "/teacher/assignments/{assignment_id}/status"): "STAFF",
+    ("GET", "/teacher/assignments/{assignment_id}/submissions"): "STAFF",
+    ("POST", "/teacher/assignments/{assignment_id}/submissions/{student_id}/grade"): "STAFF",
+    ("GET", "/course-materials/files/{name}"): "STUDENT_OR_STAFF",
     ("GET", "/student/exams"): "STUDENT",
     ("GET", "/student/hall-ticket/{exam_cycle_id}"): "STUDENT_OR_FEE",
     ("GET", "/student/results"): "STUDENT",
