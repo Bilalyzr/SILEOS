@@ -19,6 +19,7 @@ from sqlalchemy import (
     Enum as SQLEnum,
     func,
     Boolean,
+    JSON,
 )
 from sqlalchemy.orm import relationship
 from app.core.database import Base
@@ -319,7 +320,9 @@ class ExamCycle(Base):
     academic_year = Column(String(32), nullable=False)
     starts_on = Column(Date, nullable=False)
     ends_on = Column(Date, nullable=False)
-    status = Column(String(20), nullable=False, default="PLANNED")  # PLANNED, ONGOING, COMPLETED
+    status = Column(String(20), nullable=False, default="PLANNED")  # legacy PLANNED/ONGOING/COMPLETED; Phase A1: DRAFT..PUBLISHED
+    term_label = Column(String(60), nullable=False, default="")
+    academic_year_id = Column(Integer, nullable=True)
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
@@ -440,6 +443,11 @@ class CampusNotice(Base):
     published_at = Column(DateTime(timezone=True), server_default=func.now())
     is_read = Column(Integer, nullable=False, default=0)
     attachment_url = Column(String(500), nullable=True)
+    # Phase A1: who it is for, who sent it, and when it lapses.
+    target_roles = Column(JSON, nullable=True)
+    target_batch_ids = Column(JSON, nullable=True)
+    published_by = Column(Integer, nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         Index("ix_notice_institution_published", "institution_id", "published_at"),

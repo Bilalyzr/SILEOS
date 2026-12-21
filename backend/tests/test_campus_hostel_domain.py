@@ -496,8 +496,10 @@ def test_roles_are_scoped(client, campus, as_user):
     for actor in (campus.students[0], campus.finance, campus.parent):
         as_user(actor)
         for method, url, body in staff_only:
+            if actor is campus.finance and method == "get" and url.endswith("/clearance"):
+                continue  # finance reads clearance on purpose: it settles the dues side of a checkout
             response = getattr(client, method)(url, **({"json": body} if body is not None else {}))
-            assert response.status_code in (403, 404), (actor.email, method, url, response.status_code)
+            assert response.status_code in (403, 404), (actor.user_email, method, url, response.status_code)
     as_user(campus.finance)
     assert client.get(f"{campus.base}/blocks").status_code == 200  # read-only block and fee view
     assert client.post(f"{campus.base}/rooms/{block['rooms'][1]['id']}/allocations", json={"member_id": campus.sm[1].id}).status_code == 403
@@ -550,9 +552,11 @@ def test_residents_directory_scopes_wardens_and_reports_fee_and_guardians(client
     assert {r["block_name"] for r in client.get(f"{campus.base}/residents").json()} == {"Mine", "Other"}  # Other has no warden: open
     as_user(campus.other_warden)
     assert {r["block_name"] for r in client.get(f"{campus.base}/residents").json()} == {"Other"}  # not Mine: that is the first warden's
-    for actor in (campus.students[0], campus.finance, campus.parent):
+    for actor in (campus.students[0], campus.parent):
         as_user(actor)
         assert client.get(f"{campus.base}/residents").status_code in (403, 404)
+    as_user(campus.finance)  # read-only fee sync is by design (see the permission map)
+    assert client.get(f"{campus.base}/residents").status_code == 200
 
 
 def test_archive_and_transfer_labels(client, campus, monkeypatch):

@@ -86,6 +86,54 @@ AUDIENCES = {
 }
 
 ENDPOINT_AUDIENCE = {
+    # ---- Campus admin API (Phase A1): owner and admin only; the three below are Campus Superadmin only ----
+    ("GET", "/admin/dashboard"): "MANAGERS",
+    ("GET", "/admin/approvals"): "MANAGERS",
+    ("POST", "/admin/approvals/{kind}/{item_id}/approve"): "MANAGERS",
+    ("POST", "/admin/approvals/{kind}/{item_id}/reject"): "MANAGERS",
+    ("GET", "/admin/academic-years"): "MANAGERS",
+    ("POST", "/admin/academic-years"): "MANAGERS",
+    ("PUT", "/admin/academic-years/{year_id}"): "MANAGERS",
+    ("GET", "/admin/departments"): "MANAGERS",
+    ("POST", "/admin/departments"): "MANAGERS",
+    ("PUT", "/admin/departments/{department_id}"): "MANAGERS",
+    ("GET", "/admin/batches"): "MANAGERS",
+    ("POST", "/admin/batches"): "MANAGERS",
+    ("PUT", "/admin/batches/{batch_id}"): "MANAGERS",
+    ("GET", "/admin/staff"): "MANAGERS",
+    ("PUT", "/admin/staff/{member_id}"): "MANAGERS",
+    ("GET", "/admin/applications"): "MANAGERS",
+    ("POST", "/admin/applications/{application_id}/enroll"): "MANAGERS",
+    ("GET", "/admin/timetable"): "MANAGERS",
+    ("POST", "/admin/timetable"): "MANAGERS",
+    ("PUT", "/admin/timetable/{slot_id}"): "MANAGERS",
+    ("DELETE", "/admin/timetable/{slot_id}"): "MANAGERS",
+    ("GET", "/admin/condonations"): "MANAGERS",
+    ("POST", "/admin/condonations"): "MANAGERS",
+    ("POST", "/admin/condonations/{condonation_id}/revoke"): "MANAGERS",
+    ("GET", "/admin/exam-cycles"): "MANAGERS",
+    ("POST", "/admin/exam-cycles"): "MANAGERS",
+    ("PUT", "/admin/exam-cycles/{cycle_id}"): "MANAGERS",
+    ("POST", "/admin/exam-cycles/{cycle_id}/exams/{exam_id}"): "MANAGERS",
+    ("POST", "/admin/exam-cycles/{cycle_id}/publish"): "MANAGERS",
+    ("GET", "/admin/exam-slots"): "MANAGERS",
+    ("POST", "/admin/exam-slots"): "MANAGERS",
+    ("GET", "/admin/grading-scale"): "MANAGERS",
+    ("PUT", "/admin/grading-scale"): "MANAGERS",
+    ("POST", "/admin/marks-sheets/{paper_id}/unlock"): "MANAGERS",
+    ("GET", "/admin/facilities"): "MANAGERS",
+    ("POST", "/admin/facilities"): "MANAGERS",
+    ("PUT", "/admin/facilities/{facility_id}"): "MANAGERS",
+    ("GET", "/admin/library/books"): "MANAGERS",
+    ("POST", "/admin/library/books"): "MANAGERS",
+    ("GET", "/admin/library/transactions"): "MANAGERS",
+    ("POST", "/admin/library/issue"): "MANAGERS",
+    ("POST", "/admin/library/transactions/{txn_id}/return"): "MANAGERS",
+    ("GET", "/admin/notices"): "MANAGERS",
+    ("POST", "/admin/notices"): "MANAGERS",
+    ("GET", "/admin/plan-usage"): "PLATFORM",
+    ("GET", "/admin/role-matrix"): "PLATFORM",
+    ("GET", "/admin/system-audit"): "PLATFORM",
     # ---- Student domain (campus_student router; students see only their own rows) ----
     ("GET", "/student/library/reservations"): "STUDENT",
     ("POST", "/student/library/reservations"): "STUDENT",
@@ -199,7 +247,8 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/invitations"): "OPERATIONS",  # institutions.invite
     ("POST", "/accounts"): "CAMP_ID_CREATORS",  # institutions.create_camp_account
     ("GET", "/students"): "CAMP_ID_CREATORS",
-    ("GET", "/audit"): "OPERATIONS",  # institutions.list_students
+    ("GET", "/audit"): "PLATFORM",  # Campus Superadmin only (admin: 403), see campus_admin_common.superadmin_only
+     # institutions.list_students
     ("POST", "/students/{member_id}/reset-password"): "CAMP_ID_CREATORS",  # institutions.reset_student_password
     ("POST", "/parents/{parent_member_id}/children"): "OPERATIONS",  # institutions.link_parent_child
     ("DELETE", "/parents/{parent_member_id}/children/{student_member_id}"): "OPERATIONS",  # institutions.unlink_parent_child
@@ -249,10 +298,10 @@ ENDPOINT_AUDIENCE = {
     ("GET", "/dashboard"): "ANY_MEMBER",  # campus_action_center.dashboard: each role gets its own; owner/admin may preview a service role with ?role=
     ("POST", "/today/actions"): "STAFF",  # campus_action_center.create_action
     ("PATCH", "/today/actions/{action_id}"): "STAFF",  # campus_action_center.update_action
-    ("GET", "/control-plane"): "MANAGERS",  # campus_control_plane.overview
-    ("POST", "/control-plane/domains"): "MANAGERS",  # campus_control_plane.add_domain
-    ("PUT", "/control-plane/integrations/{kind}"): "MANAGERS",  # campus_control_plane.save_integration
-    ("PUT", "/control-plane/retention"): "MANAGERS",  # campus_control_plane.save_retention
+    ("GET", "/control-plane"): "PLATFORM",  # campus_control_plane.overview
+    ("POST", "/control-plane/domains"): "PLATFORM",  # campus_control_plane.add_domain
+    ("PUT", "/control-plane/integrations/{kind}"): "PLATFORM",  # campus_control_plane.save_integration
+    ("PUT", "/control-plane/retention"): "PLATFORM",  # campus_control_plane.save_retention
     ("POST", "/privacy/requests"): "ANY_MEMBER",  # campus_control_plane.create_privacy_request
     ("GET", "/privacy/requests"): "ANY_MEMBER",  # campus_control_plane.list_privacy_requests
     ("PATCH", "/privacy/requests/{request_id}"): "MANAGERS",  # campus_control_plane.update_privacy_request

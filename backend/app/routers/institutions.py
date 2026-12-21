@@ -406,7 +406,10 @@ def create_camp_account(
 def audit_trail(
     institution_id: int, db: Session = Depends(get_db), user=CurrentUser
 ):
-    """Access audit trail: recent role/access mutations (operations roles)."""
+    """System audit log: recent role/access mutations. Campus Superadmin only (the owner and admins get 403)."""
+    from app.services.campus_admin_common import superadmin_only
+
+    superadmin_only(user)
     _, actor = svc.scope(db, institution_id, user, svc.OPERATIONS)
     rows = (
         db.query(InstitutionAudit, User)

@@ -3,7 +3,7 @@
 Status-like columns are plain strings (not native enums): the dev database has already been bitten by
 enum-name collisions between the LMS and Campus models.
 """
-from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, func
 
 from app.core.database import Base
 
@@ -80,6 +80,13 @@ class CampusStaffProfile(Base):
     notify_email = Column(Boolean, nullable=False, default=True)
     notify_push = Column(Boolean, nullable=False, default=True)
     notify_digest = Column(Boolean, nullable=False, default=False)
+    # Phase A1 (admin people): department, type, role key, workload and lifecycle.
+    department_id = Column(Integer, nullable=True)
+    staff_type = Column(String(14), nullable=False, default="TEACHING")
+    role_key = Column(String(30), nullable=False, default="")
+    assigned_course_ids = Column(JSON, nullable=True)
+    max_weekly_hours = Column(Integer, nullable=False, default=0)
+    status = Column(String(10), nullable=False, default="ACTIVE")
 
 
 class CampusLeaveHandover(Base):

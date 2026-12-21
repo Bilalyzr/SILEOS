@@ -76,6 +76,15 @@ class InstitutionBatch(Base):
     department = Column(String(100), nullable=False, default="")
     academic_year = Column(String(32), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    # Phase A1 (admin structure): code, program/department links, capacity, mentor, lifecycle.
+    code = Column(String(30), nullable=False, default="")
+    program_id = Column(Integer, nullable=True)
+    department_id = Column(Integer, nullable=True)
+    academic_year_id = Column(Integer, nullable=True)
+    max_capacity = Column(Integer, nullable=False, default=0)  # 0 = no limit
+    current_strength = Column(Integer, nullable=False, default=0)
+    mentor_member_id = Column(Integer, nullable=True)
+    status = Column(String(12), nullable=False, default="ACTIVE")
     __table_args__ = (
         UniqueConstraint(
             "institution_id", "name", "academic_year", name="uq_institution_batch"

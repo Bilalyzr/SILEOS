@@ -463,3 +463,15 @@ from app.models.campus_teacher_ops import (  # noqa: E402,F401
     CampusLeaveHandover,
     CampusLectureLog,
 )
+
+from .campus_admin import (  # noqa: F401  (Phase A1 admin domain)
+    CampusAcademicYear,
+    CampusDepartment,
+    CampusMasterSlot,
+    CampusCondonation,
+    CampusGradingRule,
+    CampusExamSlot,
+    CampusFacility,
+    CampusLibraryBook,
+    CampusLibraryTxn,
+)

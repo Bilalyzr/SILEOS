@@ -329,7 +329,10 @@ def approve_leave(db, institution_id, user, leave_id, data):
             db.add(sub)
             db.flush()
             created += 1
-    institution_svc.audit(db, institution.id, user, "staff.leave_approved", f"#{row.id} {leave_type.code} {row.days} day(s), {created} substitution(s)")
+    from app.services import campus_admin_timetable as master_timetable
+
+    slots = master_timetable.sync_leave(db, institution, row)  # master timetable slots take the substitute live
+    institution_svc.audit(db, institution.id, user, "staff.leave_approved", f"#{row.id} {leave_type.code} {row.days} day(s), {created} substitution(s), {slots} timetable slot(s)")
     institution_svc.save(db)
     return leave_dict(db, row)
 
@@ -368,6 +371,9 @@ def cancel_leave(db, institution_id, user, leave_id):
         if sub.status != "released":
             sub.status = "released"
             released += 1
+    from app.services import campus_admin_timetable as master_timetable
+
+    master_timetable.release_leave(db, institution.id, row.id)
     institution_svc.audit(db, institution.id, user, "staff.leave_cancelled", f"#{row.id}, {released} substitution(s) released")
     institution_svc.save(db)
     return leave_dict(db, row)

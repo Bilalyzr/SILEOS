@@ -73,6 +73,10 @@ def test_control_plane_scoping_secret_redaction_and_privacy_workflow(
     institution_id = make_institution(client, as_user, owner)
     root = f"{ROOT}/{institution_id}"
 
+    # Trust & Integrations belongs to the Campus Superadmin: the owner is refused, the platform account is not.
+    assert client.post(root + "/control-plane/domains", json={"hostname": "x.example.edu"}).status_code == 403
+    superadmin = make_user(role="camp_superadmin")
+    as_user(superadmin)
     domain = client.post(
         root + "/control-plane/domains", json={"hostname": "learn.example.edu"}
     )
@@ -94,6 +98,7 @@ def test_control_plane_scoping_secret_redaction_and_privacy_workflow(
     assert integration.json()["has_secret_reference"] is True
     assert "secret_reference" not in integration.json()
 
+    as_user(owner)
     request = client.post(
         root + "/privacy/requests",
         json={"kind": "export", "detail": "A copy of my campus records"},
@@ -102,7 +107,13 @@ def test_control_plane_scoping_secret_redaction_and_privacy_workflow(
     assert request.json()["status"] == "submitted"
 
     as_user(outsider)
-    assert client.get(root + "/control-plane").status_code == 404
+    assert client.get(root + "/control-plane").status_code == 403  # Superadmin only now
+    assert client.get(root + "/privacy/requests").status_code == 404
+    as_user(owner)
+    assert client.get(root + "/control-plane").status_code == 403
+    as_user(superadmin)
+    assert client.get(root + "/control-plane").status_code == 200
+    as_user(outsider)
     assert client.get(root + "/privacy/requests").status_code == 404
 
 

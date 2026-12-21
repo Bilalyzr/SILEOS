@@ -152,7 +152,7 @@ def _student_exists(db: Session, institution_id: int, student_member_id: int) ->
 # ---------------------------------------------------------------- invoices
 
 
-def create_invoice(db: Session, institution_id: int, user, data) -> dict:
+def create_invoice(db: Session, institution_id: int, user, data, commit: bool = True) -> dict:
     institution, _ = _ops(db, institution_id, user)
     _student_exists(db, institution.id, data.student_member_id)
     items = data.line_items or []
@@ -182,7 +182,10 @@ def create_invoice(db: Session, institution_id: int, user, data) -> dict:
         f"{data.term_label or 'Invoice'} issued", user.id,
     )
     institution_svc.audit(db, institution.id, user, "finance.invoice_issued", invoice.invoice_number)
-    institution_svc.save(db)
+    if commit:
+        institution_svc.save(db)
+    else:  # the caller (atomic enrollment) commits once, after everything else succeeded
+        db.flush()
     return invoice_dict(invoice)
 
 

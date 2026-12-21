@@ -698,6 +698,9 @@ def update_member(db, institution_id, member_id, user, data):
         raise HTTPException(404, "Member not found.")
     if member.role == "owner" or member.user_id == user.id:
         raise HTTPException(403, "Owner and self access cannot be changed here.")
+    target = db.get(User, member.user_id)
+    if target is not None and getattr(target, "role", None) in PLATFORM_ADMIN_ROLES:
+        raise HTTPException(403, "A Campus Superadmin account cannot be created, edited or demoted here.")
     if actor.role != "owner" and (member.role == "admin" or data.role == "admin"):
         raise HTTPException(403, "Only the owner can manage administrators.")
     if data.role == "admin" and member.role != "admin":

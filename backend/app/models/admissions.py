@@ -196,6 +196,11 @@ class AdmissionApplication(Base):
     offer_currency = Column(String(3), nullable=False, default="INR")
     offer_issued_at = Column(DateTime(timezone=True), nullable=True)
     offer_responded_at = Column(DateTime(timezone=True), nullable=True)
+    # Phase A1 (admin admissions): one-click enrollment bookkeeping.
+    academic_year = Column(String(32), nullable=False, default="")
+    entrance_score = Column(Numeric(6, 2), nullable=True)
+    fee_paid = Column(Boolean, nullable=False, default=False)
+    created_student_id = Column(Integer, nullable=True)  # institution_members.id of the enrolled student
     owner_member_id = Column(
         Integer,
         ForeignKey("institution_members.id", ondelete="SET NULL"),

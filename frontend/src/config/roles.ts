@@ -64,6 +64,12 @@ export const DEFAULT_LANDING_ROUTE: Record<CampusRoleKey, string> = {
 const ALIAS_TO_ROLE: Record<string, CampusRoleKey> = {
   camp_superadmin: 'superadmin',
   campus_admin: 'superadmin',
+  // Phase A1: every spelling the Campus Superadmin account has been given. The bare `superadmin`
+  // is NOT here: it is the LMS platform role, a different product (the fallback keeps it out of Campus).
+  super_admin: 'superadmin',
+  camp_super_admin: 'superadmin',
+  campus_superadmin: 'superadmin',
+  camp_admin_owner: 'admin',
   camp_admin: 'admin',
   admin: 'admin',
   owner: 'admin',
@@ -92,7 +98,8 @@ const ALIAS_TO_ROLE: Record<string, CampusRoleKey> = {
  * existing convention for unknown roles (see utils/role-routing.ts).
  */
 export const normalizeCampusRole = (role?: string | null): CampusRoleKey => {
-  const raw = (role ?? '').toString().trim().toLowerCase();
+  // CAMP-ADMIN, Camp Admin and camp-admin all mean camp_admin.
+  const raw = (role ?? '').toString().trim().toLowerCase().replace(/[\s-]+/g, '_');
   if (raw in ALIAS_TO_ROLE) return ALIAS_TO_ROLE[raw];
   // Tolerate prefixed variants (e.g. "camp_finance " or "Campus_Admin")
   const stripped = raw.replace(/^camp_/, '');
