@@ -27,6 +27,11 @@ services:
       - "8000"
       - --workers
       - "${UVICORN_WORKERS:-4}"
+      # Restart gap (2026-12-21): a restart took ~10s to stop because each worker waited on
+      # open keep-alive connections. Capping the wait shortens the 503 window of every restart.
+      - --timeout-graceful-shutdown
+      - "5"
+    stop_grace_period: 15s
 
   nginx:
     ports: !override

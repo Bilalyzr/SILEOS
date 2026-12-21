@@ -16,36 +16,37 @@ export function prefetchCampusWorkspaces(): void {
   if (warmed) return;
   warmed = true;
 
-  const modules: Promise<unknown>[] = [
-    import("@/pages/institutions"),
-    import("@/pages/campus/AcademicWorkspaces"),
-    import("@/pages/campus/AdminShared"),
-    import("@/pages/campus/AdmissionsWorkspace"),
-    import("@/pages/campus/BatchesStaffWorkspaces"),
-    import("@/pages/campus/FinanceWorkspace"),
-    import("@/pages/campus/HostelWorkspace"),
-    import("@/pages/campus/PeopleWorkspace"),
-    import("@/pages/campus/ResourcesAdministrationWorkspaces"),
-    import("@/pages/campus/StudentPortalPages"),
-    import("@/pages/campus/TeacherPortalPages"),
-    import("@/pages/campus/TransportWorkspace"),
-    import("@/pages/campus/CampusRoleDashboard"),
+  const modules: (() => Promise<unknown>)[] = [
+    () => import("@/pages/institutions"),
+    () => import("@/pages/campus/AcademicWorkspaces"),
+    () => import("@/pages/campus/AdminShared"),
+    () => import("@/pages/campus/AdmissionsWorkspace"),
+    () => import("@/pages/campus/BatchesStaffWorkspaces"),
+    () => import("@/pages/campus/FinanceWorkspace"),
+    () => import("@/pages/campus/HostelWorkspace"),
+    () => import("@/pages/campus/PeopleWorkspace"),
+    () => import("@/pages/campus/ResourcesAdministrationWorkspaces"),
+    () => import("@/pages/campus/StudentPortalPages"),
+    () => import("@/pages/campus/TeacherPortalPages"),
+    () => import("@/pages/campus/TransportWorkspace"),
+    () => import("@/pages/campus/CampusRoleDashboard"),
   ];
 
-  // Kick off after the browser is idle so first paint is never contended.
-  const start = () => {
-    for (const load of modules) {
-      void load.catch(() => {
-        /* prefetch failures are harmless — the route retries on navigation */
-      });
+  // Two files at a time with a short pause between pairs. Starting all thirteen together (each pulls in its
+  // own shared chunks) put dozens of requests on the wire in one second, which the edge rate limit refused,
+  // and the page the user was actually opening lost its own chunks to the warm-up.
+  const start = async () => {
+    for (let i = 0; i < modules.length; i += 2) {
+      await Promise.allSettled(modules.slice(i, i + 2).map((load) => load()));
+      await new Promise((resolve) => setTimeout(resolve, 250));
     }
   };
   if (typeof window !== "undefined" && "requestIdleCallback" in window) {
     (window as Window & { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback(
-      start,
+      () => void start(),
       { timeout: 5000 },
     );
   } else {
-    setTimeout(start, 2500);
+    setTimeout(() => void start(), 2500);
   }
 }
