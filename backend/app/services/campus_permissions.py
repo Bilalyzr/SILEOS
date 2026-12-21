@@ -86,6 +86,29 @@ AUDIENCES = {
 }
 
 ENDPOINT_AUDIENCE = {
+    # ---- Phase A2 admin desks ----
+    ("GET", "/admin/courses"): "MANAGERS",
+    ("GET", "/admin/applications/{application_id}"): "MANAGERS",
+    ("PUT", "/admin/applications/{application_id}/score"): "MANAGERS",
+    ("PUT", "/admin/applications/{application_id}/offer-fee"): "MANAGERS",
+    ("PUT", "/admin/applications/{application_id}/documents/{document_id}"): "MANAGERS",
+    ("POST", "/admin/applications/{application_id}/advance"): "MANAGERS",
+    ("GET", "/admin/seat-quotas"): "MANAGERS",
+    ("GET", "/admin/enrollments"): "MANAGERS",
+    ("GET", "/admin/students"): "MANAGERS",
+    ("GET", "/admin/students/{member_id}"): "MANAGERS",
+    ("PUT", "/admin/students/{member_id}/profile"): "MANAGERS",
+    ("POST", "/admin/students/import"): "MANAGERS",
+    ("GET", "/admin/service-requests"): "MANAGERS",
+    ("POST", "/admin/service-requests/{request_id}/move"): "MANAGERS",
+    ("GET", "/admin/service-requests/{request_id}/certificate.pdf"): "MANAGERS",
+    ("POST", "/admin/promotions"): "MANAGERS",
+    ("GET", "/admin/alumni"): "MANAGERS",
+    ("GET", "/admin/staff-roles"): "MANAGERS",
+    ("POST", "/admin/staff"): "MANAGERS",
+    ("GET", "/admin/workload"): "MANAGERS",
+    ("PUT", "/admin/workload/{member_id}"): "MANAGERS",
+    ("GET", "/admin/leaves"): "MANAGERS",
     # ---- Campus admin API (Phase A1): owner and admin only; the three below are Campus Superadmin only ----
     ("GET", "/admin/dashboard"): "MANAGERS",
     ("GET", "/admin/approvals"): "MANAGERS",

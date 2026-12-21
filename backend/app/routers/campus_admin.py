@@ -5,16 +5,16 @@ surfaces (plan and usage, role matrix, system audit log) answer 403 to the owner
 """
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.campus_admin import (
-    AcademicYearIn, ApprovalDecision, BatchAdminIn, BookIn, CondonationIn, DepartmentIn, EnrollIn, ExamCycleIn,
+    AcademicYearIn, AdvanceIn, AllocationIn, ApprovalDecision, DocCheckIn, ImportIn, OfferFeeIn, PromoteIn, RequestMoveIn, ScoreIn, StaffCreateIn, StudentProfileIn, BatchAdminIn, BookIn, CondonationIn, DepartmentIn, EnrollIn, ExamCycleIn,
     ExamSlotIn, FacilityIn, GradingScaleIn, IssueIn, MasterSlotIn, NoticeIn, StaffProfileIn, UnlockIn,
 )
 from app.services import (
-    campus_admin_approvals as approvals, campus_admin_dashboard as dashboard, campus_admin_enroll as enrollment,
+    campus_admin_approvals as approvals, campus_admin_dashboard as dashboard, campus_admin_desk as desk, campus_admin_hr as hr, campus_admin_people as people, campus_admin_enroll as enrollment,
     campus_admin_exams as exams, campus_admin_platform as platform, campus_admin_structure as structure,
     campus_admin_timetable as timetable,
 )
@@ -266,3 +266,117 @@ def role_matrix(institution_id: int, db: Session = Depends(get_db), user=Current
 @router.get(P + "/system-audit")
 def system_audit(institution_id: int, limit: int = Query(default=200, ge=1, le=500), db: Session = Depends(get_db), user=Current):
     return platform.system_audit(db, institution_id, user, limit)
+
+
+# ------------------------------------------------- Phase A2: admissions desk
+@router.get(P + "/applications/{application_id}")
+def application_detail(institution_id: int, application_id: int, db: Session = Depends(get_db), user=Current):
+    return desk.detail(db, institution_id, user, application_id)
+
+
+@router.put(P + "/applications/{application_id}/score")
+def application_score(institution_id: int, application_id: int, data: ScoreIn, db: Session = Depends(get_db), user=Current):
+    return desk.set_score(db, institution_id, user, application_id, data.score)
+
+
+@router.put(P + "/applications/{application_id}/offer-fee")
+def application_offer_fee(institution_id: int, application_id: int, data: OfferFeeIn, db: Session = Depends(get_db), user=Current):
+    return desk.set_offer_fee(db, institution_id, user, application_id, data.amount)
+
+
+@router.put(P + "/applications/{application_id}/documents/{document_id}")
+def application_document(institution_id: int, application_id: int, document_id: int, data: DocCheckIn, db: Session = Depends(get_db), user=Current):
+    return desk.verify_document(db, institution_id, user, application_id, document_id, data.status, data.reason)
+
+
+@router.post(P + "/applications/{application_id}/advance")
+def application_advance(institution_id: int, application_id: int, data: AdvanceIn, db: Session = Depends(get_db), user=Current):
+    return desk.advance(db, institution_id, user, application_id, data.action, data.reason)
+
+
+@router.get(P + "/seat-quotas")
+def seat_quotas(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return desk.seat_quotas(db, institution_id, user)
+
+
+@router.get(P + "/enrollments")
+def enrollment_log(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return desk.handover_log(db, institution_id, user)
+
+
+# ------------------------------------------------------ Phase A2: people
+@router.get(P + "/students")
+def students_directory(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return people.directory(db, institution_id, user)
+
+
+@router.get(P + "/students/{member_id}")
+def student_detail(institution_id: int, member_id: int, db: Session = Depends(get_db), user=Current):
+    return people.student_detail(db, institution_id, user, member_id)
+
+
+@router.put(P + "/students/{member_id}/profile")
+def student_profile(institution_id: int, member_id: int, data: StudentProfileIn, db: Session = Depends(get_db), user=Current):
+    return people.update_profile(db, institution_id, user, member_id, data)
+
+
+@router.post(P + "/students/import")
+def students_import(institution_id: int, data: ImportIn, db: Session = Depends(get_db), user=Current):
+    return people.import_students(db, institution_id, user, data.rows, data.dry_run)
+
+
+@router.get(P + "/service-requests")
+def requests_list(institution_id: int, request_type: Optional[str] = Query(default=None), status: Optional[str] = Query(default=None), db: Session = Depends(get_db), user=Current):
+    return people.list_requests(db, institution_id, user, request_type, status)
+
+
+@router.post(P + "/service-requests/{request_id}/move")
+def requests_move(institution_id: int, request_id: int, data: RequestMoveIn, db: Session = Depends(get_db), user=Current):
+    return people.move_request(db, institution_id, user, request_id, data.to, data.remark)
+
+
+@router.get(P + "/service-requests/{request_id}/certificate.pdf")
+def requests_pdf(institution_id: int, request_id: int, db: Session = Depends(get_db), user=Current):
+    content = people.certificate_pdf(db, institution_id, user, request_id)
+    return Response(content, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="certificate-{request_id}.pdf"', "Cache-Control": "private, no-store"})
+
+
+@router.post(P + "/promotions")
+def promotions(institution_id: int, data: PromoteIn, db: Session = Depends(get_db), user=Current):
+    return people.promote(db, institution_id, user, data)
+
+
+@router.get(P + "/alumni")
+def alumni_list(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return people.alumni(db, institution_id, user)
+
+
+# --------------------------------------------------------- Phase A2: staff
+@router.get(P + "/staff-roles")
+def staff_roles(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return hr.mintable_roles(db, institution_id, user)
+
+
+@router.post(P + "/staff", status_code=201)
+def staff_create(institution_id: int, data: StaffCreateIn, db: Session = Depends(get_db), user=Current):
+    return hr.onboard(db, institution_id, user, data)
+
+
+@router.get(P + "/workload")
+def workload(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return hr.workload(db, institution_id, user)
+
+
+@router.put(P + "/workload/{member_id}")
+def workload_allocate(institution_id: int, member_id: int, data: AllocationIn, db: Session = Depends(get_db), user=Current):
+    return hr.allocate(db, institution_id, user, member_id, data)
+
+
+@router.get(P + "/leaves")
+def leaves(institution_id: int, status: Optional[str] = Query(default=None), db: Session = Depends(get_db), user=Current):
+    return hr.leave_queue(db, institution_id, user, status)
+
+
+@router.get(P + "/courses")
+def courses(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return hr.courses(db, institution_id, user)

@@ -52,7 +52,66 @@ export interface AdminDashboard {
   top_alerts: { key: string; tone: "red" | "amber"; text: string; href: string }[];
 }
 export interface EnrollResult {
-  application: AdmissionApplication; student_member_id: number; user_id: number; email: string;
+  application: AdmissionApplication; student_member_id: number; roll_no: string; user_id: number; email: string;
   temporary_password: string; batch: { id: number; name: string; current_strength: number; max_capacity: number };
   invoice: Record<string, unknown> | null;
 }
+
+// ------------------------------------------------------------------ Phase A2
+export interface DeskDocument { id: number; label: string; kind: string; required: boolean; status: string; rejection_reason: string }
+export interface NextMove { action: "next" | "accept_offer"; to: ApplicationStage; label: string }
+export interface DeskApplication extends Omit<AdmissionApplication, "documents"> {
+  documents: DeskDocument[]; program: string; offer_status: string; internal_stage: string; tuition_amount: number;
+  version: number; next_move: NextMove | null; can_enroll: boolean; history: { from: string | null; to: string; reason: string }[];
+}
+export interface SeatQuota {
+  program_id: number; program: string; code: string; capacity: number; filled: number; enrolled: number; pending: number;
+  intakes: { id: number; name: string; academic_year: string; capacity: number; status: string }[];
+}
+export interface HandoverRow {
+  application_id: number; application_no: string; student_member_id: number; name: string; email: string; roll_no: string;
+  batch: string; invoice_number: string; invoice_status: string; balance_due: number; enrolled_at: string | null;
+}
+export interface DirectoryStudent {
+  member_id: number; name: string; email: string; roll_no: string; batch_id: number | null; batch: string;
+  program_id: number | null; program: string; status: string; hostel: boolean; transport: boolean;
+  finance_clearance: "CLEAR" | "DUES"; total_due: number;
+}
+export interface StudentProfile {
+  phone: string; guardian_name: string; guardian_relation: string; guardian_phone: string; guardian_verified: boolean;
+  blood_group: string; medical_notes: string; emergency_contact: string;
+}
+export interface StudentDetail extends DirectoryStudent {
+  academic: { attendance_pct: number; latest_term: string; sgpa: number; cgpa: number; result_status: string };
+  profile: StudentProfile; documents: { label: string; status: string }[];
+}
+export interface ImportReportRow { row: number; email: string; ok: boolean; problems: string[] }
+export interface ImportResult {
+  rows: number; valid: number; invalid: number; report: ImportReportRow[];
+  created: { member_id: number; email: string; roll_no: string; temporary_password: string }[];
+}
+export type RequestStatus = "SUBMITTED" | "IN_REVIEW" | "READY" | "REJECTED";
+export interface ServiceRequest {
+  id: number; student_member_id: number; student: string; request_type: string; purpose: string; details: string;
+  status: RequestStatus; remark: string; document_url: string | null; created_at: string | null; next: RequestStatus[];
+}
+export interface PromotionResult { moving: number; detained: number; source: string; target: string; dry_run: boolean }
+export interface AlumniRow {
+  member_id: number; name: string; admission_number: string; status: string; joined_on: string; completed_on: string | null; exit_reason: string;
+}
+export interface Department { id: number; code: string; name: string; head_member_id: number | null; status: string }
+export interface StaffRow {
+  id: number; emp_code: string; name: string; email: string; phone: string; department_id: number | null; designation: string;
+  staff_type: "TEACHING" | "NON_TEACHING"; role_key: string; assigned_course_ids: number[]; max_weekly_hours: number;
+  status: "ACTIVE" | "ON_LEAVE" | "INACTIVE"; member_role: string;
+}
+export interface WorkloadRow {
+  member_id: number; name: string; weekly_hours: number; max_weekly_hours: number; over_cap: boolean; periods: number;
+  batch_ids: number[]; batches: string[]; course_ids: number[]; courses: string[];
+}
+export interface LeaveRow {
+  id: number; member_id: number; teacher: string; type: string; starts_on: string; ends_on: string; days: number; note: string;
+  status: string; decision_note: string; nominated_substitutes: string[];
+  affected_slots: { id: number; day_of_week: number; period_no: number; batch_id: number; room_no: string; substitute: string }[];
+}
+export interface ProgramRow { id: number; name: string; code: string; level: string; department: string; duration_months: number; status: "draft" | "active" | "archived" }

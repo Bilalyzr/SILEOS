@@ -183,6 +183,7 @@ def ensure_schema():
         "ALTER TABLE institution_batches ADD COLUMN IF NOT EXISTS academic_year_id INTEGER",
         "ALTER TABLE institution_batches ADD COLUMN IF NOT EXISTS max_capacity INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE institution_batches ADD COLUMN IF NOT EXISTS current_strength INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE institution_batch_members ADD COLUMN IF NOT EXISTS roll_no VARCHAR(40) NOT NULL DEFAULT ''",
         "ALTER TABLE institution_batches ADD COLUMN IF NOT EXISTS mentor_member_id INTEGER",
         "ALTER TABLE institution_batches ADD COLUMN IF NOT EXISTS status VARCHAR(12) NOT NULL DEFAULT 'ACTIVE'",
         "ALTER TABLE campus_staff_profiles ADD COLUMN IF NOT EXISTS department_id INTEGER",

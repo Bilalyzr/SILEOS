@@ -75,6 +75,10 @@ const AdmissionsDashboard = lazyPage(() => import("@/pages/campus/AdmissionsWork
 const AdmissionsInquiries = lazyPage(() => import("@/pages/campus/AdmissionsWorkspace").then((m) => ({ default: m.AdmissionsInquiries })));
 const AdmissionsApplications = lazyPage(() => import("@/pages/campus/AdmissionsWorkspace").then((m) => ({ default: m.AdmissionsApplications })));
 const AdmissionsInterviews = lazyPage(() => import("@/pages/campus/AdmissionsWorkspace").then((m) => ({ default: m.AdmissionsInterviews })));
+const AdmissionsDesk = lazyPage(() => import("@/pages/admin/AdmissionsDesk"));
+const PeopleDesk = lazyPage(() => import("@/pages/admin/PeopleDesk"));
+const BatchesDesk = lazyPage(() => import("@/pages/admin/BatchesDesk"));
+const StaffDesk = lazyPage(() => import("@/pages/admin/StaffDesk"));
 const AdmissionsEnrollment = lazyPage(() => import("@/pages/campus/AdmissionsWorkspace").then((m) => ({ default: m.AdmissionsEnrollment })));
 const AdmissionsSettings = lazyPage(() => import("@/pages/campus/AdmissionsWorkspace").then((m) => ({ default: m.AdmissionsSettings })));
 const PeopleDashboard = lazyPage(() => import("@/pages/campus/PeopleWorkspace").then((m) => ({ default: m.PeopleDashboard })));
@@ -1453,6 +1457,7 @@ function App() {
                         <Route path="/student/services" element={<CampusRoute><RbacProtectedRoute requiredPermission="hostel.gatepass.view"><StudentServices /></RbacProtectedRoute></CampusRoute>} />
                         {/* Phase 4: admin core workspaces. */}
                         <Route path="/admissions" element={<Navigate to="/admissions/dashboard" replace />} />
+                        <Route path="/admissions/desk" element={<CampusRoute><RbacProtectedRoute requiredPermission="admissions.applications.view"><AdmissionsDesk /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/admissions/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="admissions.applications.view"><AdmissionsDashboard /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/admissions/inquiries" element={<CampusRoute><RbacProtectedRoute requiredPermission="admissions.inquiries.view"><AdmissionsInquiries /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/admissions/applications" element={<CampusRoute><RbacProtectedRoute requiredPermission="admissions.applications.view"><AdmissionsApplications /></RbacProtectedRoute></CampusRoute>} />
@@ -1461,6 +1466,7 @@ function App() {
                         <Route path="/admissions/settings" element={<CampusRoute><RbacProtectedRoute requiredPermission="admissions.settings.view"><AdmissionsSettings /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/people" element={<Navigate to="/people/dashboard" replace />} />
                         <Route path="/people/people" element={<Navigate to="/people/directory" replace />} />
+                        <Route path="/people/desk" element={<CampusRoute><RbacProtectedRoute requiredPermission="people.members.view"><PeopleDesk /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/people/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="people.members.view"><PeopleDashboard /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/people/directory" element={<CampusRoute><RbacProtectedRoute requiredPermission="people.members.view"><PeopleDirectory /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/people/attendance-conduct" element={<CampusRoute><RbacProtectedRoute requiredPermission="people.conduct.view"><PeopleAttendanceConduct /></RbacProtectedRoute></CampusRoute>} />
@@ -1468,6 +1474,7 @@ function App() {
                         <Route path="/people/guardians" element={<CampusRoute><RbacProtectedRoute requiredPermission="people.guardians.view"><PeopleGuardians /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/people/transfers-alumni" element={<CampusRoute><RbacProtectedRoute requiredPermission="people.transfers.view"><PeopleTransfersAlumni /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/batches" element={<Navigate to="/batches/dashboard" replace />} />
+                        <Route path="/batches/desk" element={<CampusRoute><RbacProtectedRoute requiredPermission="batches.batches.view"><BatchesDesk /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/batches/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="batches.batches.view"><BatchesDashboardPage /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/batches/active" element={<CampusRoute><RbacProtectedRoute requiredPermission="batches.batches.view"><BatchesActive /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/batches/allocation" element={<CampusRoute><RbacProtectedRoute requiredPermission="batches.students.assign"><BatchesAllocation /></RbacProtectedRoute></CampusRoute>} />
@@ -1475,6 +1482,7 @@ function App() {
                         <Route path="/batches/sectioning" element={<CampusRoute><RbacProtectedRoute requiredPermission="batches.sectioning.view"><BatchesSectioning /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/batches/promotions" element={<CampusRoute><RbacProtectedRoute requiredPermission="batches.promotions.view"><BatchesPromotions /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/staff" element={<Navigate to="/staff/dashboard" replace />} />
+                        <Route path="/staff/desk" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.directory.view"><StaffDesk /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/staff/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.leave.view"><TeacherRedirect to="/teacher/profile"><StaffDashboardPage /></TeacherRedirect></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/staff/directory" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.directory.view"><StaffDirectory /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/staff/roles-access" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.roles.manage"><StaffRolesAccess /></RbacProtectedRoute></CampusRoute>} />

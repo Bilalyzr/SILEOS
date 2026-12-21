@@ -83,7 +83,23 @@ def save_department(db, institution_id, user, data, dept_id=None):
 
 # ------------------------------------------------------------------- batches
 def strength(db, batch_id) -> int:
-    return db.query(InstitutionBatchMember).filter_by(batch_id=batch_id).count()
+    """Students in the batch. Teachers are batch members too (that is how they see their batches), so they do not count."""
+    return (
+        db.query(InstitutionBatchMember).join(InstitutionMember, InstitutionMember.id == InstitutionBatchMember.member_id)
+        .filter(InstitutionBatchMember.batch_id == batch_id, InstitutionMember.role == "student").count()
+    )
+
+
+def next_roll_no(db, batch) -> str:
+    """Roll number for the next student: <batch code or name initials>-<running number>, unique inside the batch."""
+    import re
+
+    prefix = (batch.code or re.sub(r"[^A-Za-z0-9]+", "", batch.name)[:6] or "B").upper()
+    taken = {r for (r,) in db.query(InstitutionBatchMember.roll_no).filter_by(batch_id=batch.id) if r}
+    n = len(taken) + 1
+    while f"{prefix}-{n:03d}" in taken:
+        n += 1
+    return f"{prefix}-{n:03d}"
 
 
 def batch_dict(db, b):

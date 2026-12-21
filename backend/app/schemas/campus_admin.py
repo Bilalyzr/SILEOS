@@ -2,7 +2,7 @@
 from datetime import date, time
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
 
 class AcademicYearIn(BaseModel):
@@ -147,3 +147,69 @@ class NoticeIn(BaseModel):
 
 class ApprovalDecision(BaseModel):
     note: str = Field(default="", max_length=500)
+
+
+# ------------------------------------------------------------- Phase A2 desk
+class ScoreIn(BaseModel):
+    score: float = Field(ge=0, le=1000)
+
+
+class OfferFeeIn(BaseModel):
+    amount: float = Field(gt=0, le=100000000)
+
+
+class DocCheckIn(BaseModel):
+    status: Literal["verified", "rejected", "waived"]
+    reason: str = Field(default="", max_length=500)
+
+
+class AdvanceIn(BaseModel):
+    action: Literal["next", "accept_offer", "waitlist", "reject"]
+    reason: str = Field(default="", max_length=500)
+
+
+class StudentProfileIn(BaseModel):
+    phone: str = Field(default="", max_length=30)
+    guardian_name: str = Field(default="", max_length=120)
+    guardian_relation: str = Field(default="", max_length=40)
+    guardian_phone: str = Field(default="", max_length=30)
+    guardian_verified: bool = False
+    blood_group: str = Field(default="", max_length=8)
+    medical_notes: str = Field(default="", max_length=2000)
+    emergency_contact: str = Field(default="", max_length=120)
+
+
+class ImportRow(BaseModel):
+    full_name: str = Field(default="", max_length=160)
+    email: str = Field(default="", max_length=254)
+    batch: str = Field(default="", max_length=120)
+
+
+class ImportIn(BaseModel):
+    rows: list[ImportRow] = Field(max_length=500)
+    dry_run: bool = True
+
+
+class RequestMoveIn(BaseModel):
+    to: Literal["IN_REVIEW", "READY", "REJECTED"]
+    remark: str = Field(default="", max_length=500)
+
+
+class PromoteIn(BaseModel):
+    source_batch_id: int = Field(gt=0)
+    target_batch_id: int = Field(gt=0)
+    exclude_member_ids: list[int] = Field(default_factory=list, max_length=500)
+    dry_run: bool = True
+
+
+class StaffCreateIn(BaseModel):
+    full_name: str = Field(min_length=2, max_length=100)
+    email: EmailStr
+    role: str = Field(max_length=20)
+    profile: StaffProfileIn
+
+
+class AllocationIn(BaseModel):
+    batch_ids: list[int] = Field(default_factory=list, max_length=50)
+    course_ids: list[int] = Field(default_factory=list, max_length=100)
+    max_weekly_hours: Optional[int] = Field(default=None, ge=0, le=80)

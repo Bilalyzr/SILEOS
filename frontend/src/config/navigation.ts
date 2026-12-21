@@ -71,6 +71,7 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
     label: 'Admissions',
     audience: ['superadmin', 'admin', 'manager'],
     items: [
+      { key: 'admissions-desk', label: 'Admissions desk', icon: Layers, route: '/admissions/desk', permission: 'admissions.applications.view' },
       { key: 'admissions-dashboard', label: 'Dashboard', icon: BarChart3, route: '/admissions/dashboard', permission: 'admissions.applications.view' },
       { key: 'admissions-inquiries', label: 'Inquiries', icon: Megaphone, route: '/admissions/inquiries', permission: 'admissions.inquiries.view' },
       { key: 'admissions-applications', label: 'Applications', icon: UserCheck, route: '/admissions/applications', permission: 'admissions.applications.view' },
@@ -84,6 +85,7 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
     label: 'People',
     audience: ['superadmin', 'admin', 'manager'],
     items: [
+      { key: 'people-desk', label: 'Student desk', icon: Layers, route: '/people/desk', permission: 'people.members.view' },
       { key: 'people-dashboard', label: 'Dashboard', icon: BarChart3, route: '/people/dashboard', permission: 'people.members.view' },
       { key: 'people-directory', label: 'Directory', icon: Users, route: '/people/directory', permission: 'people.members.view' },
       { key: 'people-conduct', label: 'Attendance & conduct', icon: ClipboardList, route: '/people/attendance-conduct', permission: 'people.conduct.view' },
@@ -98,6 +100,7 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
     label: 'Batches',
     audience: ['superadmin', 'admin', 'manager', 'camp_teacher', 'camp_student'],
     items: [
+      { key: 'batches-desk', label: 'Batches desk', icon: Layers, route: '/batches/desk', permission: 'batches.batches.view' },
       { key: 'batches-dashboard', label: 'Dashboard', icon: BarChart3, route: '/batches/dashboard', permission: 'batches.batches.view' },
       { key: 'batches-active', label: 'Active batches', icon: Layers, route: '/batches/active', permission: 'batches.batches.view' },
       { key: 'batches-allocation', label: 'Student allocation', icon: UserPlus, route: '/batches/allocation', permission: 'batches.students.assign' },
@@ -111,6 +114,7 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
     label: 'Staff',
     audience: ['superadmin', 'admin', 'manager', 'camp_teacher'],
     items: [
+      { key: 'staff-desk', label: 'Staff desk', icon: Layers, route: '/staff/desk', permission: 'staff.directory.view' },
       { key: 'staff-dashboard', label: 'Dashboard', icon: BarChart3, route: '/staff/dashboard', permission: 'staff.leave.view' },
       { key: 'staff-directory', label: 'Directory', icon: Users, route: '/staff/directory', permission: 'staff.directory.view' },
       { key: 'staff-roles', label: 'Roles & access', icon: ShieldCheck, route: '/staff/roles-access', permission: 'staff.roles.manage' },

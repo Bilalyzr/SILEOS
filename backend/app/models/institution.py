@@ -101,6 +101,7 @@ class InstitutionBatchMember(Base):
     member_id = Column(
         Integer, ForeignKey("institution_members.id"), nullable=False, index=True
     )
+    roll_no = Column(String(40), nullable=False, default="")  # Phase A2: generated at enrollment or promotion
     __table_args__ = (
         UniqueConstraint("batch_id", "member_id", name="uq_institution_batch_member"),
     )

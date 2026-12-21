@@ -16,7 +16,7 @@ from app.models.admissions import AdmissionApplication, AdmissionDocument
 from app.models.institution import InstitutionBatch, InstitutionBatchMember, InstitutionMember
 from app.models.user import User
 from app.schemas.campus_finance import InvoiceCreate
-from app.services import campus_finance, institution_service as institution_svc
+from app.services import campus_admin_structure as structure, campus_finance, institution_service as institution_svc
 from app.services.campus_admin_common import admin_scope
 
 
@@ -89,7 +89,7 @@ def _enroll(db, inst, user, application_id, data):
         raise HTTPException(404, "Batch not found.")
     if batch.status != "ACTIVE":
         raise HTTPException(409, "This batch is not open for enrollment.")
-    seats = db.query(InstitutionBatchMember).filter_by(batch_id=batch.id).count()
+    seats = structure.strength(db, batch.id)
     if batch.max_capacity and seats >= batch.max_capacity:
         raise HTTPException(409, f"The batch is full ({seats} of {batch.max_capacity} seats).")
     email = app.email.lower()
@@ -111,7 +111,8 @@ def _enroll(db, inst, user, application_id, data):
     from app.services.platform_tenant_service import sync_institution_member
 
     sync_institution_member(db, institution=inst, user_id=account.id, role="student", status="active")
-    db.add(InstitutionBatchMember(batch_id=batch.id, member_id=member.id))
+    roll_no = structure.next_roll_no(db, batch)
+    db.add(InstitutionBatchMember(batch_id=batch.id, member_id=member.id, roll_no=roll_no))
     db.flush()
     batch.current_strength = seats + 1
 
@@ -136,7 +137,7 @@ def _enroll(db, inst, user, application_id, data):
     institution_svc.audit(db, inst.id, user, "admin.application_enrolled", f"{app.application_number} → member #{member.id}, batch {batch.name}")
     institution_svc.save(db)
     return {
-        "application": application_dict(db, app), "student_member_id": member.id, "user_id": account.id, "email": email,
+        "application": application_dict(db, app), "student_member_id": member.id, "roll_no": roll_no, "user_id": account.id, "email": email,
         "temporary_password": password, "batch": {"id": batch.id, "name": batch.name, "current_strength": batch.current_strength, "max_capacity": batch.max_capacity},
         "invoice": invoice,
     }
