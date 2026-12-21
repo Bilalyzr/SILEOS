@@ -245,11 +245,11 @@ def check_slot(db, institution_id, user, data, exclude_id=None):
 
 
 def rooms(db, institution_id, user):
-    from app.models.campus_admin import CampusFacility
+    from app.models.campus_teacher_ops import CampusRoom
 
     inst, _ = admin_scope(db, institution_id, user)
     used = {r for (r,) in db.query(CampusMasterSlot.room_no).filter_by(institution_id=inst.id) if r}
-    listed = {f.code for f in db.query(CampusFacility).filter_by(institution_id=inst.id)}
+    listed = {r.name for r in db.query(CampusRoom).filter_by(institution_id=inst.id, active=True)}  # the rooms managed on the Resources desk
     return sorted(used | listed)
 
 

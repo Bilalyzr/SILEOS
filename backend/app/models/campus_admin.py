@@ -148,3 +148,5 @@ class CampusLibraryTxn(Base):
     returned_at = Column(DateTime(timezone=True), nullable=True)
     fine_amount = Column(MONEY, nullable=False, default=0)
     status = Column(String(10), nullable=False, default="ISSUED")
+    borrow_id = Column(Integer, nullable=True, index=True)  # the StudentLibraryBorrow row the student and teacher views read
+    fine_invoice_id = Column(Integer, nullable=True)

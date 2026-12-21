@@ -18,6 +18,11 @@ from app.services import (
     campus_admin_exams as exams, campus_admin_platform as platform, campus_admin_structure as structure,
     campus_admin_timetable as timetable,
 )
+from app.schemas.campus_admin_a4 import AdminProfileIn, InstitutionProfileIn, PoliciesIn, RoomIn
+from app.services import (
+    campus_admin_approval_detail as approval_detail, campus_admin_notices as notices, campus_admin_oversight as oversight,
+    campus_admin_resources as resources, campus_admin_settings as settings,
+)
 from app.services.auth_service import AuthService
 
 router = APIRouter()
@@ -219,37 +224,113 @@ def facilities_update(institution_id: int, facility_id: int, data: FacilityIn, d
 
 @router.get(P + "/library/books")
 def books_list(institution_id: int, db: Session = Depends(get_db), user=Current):
-    return structure.list_books(db, institution_id, user)
+    return resources.list_books(db, institution_id, user)
 
 
 @router.post(P + "/library/books", status_code=201)
 def books_create(institution_id: int, data: BookIn, db: Session = Depends(get_db), user=Current):
-    return structure.add_book(db, institution_id, user, data)
+    return resources.add_book(db, institution_id, user, data)
 
 
 @router.get(P + "/library/transactions")
 def library_transactions(institution_id: int, status: Optional[str] = Query(default=None), db: Session = Depends(get_db), user=Current):
-    return structure.list_transactions(db, institution_id, user, status)
+    return resources.list_transactions(db, institution_id, user, status)
 
 
 @router.post(P + "/library/issue", status_code=201)
 def library_issue(institution_id: int, data: IssueIn, db: Session = Depends(get_db), user=Current):
-    return structure.issue_book(db, institution_id, user, data)
+    return resources.issue_book(db, institution_id, user, data)
 
 
 @router.post(P + "/library/transactions/{txn_id}/return")
 def library_return(institution_id: int, txn_id: int, db: Session = Depends(get_db), user=Current):
-    return structure.return_book(db, institution_id, user, txn_id)
+    return resources.return_book(db, institution_id, user, txn_id)
 
 
 @router.get(P + "/notices")
 def notices_list(institution_id: int, db: Session = Depends(get_db), user=Current):
-    return structure.list_notices(db, institution_id, user)
+    return notices.list_notices(db, institution_id, user)
 
 
 @router.post(P + "/notices", status_code=201)
 def notices_publish(institution_id: int, data: NoticeIn, db: Session = Depends(get_db), user=Current):
-    return structure.publish_notice(db, institution_id, user, data)
+    return notices.publish_notice(db, institution_id, user, data)
+
+
+# ------------------------------------------- Phase A4: approvals hub, resources, settings, profile
+@router.get(P + "/approvals/{kind}/{item_id}")
+def approval_detail_get(institution_id: int, kind: str, item_id: int, db: Session = Depends(get_db), user=Current):
+    return approval_detail.detail(db, institution_id, user, kind, item_id)
+
+
+@router.get(P + "/oversight")
+def oversight_get(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return oversight.build(db, institution_id, user)
+
+
+@router.get(P + "/rooms")
+def rooms_list(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return resources.list_rooms(db, institution_id, user)
+
+
+@router.post(P + "/rooms", status_code=201)
+def rooms_create(institution_id: int, data: RoomIn, db: Session = Depends(get_db), user=Current):
+    return resources.save_room(db, institution_id, user, data)
+
+
+@router.put(P + "/rooms/{room_id}")
+def rooms_update(institution_id: int, room_id: int, data: RoomIn, db: Session = Depends(get_db), user=Current):
+    return resources.save_room(db, institution_id, user, data, room_id)
+
+
+@router.get(P + "/room-bookings")
+def room_bookings(institution_id: int, status: Optional[str] = Query(default=None), db: Session = Depends(get_db), user=Current):
+    return resources.list_bookings(db, institution_id, user, status)
+
+
+@router.put(P + "/library/books/{book_id}")
+def books_update(institution_id: int, book_id: int, data: BookIn, db: Session = Depends(get_db), user=Current):
+    return resources.update_book(db, institution_id, user, book_id, data)
+
+
+@router.delete(P + "/library/books/{book_id}")
+def books_delete(institution_id: int, book_id: int, db: Session = Depends(get_db), user=Current):
+    return resources.delete_book(db, institution_id, user, book_id)
+
+
+@router.post(P + "/notices/{notice_id}/pin")
+def notices_pin(institution_id: int, notice_id: int, pinned: bool = Query(default=True), db: Session = Depends(get_db), user=Current):
+    return notices.set_pinned(db, institution_id, user, notice_id, pinned)
+
+
+@router.post(P + "/notices/{notice_id}/unpublish")
+def notices_unpublish(institution_id: int, notice_id: int, db: Session = Depends(get_db), user=Current):
+    return notices.unpublish(db, institution_id, user, notice_id)
+
+
+@router.get(P + "/settings")
+def settings_get(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return settings.get(db, institution_id, user)
+
+
+@router.put(P + "/settings/institution")
+def settings_institution(institution_id: int, data: InstitutionProfileIn, db: Session = Depends(get_db), user=Current):
+    return settings.save_institution(db, institution_id, user, data)
+
+
+@router.put(P + "/settings/policies")
+def settings_policies(institution_id: int, data: PoliciesIn, db: Session = Depends(get_db), user=Current):
+    return settings.save_policies(db, institution_id, user, data)
+
+
+@router.get(P + "/profile")
+def admin_profile(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return settings.profile(db, institution_id, user)
+
+
+@router.patch(P + "/profile")
+def admin_profile_update(institution_id: int, data: AdminProfileIn, db: Session = Depends(get_db), user=Current):
+    return settings.update_profile(db, institution_id, user, data)
 
 
 # ----------------------------------------------- Superadmin only (admin: 403)

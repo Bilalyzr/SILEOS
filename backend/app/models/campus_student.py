@@ -448,6 +448,10 @@ class CampusNotice(Base):
     target_batch_ids = Column(JSON, nullable=True)
     published_by = Column(Integer, nullable=True)
     expires_at = Column(DateTime(timezone=True), nullable=True)
+    # Phase A4: pinned first; archived notices leave every feed; mirror_ids are the teacher announcements made from it.
+    pinned = Column(Boolean, nullable=False, default=False, server_default="false")
+    archived_at = Column(DateTime(timezone=True), nullable=True)
+    mirror_ids = Column(JSON, nullable=True)
 
     __table_args__ = (
         Index("ix_notice_institution_published", "institution_id", "published_at"),

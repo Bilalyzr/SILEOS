@@ -35,8 +35,9 @@ export interface GradingBand { grade: string; min_pct: number; max_pct: number; 
 export interface ApprovalItem {
   key: string; kind: ApprovalKind; id: number; title: string; subtitle: string; requested_by: string;
   requested_at: string | null; amount: number; href: string;
+  module: "Finance" | "Faculty" | "Student" | "Resources"; category: "finance" | "expense" | "leave" | "certificate" | "facility"; high_value: boolean;
 }
-export interface ApprovalInbox { total: number; counts: Record<ApprovalKind, number>; items: ApprovalItem[] }
+export interface ApprovalInbox { total: number; counts: Record<ApprovalKind, number>; items: ApprovalItem[]; expense_limit: number }
 export interface ChartPoint { label: string; value: number }
 export interface AdminDashboard {
   as_of: string; days: number; currency: string;

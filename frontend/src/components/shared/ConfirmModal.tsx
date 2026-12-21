@@ -17,6 +17,8 @@ export interface ConfirmModalProps {
   /** Danger styling (red confirm button). */
   danger?: boolean;
   pending?: boolean;
+  /** Keep the confirm button off until a required input inside `message` is filled. */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -29,6 +31,7 @@ export function ConfirmModal({
   cancelLabel = "Cancel",
   danger = false,
   pending = false,
+  confirmDisabled = false,
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
@@ -42,7 +45,7 @@ export function ConfirmModal({
         <Button
           type="button"
           onClick={onConfirm}
-          disabled={pending}
+          disabled={pending || confirmDisabled}
           className={danger ? "bg-red-600 hover:bg-red-700" : undefined}
         >
           {confirmLabel}

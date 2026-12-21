@@ -28,6 +28,12 @@ class Institution(Base):
     timezone = Column(String(64), nullable=False, default="Asia/Kolkata")
     description = Column(Text, nullable=False, default="")
     plan = Column(String(20), nullable=False, default="starter")
+    # Phase A4: the campus profile shown on Settings.
+    code = Column(String(24), nullable=True)
+    address = Column(String(300), nullable=True)
+    contact_phone = Column(String(30), nullable=True)
+    contact_email = Column(String(160), nullable=True)
+    logo_url = Column(String(500), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 

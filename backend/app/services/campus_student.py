@@ -846,9 +846,13 @@ def list_notices(
             institution_id=institution_id, student_member_id=student_member_id
         ).all()
     }
-    rows = query.order_by(CampusNotice.published_at.desc()).limit(limit * 3 if is_read is not None else limit).all()
-    # Notices are campus-wide (target_scope ALL) unless aimed at a specific student.
-    rows = [r for r in rows if r.target_scope in ("ALL", "BATCH", "PROGRAM")]
+    from app.services import campus_admin_notices
+
+    rows = query.order_by(CampusNotice.pinned.desc(), CampusNotice.published_at.desc()).limit(300).all()
+    # Archived or lapsed notices drop out, and a notice aimed at roles or batches reaches only those students.
+    my_batches = campus_admin_notices.student_batch_ids(db, student_member_id)
+    rows = [r for r in rows if r.target_scope in ("ALL", "BATCH", "PROGRAM") and campus_admin_notices.visible_to_student(r, my_batches)]
+    rows = rows[: limit * 3 if is_read is not None else limit]
     if is_read is not None:
         rows = [r for r in rows if (r.id in read_ids) == is_read][:limit]
     return [
@@ -862,6 +866,7 @@ def list_notices(
             "published_at": r.published_at.isoformat() if r.published_at else None,
             "is_read": r.id in read_ids,
             "attachment_url": r.attachment_url,
+            "pinned": bool(r.pinned),
         }
         for r in rows
     ]
@@ -1068,9 +1073,7 @@ def get_student_dashboard(
     ).filter(StudentExamSchedule.date >= date.today()).order_by(StudentExamSchedule.date).limit(5).all()
     
     # Unread notices
-    unread_notices = db.query(CampusNotice).filter_by(
-        institution_id=institution_id, is_read=0
-    ).count()
+    unread_notices = len(list_notices(db, institution_id, member.id, is_read=False, limit=200))
     
     return {
         "attendance": {

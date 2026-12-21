@@ -560,6 +560,9 @@ def test_library_issue_return_and_fine(client, db, world):
 
     txn = db.get(CampusLibraryTxn, issued.json()["id"])
     txn.due_at = datetime.now(timezone.utc) - timedelta(days=5)
+    from app.models.campus_student import StudentLibraryBorrow
+
+    db.get(StudentLibraryBorrow, txn.borrow_id).due_at = date.today() - timedelta(days=5)  # the borrower's own loan row carries the due date
     db.commit()
     overdue = client.get(_url(w, "/library/transactions?status=OVERDUE"), headers=h).json()
     assert len(overdue) == 1 and overdue[0]["fine_amount"] == 10.0

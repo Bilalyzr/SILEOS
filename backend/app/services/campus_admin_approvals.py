@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException
 
+from app.models.campus_admin import CampusAcademicYear
 from app.models.campus_finance import ConcessionRequest, ExpenseRecord, RefundRequest
 from app.models.campus_staff import CampusLeaveRequest
 from app.models.campus_student import ServiceRequestStatus, StudentServiceRequest
@@ -18,6 +19,14 @@ from app.services import campus_finance, campus_staff, campus_teacher_rooms, ins
 from app.services.campus_admin_common import admin_scope
 
 KINDS = ("concession", "refund", "expense", "leave", "certificate", "facility_booking")
+MODULE = {"concession": "Finance", "refund": "Finance", "expense": "Finance", "leave": "Faculty", "certificate": "Student", "facility_booking": "Resources"}
+CATEGORY = {"concession": "finance", "refund": "finance", "expense": "expense", "leave": "leave", "certificate": "certificate", "facility_booking": "facility"}
+
+
+def expense_limit(db, inst) -> float:
+    """Expenses at or above this are 'high value' (the active academic year's approval limit; 10,000 when none is set)."""
+    year = db.query(CampusAcademicYear).filter_by(institution_id=inst.id, is_active=True).first()
+    return float(year.approval_expense_limit) if year else 10000.0
 
 
 def _name(db, member_id):
@@ -34,6 +43,7 @@ def _item(kind, row_id, title, subtitle, requested_at, who="", amount=None, href
     return {
         "key": f"{kind}:{row_id}", "kind": kind, "id": row_id, "title": title, "subtitle": subtitle, "requested_by": who,
         "requested_at": _iso(requested_at), "amount": float(amount) if amount is not None else 0.0, "href": href,
+        "module": MODULE[kind], "category": CATEGORY[kind], "high_value": False,
     }
 
 
@@ -55,6 +65,9 @@ def collect(db, inst) -> list[dict]:
     rooms = {r.id: r.name for r in db.query(CampusRoom).filter_by(institution_id=inst.id)}
     for b in db.query(CampusRoomBooking).filter_by(institution_id=inst.id, status="pending"):
         items.append(_item("facility_booking", b.id, f"Booking · {rooms.get(b.room_id, 'Room')}", (b.purpose or "")[:120], b.created_at, _name(db, b.member_id), None, "/resources/bookings"))
+    limit = expense_limit(db, inst)
+    for i in items:
+        i["high_value"] = i["kind"] == "expense" and i["amount"] >= limit
     items.sort(key=lambda i: i["requested_at"] or "")
     return items
 
@@ -69,7 +82,7 @@ def inbox(db, institution_id, user, kind=None):
     counts = {k: 0 for k in KINDS}
     for i in collect(db, inst) if kind else items:
         counts[i["kind"]] += 1
-    return {"total": sum(counts.values()), "counts": counts, "items": items}
+    return {"total": sum(counts.values()), "counts": counts, "items": items, "expense_limit": expense_limit(db, inst)}
 
 
 def count_pending(db, inst) -> int:
@@ -80,6 +93,9 @@ def decide(db, institution_id, user, kind, item_id, approve: bool, note: str = "
     inst, _ = admin_scope(db, institution_id, user)
     if kind not in KINDS:
         raise HTTPException(422, "Unknown approval kind.")
+    if not approve and len(note.strip()) < 3:
+        raise HTTPException(422, "Say why this is rejected: a remark is required.")
+    note = note.strip()
     if kind == "concession":
         out = (campus_finance.approve_concession if approve else campus_finance.reject_concession)(db, inst.id, user, item_id)
     elif kind == "expense":
@@ -93,6 +109,9 @@ def decide(db, institution_id, user, kind, item_id, approve: bool, note: str = "
         out = campus_teacher_rooms.decide(db, inst.id, user, item_id, approve, note)
     else:
         out = _decide_certificate(db, inst, user, item_id, approve, note)
+    if not approve:  # finance records have no remark column, so the reason is kept in the audit log
+        institution_svc.audit(db, inst.id, user, "admin.approval_rejected", f"{kind} #{item_id}: {note[:200]}")
+        institution_svc.save(db)
     return {"kind": kind, "id": item_id, "decision": "approved" if approve else "rejected", "result": out}
 
 

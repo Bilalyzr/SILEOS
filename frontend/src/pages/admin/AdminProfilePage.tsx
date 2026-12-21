@@ -1,0 +1,40 @@
+/** /profile for a Campus admin, owner or Superadmin: identity, details, password, notifications, sign out. */
+import { useQuery } from "@tanstack/react-query";
+import { usePermission } from "@/auth/rbac/usePermission";
+import { CampusOsError } from "@/components/institutions/CampusOsPrimitives";
+import { campusOps } from "@/api/campus-admin-ops";
+import { PasswordCard } from "@/pages/teacher/components/profile/PasswordCard";
+import { WorkspaceFrame, useWorkspace } from "@/pages/campus/workspace-helpers";
+import { IdentityCard } from "./components/profile/IdentityCard";
+import { NotificationsCard } from "./components/profile/NotificationsCard";
+import { PersonalDetailsCard } from "./components/profile/PersonalDetailsCard";
+import { SessionCard } from "./components/profile/SessionCard";
+import { profileKey } from "./components/profile/profileKey";
+
+function Body({ institutionId }: { institutionId: number }) {
+  const query = useQuery({ queryKey: profileKey(institutionId), queryFn: () => campusOps.profile(institutionId) });
+  if (query.isError) return <CampusOsError message="Your profile could not be loaded." retry={() => void query.refetch()} />;
+  if (!query.data) return <p className="text-sm text-ink-500">Loading…</p>;
+  const p = query.data;
+  return (
+    <div className="space-y-4">
+      <IdentityCard p={p} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <PersonalDetailsCard institutionId={institutionId} p={p} />
+        <PasswordCard />
+        <NotificationsCard institutionId={institutionId} p={p} />
+        <SessionCard />
+      </div>
+    </div>
+  );
+}
+
+export default function AdminProfilePage() {
+  const { role } = usePermission();
+  const { ws, loading } = useWorkspace();
+  return (
+    <WorkspaceFrame role={role} ws={ws} loading={loading} permission="administration.campussettings.view" title="My profile" subtitle="Your account, your campus and how you are notified.">
+      {ws ? <Body institutionId={ws.institutionId} /> : null}
+    </WorkspaceFrame>
+  );
+}

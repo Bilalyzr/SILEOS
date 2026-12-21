@@ -183,6 +183,7 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
     audience: ['superadmin', 'admin', 'manager', 'camp_teacher', 'camp_student'],
     items: [
       { key: 'resources-dashboard', label: 'Dashboard', icon: BarChart3, route: '/resources/dashboard', permission: 'resources.library.view' },
+      { key: 'resources-desk', label: 'Resources desk', icon: Layers, route: '/resources/desk', permission: 'resources.bookings.manage' },
       { key: 'resources-library', label: 'Library', icon: BookOpen, route: '/resources/library', permission: 'resources.library.view' },
       { key: 'resources-bookings', label: 'Bookings', icon: FolderOpen, route: '/resources/bookings', permission: 'resources.bookings.view' },
       { key: 'resources-inventory', label: 'Inventory', icon: Layers, route: '/resources/inventory', permission: 'resources.inventory.view' },
@@ -238,6 +239,8 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
     label: 'Administration',
     audience: ['superadmin', 'admin'],
     items: [
+      { key: 'admin-approvals', label: 'Approvals desk', icon: ShieldCheck, route: '/approvals/desk', permission: 'administration.campussettings.view' },
+      { key: 'admin-settings-desk', label: 'Settings desk', icon: Building2, route: '/administration/desk', permission: 'administration.campussettings.view' },
       { key: 'admin-settings', label: 'Campus settings', icon: Building2, route: '/administration/settings', permission: 'administration.campussettings.view' },
       { key: 'admin-plan', label: 'Plan & usage', icon: CreditCard, route: '/administration/plan-usage', permission: 'administration.plan.manage' },
       { key: 'admin-trust', label: 'Trust & integrations', icon: ShieldCheck, route: '/administration/trust-integrations', permission: 'administration.trust.manage' },

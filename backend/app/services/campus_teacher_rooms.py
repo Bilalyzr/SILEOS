@@ -164,14 +164,20 @@ def loans(db: Session, institution_id: int, user) -> dict:
 
 
 def catalog(db: Session, institution_id: int, user, q: str) -> List[dict]:
-    """The library has no catalogue table: this searches titles it has already lent or reserved."""
+    """The campus catalogue (kept on the admin Library desk), then titles already lent or reserved."""
+    from app.models.campus_admin import CampusLibraryBook
+
     institution, _ = scope(db, institution_id, user)
     if not q.strip():
         return []
     term = f"%{q.strip().lower()}%"
+    books = (db.query(CampusLibraryBook).filter(CampusLibraryBook.institution_id == institution.id,
+             func.lower(CampusLibraryBook.title).like(term) | func.lower(CampusLibraryBook.author).like(term)).order_by(CampusLibraryBook.title).limit(25).all())
+    out = [{"book_title": b.title, "author": b.author or None, "available_copies": b.available_copies, "isbn": b.isbn or None} for b in books]
+    seen = {b["book_title"].lower() for b in out}
     rows = (db.query(StudentLibraryBorrow.book_title, StudentLibraryBorrow.author).filter(StudentLibraryBorrow.institution_id == institution.id,
             func.lower(StudentLibraryBorrow.book_title).like(term)).distinct().limit(25).all())
-    return [{"book_title": t, "author": a} for t, a in rows]
+    return (out + [{"book_title": t, "author": a} for t, a in rows if t.lower() not in seen])[:25]
 
 
 def reserve(db: Session, institution_id: int, user, data: dict) -> dict:
