@@ -122,3 +122,12 @@ describe("legacy pages redirect a campus admin to the dashboard", () => {
     expect(screen.getByText("legacy campus page")).toBeTruthy();
   });
 });
+
+describe("Admin Blueprint: receipt reversal is Superadmin-only", () => {
+  it("the admin approves and oversees finance but cannot reverse a receipt", () => {
+    expect(hasPermission("admin", "finance.receipts.view")).toBe(true);
+    expect(hasPermission("admin", "finance.receipts.reverse")).toBe(false);
+    expect(hasPermission("superadmin", "finance.receipts.reverse")).toBe(true);
+    for (const r of ["finance", "camp_teacher", "camp_student", "hostel", "manager"] as const) expect(hasPermission(r, "finance.receipts.reverse")).toBe(false);
+  });
+});

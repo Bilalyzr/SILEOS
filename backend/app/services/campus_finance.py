@@ -361,12 +361,12 @@ def bounce_cheque(db: Session, institution_id: int, user, receipt_id: int, bounc
 
 
 def reverse_receipt(db: Session, institution_id: int, user, receipt_id: int, remarks: str) -> dict:
-    """Immutable reversal (Phase F2: superadmin OR institution owner/admin —
-    the "Finance Head"): append REVERSAL debits for the posted allocations
+    """Immutable reversal (Admin Blueprint: Campus Superadmin only; the admin
+    approves and oversees but cannot reverse): append REVERSAL debits for the posted allocations
     instead of touching the original rows. A reason is mandatory."""
     institution, member = institution_svc.scope(db, institution_id, user, institution_svc.FEE_OPS)
-    if getattr(user, "role", "") not in institution_svc.PLATFORM_ADMIN_ROLES and member.role not in ("owner", "admin"):
-        raise HTTPException(403, "Only the Campus superadmin or the institution Finance Head (owner/admin) can reverse receipts.")
+    if getattr(user, "role", "") not in institution_svc.PLATFORM_ADMIN_ROLES:
+        raise HTTPException(403, "Only the Campus superadmin can reverse a receipt.")
     if not (remarks or "").strip():
         raise HTTPException(422, "A reversal reason is mandatory.")
     receipt = db.query(PaymentReceipt).filter_by(id=receipt_id, institution_id=institution.id).first()

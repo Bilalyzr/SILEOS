@@ -531,7 +531,7 @@ ENDPOINT_AUDIENCE = {
     ("POST", "/finance/payments"): "FEE_OPS",  # campus_finance.payment_record
     ("POST", "/finance/payments/{receipt_id}/clear"): "FEE_OPS",  # campus_finance.payment_clear
     ("POST", "/finance/payments/{receipt_id}/bounce"): "FEE_OPS",  # campus_finance.payment_bounce
-    ("POST", "/finance/payments/{receipt_id}/reverse"): "FEE_OPS",  # campus_finance.payment_reverse (superadmin/Finance Head checked in-handler, F2)
+    ("POST", "/finance/payments/{receipt_id}/reverse"): "FEE_OPS",  # campus_finance.payment_reverse (Superadmin only, checked in-handler)
     ("POST", "/finance/concessions"): "FEE_OPS",  # campus_finance.concession_create
     ("POST", "/finance/concessions/{request_id}/approve"): "MANAGERS",  # campus_finance.concession_approve (owner+admin)
     ("POST", "/finance/concessions/{request_id}/reject"): "MANAGERS",  # campus_finance.concession_reject

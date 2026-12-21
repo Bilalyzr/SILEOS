@@ -124,7 +124,7 @@ const MODULE_PAGES: Record<CampusModule, PermissionSpec> = {
     dues: ['context', 'view'], // dues list + read-only context for non-finance roles
     scholarships: ['view', 'manage'],
     expenses: ['view', 'manage', 'approve'], // approve: management only (finance records & pays)
-    receipts: ['view', 'reverse'], // reverse: Finance Head (admin) / superadmin only
+    receipts: ['view', 'reverse'], // reverse: Superadmin only
     followups: ['view', 'manage'], // promise-to-pay follow-ups (Phase F2)
     invoices: ['view', 'manage'], // F3 invoices & billing
     schemes: ['view', 'manage'], // F3 scholarship/concession schemes
@@ -261,7 +261,7 @@ const ADMIN: readonly PermissionKey[] = (
     'finance.fees.view', 'finance.fees.verify', 'finance.fees.collect',
     'finance.reports.view', 'finance.reports.export', 'finance.dues.context', 'finance.dues.view',
     'finance.scholarships.view', 'finance.scholarships.manage',
-    'finance.receipts.view', 'finance.receipts.reverse',
+    'finance.receipts.view', // reversal is Superadmin-only (Admin Blueprint)
     'finance.followups.view', 'finance.followups.manage',
     'finance.invoices.view', 'finance.invoices.manage',
     'finance.schemes.view', 'finance.schemes.manage',
@@ -347,7 +347,7 @@ const FINANCE: readonly PermissionKey[] = (
     'finance.dues.context', 'finance.dues.view',
     'finance.scholarships.view', 'finance.scholarships.manage',
     'finance.expenses.view', 'finance.expenses.manage',
-    'finance.receipts.view', // reversal stays with Finance Head / superadmin
+    'finance.receipts.view', // reversal is Superadmin-only
     'finance.followups.view', 'finance.followups.manage',
     'finance.invoices.view', 'finance.invoices.manage',
     'finance.schemes.view', 'finance.schemes.manage',
