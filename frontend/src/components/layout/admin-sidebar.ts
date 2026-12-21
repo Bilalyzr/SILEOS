@@ -1,0 +1,53 @@
+/**
+ * The campus admin and Superadmin sidebar: a Dashboard link, then four named groups.
+ * The Administration group (People & Access, Plan & Usage, Trust & Integrations, Audit Logs) is built only from the
+ * permission keys the Superadmin alone holds, so an admin never sees it and the same keys refuse a direct URL (403).
+ */
+import {
+  BedDouble, Briefcase, Bus, CalendarDays, ClipboardCheck, CreditCard, FolderOpen, GraduationCap, Layers, LayoutDashboard, ScrollText,
+  Settings, ShieldCheck, UserCog, UserPlus, Users, Wallet, type LucideIcon,
+} from "lucide-react";
+import type { SidebarItem } from "@/components/dashboard/DashboardSidebar";
+import type { PermissionKey } from "@/config/permissions";
+
+interface Entry { label: string; to: string; icon: LucideIcon; permission: PermissionKey }
+interface Group { label: string; icon: LucideIcon; entries: readonly Entry[] }
+
+const GROUPS: readonly Group[] = [
+  { label: "Core Operations", icon: Layers, entries: [
+    { label: "Approvals Hub", to: "/approvals/desk", icon: ClipboardCheck, permission: "administration.campussettings.view" },
+    { label: "Admissions", to: "/admissions/desk", icon: UserPlus, permission: "admissions.applications.view" },
+    { label: "People & Certificates", to: "/people/desk", icon: Users, permission: "people.members.view" },
+    { label: "Batches & Programs", to: "/batches/desk", icon: Layers, permission: "batches.batches.view" },
+    { label: "Staff & HR", to: "/staff/desk", icon: Briefcase, permission: "staff.leave.view" },
+  ] },
+  { label: "Academic Control", icon: GraduationCap, entries: [
+    { label: "Academics & Timetable", to: "/academics/desk", icon: CalendarDays, permission: "academics.timetable.manage" },
+    { label: "Exams & Results", to: "/exams/desk", icon: GraduationCap, permission: "exams.schedule.manage" },
+    { label: "Resources & Notices", to: "/resources/desk", icon: FolderOpen, permission: "resources.bookings.manage" },
+  ] },
+  { label: "Department Oversight", icon: Wallet, entries: [
+    { label: "Finance", to: "/finance/dashboard", icon: Wallet, permission: "finance.reports.view" },
+    { label: "Hostel", to: "/hostel/dashboard", icon: BedDouble, permission: "hostel.blocks.view" },
+    { label: "Transport", to: "/transport/dashboard", icon: Bus, permission: "transport.routes.view" },
+  ] },
+  { label: "Settings", icon: Settings, entries: [
+    { label: "Campus Settings", to: "/administration/desk", icon: Settings, permission: "administration.campussettings.view" },
+    { label: "My Profile", to: "/profile", icon: UserCog, permission: "administration.campussettings.view" },
+  ] },
+  { label: "Administration", icon: ShieldCheck, entries: [
+    { label: "People & Access", to: "/administration/role-matrix", icon: Users, permission: "administration.rolematrix.manage" },
+    { label: "Plan & Usage", to: "/administration/plan-usage", icon: CreditCard, permission: "administration.plan.manage" },
+    { label: "Trust & Integrations", to: "/administration/trust-integrations", icon: ShieldCheck, permission: "administration.trust.manage" },
+    { label: "Audit Logs", to: "/administration/audit-logs", icon: ScrollText, permission: "administration.auditlogs.view" },
+  ] },
+];
+
+export function adminSidebar(can: (p: PermissionKey) => boolean): SidebarItem[] {
+  const out: SidebarItem[] = [{ to: "/executive/dashboard", label: "Dashboard", icon: LayoutDashboard }];
+  for (const g of GROUPS) {
+    const children = g.entries.filter((e) => can(e.permission)).map((e) => ({ to: e.to, label: e.label, icon: e.icon }));
+    if (children.length) out.push({ kind: "group" as const, label: g.label, icon: g.icon, children });
+  }
+  return out;
+}

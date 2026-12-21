@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { configure, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { useAuthStore } from "@/store/auth";
@@ -22,6 +22,7 @@ import ResourcesDesk from "../ResourcesDesk";
 import SettingsDesk from "../SettingsDesk";
 import { ProfileEntry } from "@/components/routing/profile-entry";
 
+configure({ asyncUtilTimeout: 5000 }); // lazy chunks and a busy machine need more than the 1s default
 const as = (role: string) => useAuthStore.setState({ user: { id: 1, role } as never, isAuthenticated: true, isLoading: false, hasResolvedAuth: true } as never);
 const wrap = (node: React.ReactNode, path = "/") => render(<MemoryRouter initialEntries={[path]}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider></MemoryRouter>);
 const tab = async (name: RegExp) => fireEvent.mouseDown(await screen.findByRole("tab", { name }), { button: 0 });

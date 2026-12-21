@@ -18,6 +18,7 @@ import { LayoutDashboard } from "lucide-react";
 import type { SidebarItem } from "@/components/dashboard/DashboardSidebar";
 import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import { BedDouble, Bus, Wallet, type LucideIcon } from "lucide-react";
+import { adminSidebar } from "./admin-sidebar";
 import { CampusImpersonationBanner } from "@/components/campus/CampusImpersonationBanner";
 import { isImpersonating } from "@/store/auth";
 import { hasPermission, type PermissionKey } from "@/config/permissions";
@@ -54,12 +55,6 @@ export function itemsForRole(
   institutionId: number,
   can: (p: PermissionKey) => boolean,
 ): SidebarItem[] {
-  const exec: SidebarItem = {
-    to: "/executive/dashboard",
-    label: "Executive dashboard",
-    icon: LayoutDashboard,
-  };
-
   const branchGroup = (branchKey: string): SidebarItem[] => {
     const branch = WORKSPACE_BRANCHES.find((b) => b.key === branchKey);
     if (!branch) return [];
@@ -98,9 +93,8 @@ export function itemsForRole(
     // There is no top-level "Overview" any more; it pointed at the legacy page.
     return branchGroup(branchKey);
   }
-  // superadmin + admin: executive dashboard, then every permitted workspace group
-  const groups = WORKSPACE_BRANCHES.flatMap((branch) => branchGroup(branch.key));
-  return [exec, ...groups];
+  // superadmin + admin: Dashboard, then the curated groups (Phase A5); the Administration group needs Superadmin-only keys
+  return adminSidebar(can);
 }
 
 export interface CampusWorkspaceShellProps {

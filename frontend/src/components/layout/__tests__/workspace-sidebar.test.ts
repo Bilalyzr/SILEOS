@@ -19,7 +19,7 @@ describe("workspace sidebar has no legacy Overview", () => {
   it("admin and superadmin start at the Campus executive dashboard, not the legacy page", () => {
     for (const role of ["admin", "superadmin"] as const) {
       const first = items(role)[0] as { to: string; label: string };
-      expect(first.label).toBe("Executive dashboard");
+      expect(first.label).toBe("Dashboard");
       expect(first.to).toBe("/executive/dashboard");
     }
   });

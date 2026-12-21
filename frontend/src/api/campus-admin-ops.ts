@@ -1,6 +1,6 @@
 /** Approvals hub, resources, notices, settings and profile client (Phase A4). Owner/admin only. */
 import { api } from "./axios";
-import type { GradingBand } from "@/types/campus-admin";
+import type { AdminDashboard, DashboardPeriod, GradingBand } from "@/types/campus-admin";
 import type {
   AdminProfile, ApprovalDetail, Book, CampusSettings, InstitutionProfile, LibraryTxn, Notice, Oversight, Policies, Room, RoomBooking,
 } from "@/types/campus-ops";
@@ -13,6 +13,7 @@ const patch = <T>(id: number, path: string, body: object) => api.patch<T>(`${bas
 const del = <T>(id: number, path: string) => api.delete<T>(`${base(id)}${path}`).then((r) => r.data);
 
 export const campusOps = {
+  executive: (id: number, period: DashboardPeriod) => get<AdminDashboard>(id, "/dashboard", { period }),
   approvalDetail: (id: number, kind: string, itemId: number) => get<ApprovalDetail>(id, `/approvals/${kind}/${itemId}`),
   oversight: (id: number) => get<Oversight>(id, "/oversight"),
   rooms: (id: number) => get<Room[]>(id, "/rooms"),

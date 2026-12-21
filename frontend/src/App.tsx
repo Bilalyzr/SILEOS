@@ -160,7 +160,7 @@ import { CampusRoute } from "@/components/routing/campus-route";
 import { RbacProtectedRoute } from "@/auth/rbac/ProtectedRoute"
 // Phase 6 perf: the five role dashboards are lazy — non-active role
 // dashboards never bloat the initial bundle.
-const ExecutiveDashboard = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.ExecutiveDashboard })));
+const ExecutiveDashboard = lazyPage(() => import("@/pages/admin/ExecutiveDashboard"));
 const FinanceDashboard = lazyPage(() => import("@/pages/campus/CampusRoleDashboard").then((m) => ({ default: m.FinanceDashboard })));
 const HostelDashboard = lazyPage(() => import("@/pages/hostel/Dashboard").then((m) => ({ default: m.HostelDashboard })));
 const TransportDashboard = lazyPage(() => import("@/pages/campus/TransportWorkspace").then((m) => ({ default: m.TransportDashboard })));
@@ -1514,7 +1514,7 @@ function App() {
                         <Route path="/administration/impersonation-audit" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.impersonation.view"><ImpersonationAuditPage /></RbacProtectedRoute></CampusRoute>} />
                         <Route
                           path="/institutions"
-                          element={<CampusRoute><LegacyCampusRedirect><InstitutionsPage /></LegacyCampusRedirect></CampusRoute>}
+                          element={<CampusRoute><LegacyCampusRedirect adminToDashboard><InstitutionsPage /></LegacyCampusRedirect></CampusRoute>}
                         />
                         {/* Retired legacy home pages: always go to the account's own home. */}
                         {["/overview", "/today", "/daily-campus", "/campus-dashboard"].map((path) => (

@@ -9,7 +9,7 @@ vi.mock("@/api/axios", () => ({ api: { get } }));
 vi.mock("@/api/institutions", () => ({ institutionApi: { list: async () => [{ id: 5, name: "Demo Campus" }] } }));
 vi.mock("@/components/layout/CampusWorkspaceShell", () => ({ CampusWorkspaceShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 
-import { ExecutiveDashboard, FinanceDashboard } from "../CampusRoleDashboard";
+import { FinanceDashboard } from "../CampusRoleDashboard";
 
 // Shape returned by the live GET /institutions/5/dashboard?role=finance
 const payload = {
@@ -47,33 +47,6 @@ describe("finance dashboard", () => {
     expect(document.querySelectorAll(".h-\\[240px\\]").length).toBeGreaterThanOrEqual(2);
     expect(document.body.textContent).not.toMatch(/NaN|undefined|null/);
     expect(document.body.innerHTML).not.toContain("/overview");
-  });
-});
-
-describe("executive dashboard", () => {
-  it("asks for the campus-wide view (no role param) and shows its KPIs and waiting decisions", async () => {
-    useAuthStore.setState({ user: { id: 1, role: "camp_admin" } as never, isAuthenticated: true, isLoading: false, hasResolvedAuth: true } as never);
-    get.mockClear();
-    get.mockResolvedValue({ data: {
-      tiles: [
-        { key: "members", label: "Members", value: "54", detail: "24 students" },
-        { key: "collection_rate", label: "Collection", value: "40%", detail: "" },
-        { key: "outstanding", label: "Outstanding", value: "INR 2,172,750", detail: "" },
-        { key: "attendance", label: "Attendance", value: "94%", detail: "" },
-      ],
-      trends: [], bars: [], tables: [], alerts: [{ key: "old_leave", tone: "amber", text: "2 leave requests waiting" }],
-    } });
-    render(
-      <MemoryRouter>
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <ExecutiveDashboard />
-        </QueryClientProvider>
-      </MemoryRouter>,
-    );
-    await waitFor(() => expect(screen.getByText("54")).toBeTruthy());
-    expect(screen.getByText("94%")).toBeTruthy();
-    expect(screen.getAllByText("2 leave requests waiting").length).toBeGreaterThan(0);
-    expect(String(get.mock.calls[0][0])).not.toContain("role=");
   });
 });
 

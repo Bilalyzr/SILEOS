@@ -32,8 +32,8 @@ P = "/{institution_id}/admin"
 
 # ---------------------------------------------------------------- dashboard
 @router.get(P + "/dashboard")
-def admin_dashboard(institution_id: int, days: int = Query(default=30), db: Session = Depends(get_db), user=Current):
-    return dashboard.build(db, institution_id, user, days)
+def admin_dashboard(institution_id: int, days: int = Query(default=30), period: Optional[str] = Query(default=None), db: Session = Depends(get_db), user=Current):
+    return dashboard.build(db, institution_id, user, days, period)
 
 
 # ---------------------------------------------------------------- approvals

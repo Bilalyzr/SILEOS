@@ -17,9 +17,15 @@ const OWN_HOME_ROLES = new Set([
 ])
 const isOwnHomeRole = (role?: string | null) => OWN_HOME_ROLES.has((role ?? "").toString().trim().toLowerCase())
 
-export const LegacyCampusRedirect: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+const isCampusAdmin = (role?: string | null) => ["camp_admin", "admin"].includes((role ?? "").toString().trim().toLowerCase())
+
+/**
+ * `adminToDashboard` is for the bare /institutions page: a Campus admin has the executive dashboard, so they are sent there.
+ * The Superadmin keeps /institutions (it is where campuses are created and picked), and deep links under /institutions/:id keep working.
+ */
+export const LegacyCampusRedirect: React.FC<{ children: React.ReactNode; adminToDashboard?: boolean }> = ({ children, adminToDashboard = false }) => {
   const role = useAuthStore((s) => s.user?.role)
-  if (isOwnHomeRole(role)) return <Navigate to={resolveLandingRoute(role)} replace />
+  if (isOwnHomeRole(role) || (adminToDashboard && isCampusAdmin(role))) return <Navigate to={resolveLandingRoute(role)} replace />
   return <>{children}</>
 }
 

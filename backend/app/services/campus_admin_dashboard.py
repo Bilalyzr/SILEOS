@@ -13,7 +13,7 @@ from app.models.campus_operations import CampusAttendance
 from app.models.campus_transport import CampusTransportAssignment, CampusTransportRoute
 from app.models.campus_transport_fleet import CampusTransportVehicle, CampusTransportVehicleDocument
 from app.models.institution import InstitutionBatch, InstitutionMember
-from app.services import campus_admin_approvals, campus_admin_enroll, campus_hostel_dashboard, campus_metrics, tuition_service
+from app.services import campus_admin_approvals, campus_admin_dashboard_extra as extra, campus_admin_enroll, campus_hostel_dashboard, campus_metrics, tuition_service
 from app.services.campus_admin_common import admin_scope
 
 STAFF_ROLES = ("admin", "owner", "teacher", "finance", "warden", "manager", "transport")
@@ -68,9 +68,13 @@ def low_attendance_cohorts(db, inst, start, end, floor):
     return sorted(out, key=lambda r: r["rate"])
 
 
-def build(db, institution_id, user, days=30):
+def build(db, institution_id, user, days=30, period=None):
     inst, _ = admin_scope(db, institution_id, user)
-    if days not in (7, 30, 90, 365):
+    if period is not None:
+        if period not in extra.PERIODS:
+            raise HTTPException(422, "Choose today, 7d, 30d or term.")
+        days = extra.days_for(db, inst, period)
+    elif days not in (7, 30, 90, 365):
         raise HTTPException(422, "Choose a period of 7, 30, 90 or 365 days.")
     today = tuition_service.local_today(inst)
 
@@ -127,7 +131,7 @@ def build(db, institution_id, user, days=30):
     alerts.sort(key=lambda a: -a["weight"])
 
     return {
-        "as_of": today.isoformat(), "days": days, "currency": currency,
+        "as_of": today.isoformat(), "days": days, "currency": currency, "overview": extra.build(db, inst, hostel, period or f"{days}d", days),
         "kpis": {
             "active_students": students, "active_staff": staff, "campus_attendance_pct": att_rate,
             "fee_collection_rate": _pct(collected, assessed), "total_collected": collected, "pending_approvals": len(pending),

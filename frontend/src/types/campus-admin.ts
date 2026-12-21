@@ -51,6 +51,14 @@ export interface AdminDashboard {
   };
   top_approvals: ApprovalItem[];
   top_alerts: { key: string; tone: "red" | "amber"; text: string; href: string }[];
+  overview: DashboardOverview;
+}
+export type DashboardPeriod = "today" | "7d" | "30d" | "term";
+export interface CapacitySlice { key: "academic" | "hostel" | "transport"; label: string; used: number; total: number; pct: number }
+export interface DashboardOverview {
+  period: DashboardPeriod | string; window: { start: string; end: string; days: number }; academic_year: string | null; enrollment_yoy_pct: number | null;
+  registers_today: { batches_marked: number; batches_total: number }; monthly: { label: string; collected: number; admissions: number }[];
+  capacity: CapacitySlice[]; attendance_floor: number;
 }
 export interface EnrollResult {
   application: AdmissionApplication; student_member_id: number; roll_no: string; user_id: number; email: string;

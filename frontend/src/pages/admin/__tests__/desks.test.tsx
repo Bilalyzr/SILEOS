@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { configure, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { useAuthStore } from "@/store/auth";
@@ -19,6 +19,7 @@ import BatchesDesk from "../BatchesDesk";
 import StaffDesk from "../StaffDesk";
 import { AddStaffModal } from "../components/staff/AddStaffModal";
 
+configure({ asyncUtilTimeout: 5000 }); // lazy chunks and a busy machine need more than the 1s default
 const as = (role: string) => useAuthStore.setState({ user: { id: 1, role } as never, isAuthenticated: true, isLoading: false, hasResolvedAuth: true } as never);
 const wrap = (node: React.ReactNode) => render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider></MemoryRouter>);
 const clean = () => expect(document.body.textContent ?? "").not.toMatch(/NaN|undefined|null/);

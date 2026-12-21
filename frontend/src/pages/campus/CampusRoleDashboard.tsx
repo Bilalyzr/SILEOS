@@ -29,7 +29,7 @@ import type { CampusRoleKey } from "@/config/roles";
 import { InfinityTrace } from "@/components/loading/InfinityTrace";
 import { DashboardAlerts, type DashAlert } from "./DashboardAlerts";
 
-type DashKey = "executive" | "finance" | "hostel" | "transport" | "teacher" | "student";
+type DashKey = "finance" | "hostel" | "transport" | "teacher" | "student";
 
 interface DashConfig {
   /** Role handed to the backend analytics endpoint ("" = the caller's own: owner/admin get the campus-wide view). */
@@ -46,20 +46,6 @@ interface DashConfig {
 }
 
 const CONFIG: Record<DashKey, DashConfig> = {
-  executive: {
-    analyticsRole: "",
-    permission: "administration.campussettings.view",
-    title: "Executive dashboard",
-    subtitle: "Campus-wide collection, attendance, people and decisions waiting on you.",
-    branch: "",
-    kpis: [
-      { match: ["collection"], label: "Collection rate" },
-      { match: ["outstanding"], label: "Outstanding" },
-      { match: ["attendance"], label: "Attendance" },
-      { match: ["members"], label: "Members" },
-    ],
-    strip: { title: "Needs your attention", to: "/finance/dues" },
-  },
   finance: {
     analyticsRole: "finance",
     permission: "finance.reports.view",
@@ -251,15 +237,12 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
   });
 
   const branch = WORKSPACE_BRANCHES.find((b) => b.key === cfg.branch);
-  const branchItems =
-    dash === "executive" ? WORKSPACE_BRANCHES.map((b) => b.items[0]).filter(Boolean) : (branch?.items ?? []);
+  const branchItems = branch?.items ?? [];
   const quickLinks = branchItems.filter((item) =>
     hasPermission(role as CampusRoleKey, item.permission),
   );
 
-  // The executive strip lists the decisions waiting (alerts); other roles list their queue.
-  const alertRows = (data.alerts ?? []).slice(0, 5).map((a) => ({ id: a.key, primary: a.text }));
-  const stripRows = dash === "executive" ? alertRows :
+  const stripRows =
     (queue?.rows ?? []).slice(0, 5).map((cells, i) => {
         const cols = Array.isArray(cells) ? cells : [];
         return {
@@ -286,7 +269,7 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
           range={rangeRaw}
           onRangeChange={setRange}
         />
-        {(dash === "hostel" || dash === "executive") && <DashboardAlerts alerts={data.alerts ?? []} />}
+        {dash === "hostel" && <DashboardAlerts alerts={data.alerts ?? []} />}
         <KpiStrip items={kpis} loading={analytics.isLoading} />
         {analytics.isError && (
           <DashboardError what="the dashboard figures" error={analytics.error} onRetry={() => void analytics.refetch()} />
@@ -360,7 +343,6 @@ async function apiGet(path: string): Promise<unknown> {
   return res.data;
 }
 
-export const ExecutiveDashboard = () => <CampusRoleDashboard dash="executive" />;
 export const FinanceDashboard = () => <CampusRoleDashboard dash="finance" />;
 export const HostelDashboard = () => <CampusRoleDashboard dash="hostel" />;
 export const TransportDashboard = () => <CampusRoleDashboard dash="transport" />;
