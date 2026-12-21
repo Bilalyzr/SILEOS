@@ -153,6 +153,11 @@ def assign_invigilator(db: Session, institution_id: int, user, paper_id: int, da
         raise HTTPException(404, "Paper or teacher not found.")
     if db.query(CampusInvigilation).filter_by(paper_id=paper_id, member_id=teacher.id).first():
         raise HTTPException(409, "This teacher is already assigned to the paper.")
+    from app.services import campus_admin_exam_desk
+
+    clash = campus_admin_exam_desk.teacher_clash(db, institution, teacher.id, paper)
+    if clash:
+        raise HTTPException(409, f"This teacher is already invigilating {clash[2].name} at that time.")
     if _utc(data["reporting_at"]) > _utc(paper.starts_at):
         raise HTTPException(422, "Reporting time must be before the paper starts.")
     row = CampusInvigilation(institution_id=institution.id, paper_id=paper_id, member_id=teacher.id, hall=data.get("hall", "").strip(), reporting_at=data["reporting_at"])
@@ -219,6 +224,8 @@ def review_reeval(db: Session, institution_id: int, user, reeval_id: int, data: 
         if mark is None:
             mark = CampusExamMark(paper_id=paper.id, member_id=r.student_member_id, remarks="")
             db.add(mark)
+        if r.original_marks is None and mark.marks is not None and not mark.absent:
+            r.original_marks = float(mark.marks)  # kept so the admin can compare, and revert if the revision is not accepted
         mark.marks, mark.absent, mark.graded_by = float(rev), False, user.id
         r.revised_marks, r.status = float(rev), "COMPLETED"
     r.staff_note, r.reviewed_at, r.reviewed_by = remark, datetime.now(timezone.utc), user.id

@@ -536,6 +536,8 @@ class ExamReevalRequest(Base):
     reviewed_at = Column(DateTime(timezone=True), nullable=True)
     reviewed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     revised_marks = Column(Float, nullable=True)
+    original_marks = Column(Float, nullable=True)  # Phase A3: the mark before the teacher's revision
+    finalized_at = Column(DateTime(timezone=True), nullable=True)  # Phase A3: applied to the official result
 
     __table_args__ = (
         Index("ix_exam_reeval_student", "institution_id", "student_member_id", "status"),

@@ -1,11 +1,13 @@
 """Master timetable with a clash detector, leave-to-timetable sync and attendance condonation (Phase A1)."""
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import HTTPException
+from sqlalchemy import func
 
 from app.models.campus_admin import CampusCondonation, CampusMasterSlot
 from app.models.campus_student import ExamCycle
 from app.models.institution import InstitutionBatch, InstitutionMember
+from app.models.user import User
 from app.services import institution_service as institution_svc
 from app.services.campus_admin_common import admin_scope, money
 
@@ -94,9 +96,11 @@ def delete_slot(db, institution_id, user, slot_id):
     return {"deleted": slot_id}
 
 
-def list_slots(db, institution_id, user, batch_id=None, teacher_member_id=None):
+def list_slots(db, institution_id, user, batch_id=None, teacher_member_id=None, room_no=None):
     inst, _ = admin_scope(db, institution_id, user)
     query = db.query(CampusMasterSlot).filter_by(institution_id=inst.id)
+    if room_no:
+        query = query.filter(func.lower(CampusMasterSlot.room_no) == room_no.strip().lower())
     if batch_id:
         query = query.filter_by(batch_id=batch_id)
     if teacher_member_id:
@@ -180,9 +184,13 @@ def grant_condonation(db, institution_id, user, data):
         institution_id=inst.id, student_member_id=data.student_member_id, exam_cycle_id=data.exam_cycle_id, status="ACTIVE"
     ).first():
         raise HTTPException(409, "This student already has an active condonation for the cycle.")
+    from app.services.campus_admin_academics import current_pct
+
+    kind = getattr(data, "reason_type", "") or ""
     row = CampusCondonation(
         institution_id=inst.id, student_member_id=data.student_member_id, exam_cycle_id=data.exam_cycle_id,
-        current_attendance_pct=data.current_attendance_pct, reason=data.reason, approved_by=user.id,
+        current_attendance_pct=current_pct(db, inst, data.student_member_id),  # the record, not what the form said
+        reason=f"{kind}: {data.reason}" if kind else data.reason, approved_by=user.id,
         approved_at=datetime.now(timezone.utc), status="ACTIVE",
     )
     db.add(row)
@@ -203,3 +211,80 @@ def revoke_condonation(db, institution_id, user, condonation_id):
     institution_svc.audit(db, inst.id, user, "admin.condonation_revoked", f"#{row.id}")
     institution_svc.save(db)
     return condonation_dict(row)
+
+
+# ------------------------------------------------------------ live clash check
+def check_slot(db, institution_id, user, data, exclude_id=None):
+    """Dry run of save_slot's rules, for the modal: every booking that would clash, named. Writes nothing."""
+    inst, _ = admin_scope(db, institution_id, user)
+    problems = []
+    if data.end_time <= data.start_time:
+        problems.append({"kind": "time", "message": "A period must end after it starts."})
+    if data.status == "CANCELLED":
+        return {"ok": not problems, "clashes": problems}
+    names = {}
+
+    def teacher_name(mid):
+        if mid not in names:
+            m = db.get(InstitutionMember, mid)
+            u = db.get(User, m.user_id) if m else None
+            names[mid] = u.display_name if u else "Another teacher"
+        return names[mid]
+
+    batches = dict(db.query(InstitutionBatch.id, InstitutionBatch.name).filter_by(institution_id=inst.id))
+    seen = set()
+    for kind, other in clashes(db, inst.id, data, exclude_id=exclude_id):
+        if (kind, other.id) in seen:
+            continue
+        seen.add((kind, other.id))
+        where = f"{batches.get(other.batch_id, 'another batch')}, day {other.day_of_week}, period {other.period_no}"
+        message = {"teacher": f"{teacher_name(other.teacher_member_id)} is already teaching {where}",
+                   "room": f"Room {other.room_no} is already booked for {where}", "batch": f"This batch already has a class ({where})"}[kind]
+        problems.append({"kind": kind, "slot_id": other.id, "message": message})
+    return {"ok": not problems, "clashes": problems}
+
+
+def rooms(db, institution_id, user):
+    from app.models.campus_admin import CampusFacility
+
+    inst, _ = admin_scope(db, institution_id, user)
+    used = {r for (r,) in db.query(CampusMasterSlot.room_no).filter_by(institution_id=inst.id) if r}
+    listed = {f.code for f in db.query(CampusFacility).filter_by(institution_id=inst.id)}
+    return sorted(used | listed)
+
+
+def publish(db, institution_id, user, starts_on, ends_on):
+    """Turn the master timetable into the weekly class events teachers and students see (their calendars read events).
+    Re-publishing replaces what a previous publish made, so nothing doubles."""
+    from app.models.campus_operations import CampusLearningCourse
+    from app.models.campus_pilot import CampusEvent
+    from app.services import tuition_service
+
+    inst, _ = admin_scope(db, institution_id, user, lock=True)
+    if ends_on < starts_on or (ends_on - starts_on).days > 190:
+        raise HTTPException(422, "Choose a window of at most about six months.")
+    zone = tuition_service._zone(inst)
+    slots = db.query(CampusMasterSlot).filter(CampusMasterSlot.institution_id == inst.id, CampusMasterSlot.status != "CANCELLED").all()
+    removed = db.query(CampusEvent).filter(CampusEvent.institution_id == inst.id, CampusEvent.series.like("mt-%"), CampusEvent.starts_at >= datetime.combine(starts_on, time(0, 0), tzinfo=zone).astimezone(timezone.utc)).delete(synchronize_session=False)
+    titles = {c.id: c.title for c in db.query(CampusLearningCourse).filter_by(institution_id=inst.id)}
+    holidays = set()
+    for e in db.query(CampusEvent).filter_by(institution_id=inst.id, kind="holiday"):
+        first, last = institution_svc.utc(e.starts_at).astimezone(zone).date(), institution_svc.utc(e.ends_at).astimezone(zone).date()
+        holidays |= {first + timedelta(days=i) for i in range((last - first).days + 1)}
+    created = 0
+    day = starts_on
+    while day <= ends_on:
+        if day not in holidays:
+            for s in slots:
+                if s.day_of_week != day.isoweekday():
+                    continue
+                teacher = s.substitute_teacher_member_id if s.status == "SUBSTITUTE" and s.substitute_teacher_member_id and s.substitute_from and s.substitute_from <= day <= (s.substitute_to or day) else s.teacher_member_id
+                db.add(CampusEvent(
+                    institution_id=inst.id, batch_id=s.batch_id, teacher_id=teacher, title=titles.get(s.course_id) or "Class", kind="class", room=s.room_no or "", description="",
+                    starts_at=datetime.combine(day, s.start_time, tzinfo=zone).astimezone(timezone.utc), ends_at=datetime.combine(day, s.end_time, tzinfo=zone).astimezone(timezone.utc), series=f"mt-{s.id}", created_by=user.id,
+                ))
+                created += 1
+        day += timedelta(days=1)
+    institution_svc.audit(db, inst.id, user, "admin.timetable_published", f"{created} class(es), {starts_on} to {ends_on}")
+    institution_svc.save(db)
+    return {"created": created, "replaced": removed, "slots": len(slots), "skipped_holidays": len(holidays & {starts_on + timedelta(days=i) for i in range((ends_on - starts_on).days + 1)})}

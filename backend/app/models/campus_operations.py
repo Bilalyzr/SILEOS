@@ -180,6 +180,11 @@ class CampusLearningCourse(Base):
     title = Column(String(160), nullable=False)
     summary = Column(String(1000), nullable=False, default="")
     published = Column(Boolean, nullable=False, default=False)
+    # Phase A3 (course catalog)
+    code = Column(String(30), nullable=False, default="")
+    credits = Column(Integer, nullable=False, default=0)
+    department_id = Column(Integer, nullable=True)  # campus_departments.id
+    total_units = Column(Integer, nullable=False, default=0)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

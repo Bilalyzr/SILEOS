@@ -10,11 +10,11 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.campus_admin import (
-    AcademicYearIn, AdvanceIn, AllocationIn, ApprovalDecision, DocCheckIn, ImportIn, OfferFeeIn, PromoteIn, RequestMoveIn, ScoreIn, StaffCreateIn, StudentProfileIn, BatchAdminIn, BookIn, CondonationIn, DepartmentIn, EnrollIn, ExamCycleIn,
+    AcademicYearIn, AdvanceIn, AssignIn, CalendarIn, CourseIn, FinalizeIn, PaperIn, PublishTimetableIn, TermIn, AllocationIn, ApprovalDecision, DocCheckIn, ImportIn, OfferFeeIn, PromoteIn, RequestMoveIn, ScoreIn, StaffCreateIn, StudentProfileIn, BatchAdminIn, BookIn, CondonationIn, DepartmentIn, EnrollIn, ExamCycleIn,
     ExamSlotIn, FacilityIn, GradingScaleIn, IssueIn, MasterSlotIn, NoticeIn, StaffProfileIn, UnlockIn,
 )
 from app.services import (
-    campus_admin_approvals as approvals, campus_admin_dashboard as dashboard, campus_admin_desk as desk, campus_admin_hr as hr, campus_admin_people as people, campus_admin_enroll as enrollment,
+    campus_admin_academics as academics, campus_admin_approvals as approvals, campus_admin_exam_desk as exam_desk, campus_admin_dashboard as dashboard, campus_admin_desk as desk, campus_admin_hr as hr, campus_admin_people as people, campus_admin_enroll as enrollment,
     campus_admin_exams as exams, campus_admin_platform as platform, campus_admin_structure as structure,
     campus_admin_timetable as timetable,
 )
@@ -116,8 +116,8 @@ def applications_enroll(institution_id: int, application_id: int, data: EnrollIn
 
 # ----------------------------------------------------------------- timetable
 @router.get(P + "/timetable")
-def timetable_list(institution_id: int, batch_id: Optional[int] = Query(default=None, gt=0), teacher_member_id: Optional[int] = Query(default=None, gt=0), db: Session = Depends(get_db), user=Current):
-    return timetable.list_slots(db, institution_id, user, batch_id, teacher_member_id)
+def timetable_list(institution_id: int, batch_id: Optional[int] = Query(default=None, gt=0), teacher_member_id: Optional[int] = Query(default=None, gt=0), room_no: Optional[str] = Query(default=None, max_length=80), db: Session = Depends(get_db), user=Current):
+    return timetable.list_slots(db, institution_id, user, batch_id, teacher_member_id, room_no)
 
 
 @router.post(P + "/timetable", status_code=201)
@@ -380,3 +380,135 @@ def leaves(institution_id: int, status: Optional[str] = Query(default=None), db:
 @router.get(P + "/courses")
 def courses(institution_id: int, db: Session = Depends(get_db), user=Current):
     return hr.courses(db, institution_id, user)
+
+
+# ------------------------------------------------- Phase A3: academics
+@router.get(P + "/timetable/rooms")
+def timetable_rooms(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return timetable.rooms(db, institution_id, user)
+
+
+@router.post(P + "/timetable/check")
+def timetable_check(institution_id: int, data: MasterSlotIn, exclude_id: Optional[int] = Query(default=None, gt=0), db: Session = Depends(get_db), user=Current):
+    return timetable.check_slot(db, institution_id, user, data, exclude_id)
+
+
+@router.post(P + "/timetable/publish")
+def timetable_publish(institution_id: int, data: PublishTimetableIn, db: Session = Depends(get_db), user=Current):
+    return timetable.publish(db, institution_id, user, data.starts_on, data.ends_on)
+
+
+@router.get(P + "/catalog")
+def catalog_list(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return academics.list_courses(db, institution_id, user)
+
+
+@router.post(P + "/catalog", status_code=201)
+def catalog_create(institution_id: int, data: CourseIn, db: Session = Depends(get_db), user=Current):
+    return academics.save_course(db, institution_id, user, data)
+
+
+@router.put(P + "/catalog/{course_id}")
+def catalog_update(institution_id: int, course_id: int, data: CourseIn, db: Session = Depends(get_db), user=Current):
+    return academics.save_course(db, institution_id, user, data, course_id)
+
+
+@router.get(P + "/syllabus-progress")
+def syllabus_progress(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return academics.syllabus_progress(db, institution_id, user)
+
+
+@router.get(P + "/attendance-monitor")
+def attendance_monitor(institution_id: int, batch_id: Optional[int] = Query(default=None, gt=0), department_id: Optional[int] = Query(default=None, gt=0), db: Session = Depends(get_db), user=Current):
+    return academics.attendance_monitor(db, institution_id, user, batch_id, department_id)
+
+
+@router.get(P + "/condonation-history")
+def condonation_history(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return academics.condonation_history(db, institution_id, user)
+
+
+@router.get(P + "/calendar")
+def calendar_list(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return academics.list_calendar(db, institution_id, user)
+
+
+@router.post(P + "/calendar", status_code=201)
+def calendar_add(institution_id: int, data: CalendarIn, db: Session = Depends(get_db), user=Current):
+    return academics.add_calendar_entry(db, institution_id, user, data)
+
+
+@router.delete(P + "/calendar/{entry_id}")
+def calendar_delete(institution_id: int, entry_id: int, db: Session = Depends(get_db), user=Current):
+    return academics.delete_calendar_entry(db, institution_id, user, entry_id)
+
+
+@router.post(P + "/terms", status_code=201)
+def terms_create(institution_id: int, data: TermIn, db: Session = Depends(get_db), user=Current):
+    return academics.save_term(db, institution_id, user, data)
+
+
+@router.put(P + "/terms/{term_id}")
+def terms_update(institution_id: int, term_id: int, data: TermIn, db: Session = Depends(get_db), user=Current):
+    return academics.save_term(db, institution_id, user, data, term_id)
+
+
+# ----------------------------------------------------- Phase A3: exam desk
+@router.get(P + "/exam-cycles/{cycle_id}/schedule")
+def exam_schedule(institution_id: int, cycle_id: int, db: Session = Depends(get_db), user=Current):
+    return exam_desk.schedule(db, institution_id, user, cycle_id)
+
+
+@router.post(P + "/exam-papers", status_code=201)
+def exam_paper_add(institution_id: int, data: PaperIn, db: Session = Depends(get_db), user=Current):
+    return exam_desk.add_paper(db, institution_id, user, data)
+
+
+@router.delete(P + "/exam-papers/{paper_id}")
+def exam_paper_delete(institution_id: int, paper_id: int, db: Session = Depends(get_db), user=Current):
+    return exam_desk.delete_paper(db, institution_id, user, paper_id)
+
+
+@router.get(P + "/exam-papers/{paper_id}/teachers")
+def exam_paper_teachers(institution_id: int, paper_id: int, db: Session = Depends(get_db), user=Current):
+    return exam_desk.free_teachers(db, institution_id, user, paper_id)
+
+
+@router.post(P + "/exam-papers/{paper_id}/invigilators", status_code=201)
+def exam_invigilator_assign(institution_id: int, paper_id: int, data: AssignIn, db: Session = Depends(get_db), user=Current):
+    return exam_desk.assign(db, institution_id, user, paper_id, data.member_id, data.hall)
+
+
+@router.delete(P + "/invigilators/{invigilation_id}")
+def exam_invigilator_remove(institution_id: int, invigilation_id: int, db: Session = Depends(get_db), user=Current):
+    return exam_desk.unassign(db, institution_id, user, invigilation_id)
+
+
+@router.get(P + "/exam-cycles/{cycle_id}/moderation")
+def exam_moderation(institution_id: int, cycle_id: int, db: Session = Depends(get_db), user=Current):
+    return exam_desk.moderation(db, institution_id, user, cycle_id)
+
+
+@router.get(P + "/marks-sheets/{paper_id}")
+def marks_sheet(institution_id: int, paper_id: int, db: Session = Depends(get_db), user=Current):
+    return exam_desk.sheet_detail(db, institution_id, user, paper_id)
+
+
+@router.post(P + "/marks-sheets/{paper_id}/approve")
+def marks_approve(institution_id: int, paper_id: int, db: Session = Depends(get_db), user=Current):
+    return exam_desk.approve_sheet(db, institution_id, user, paper_id)
+
+
+@router.get(P + "/exam-cycles/{cycle_id}/publish-preview")
+def publish_preview(institution_id: int, cycle_id: int, db: Session = Depends(get_db), user=Current):
+    return exams.publish_preview(db, institution_id, user, cycle_id)
+
+
+@router.get(P + "/reevaluations")
+def reevaluations(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return exam_desk.reevals(db, institution_id, user)
+
+
+@router.post(P + "/reevaluations/{reeval_id}/finalize")
+def reevaluation_finalize(institution_id: int, reeval_id: int, data: FinalizeIn, db: Session = Depends(get_db), user=Current):
+    return exam_desk.finalize_reeval(db, institution_id, user, reeval_id, data.reject, data.remark)

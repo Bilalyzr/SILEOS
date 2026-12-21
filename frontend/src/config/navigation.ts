@@ -142,6 +142,7 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
     audience: ['superadmin', 'admin', 'manager', 'camp_teacher', 'camp_student'],
     items: [
       { key: 'academics-dashboard', label: 'Dashboard', icon: BarChart3, route: '/academics/dashboard', permission: 'academics.timetable.view' },
+      { key: 'academics-desk', label: 'Academics desk', icon: Layers, route: '/academics/desk', permission: 'academics.timetable.manage' },
       { key: 'academics-calendar', label: 'Academic calendar', icon: CalendarDays, route: '/academics/calendar', permission: 'academics.calendar.view' },
       { key: 'academics-timetables', label: 'Class timetables', icon: CalendarDays, route: '/academics/timetables', permission: 'academics.timetable.manage' },
       { key: 'academics-attendancelogs', label: 'Attendance logs', icon: ClipboardList, route: '/academics/attendance-logs', permission: 'academics.attendance_logs.view' },
@@ -155,6 +156,7 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
     audience: ['superadmin', 'admin', 'manager', 'camp_teacher', 'camp_student'],
     items: [
       { key: 'exams-dashboard', label: 'Dashboard', icon: BarChart3, route: '/exams/dashboard', permission: 'exams.schedule.view' },
+      { key: 'exams-desk', label: 'Exam controller desk', icon: UserCheck, route: '/exams/desk', permission: 'exams.schedule.manage' },
       { key: 'exams-seating', label: 'Schedules & seating', icon: CalendarDays, route: '/exams/schedules-seating', permission: 'exams.seating.view' },
       { key: 'exams-halltickets', label: 'Hall tickets & invigilation', icon: UserCheck, route: '/exams/hall-tickets', permission: 'exams.invigilation.view' },
       { key: 'exams-marks', label: 'Marks & grading', icon: BarChart3, route: '/exams/marks-grading', permission: 'exams.marks.view' },

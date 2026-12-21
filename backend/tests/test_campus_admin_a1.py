@@ -239,7 +239,7 @@ def _exam_world(db, w):
     for subject in ("Maths", "Physics"):
         p = CampusExamPaper(exam_id=exam.id, batch_id=w["batch"].id, subject=subject, max_marks=100, pass_marks=40, created_by=admin.id,
                             starts_at=datetime(2026, 11, 5, 4, 30, tzinfo=timezone.utc), duration_minutes=180, room="H1",
-                            locked_at=datetime.now(timezone.utc), locked_by=admin.id)
+                            locked_at=datetime.now(timezone.utc), locked_by=admin.id, approved_at=datetime.now(timezone.utc), approved_by=admin.id)
         db.add(p)
         papers.append(p)
     db.flush()

@@ -76,6 +76,8 @@ const AdmissionsInquiries = lazyPage(() => import("@/pages/campus/AdmissionsWork
 const AdmissionsApplications = lazyPage(() => import("@/pages/campus/AdmissionsWorkspace").then((m) => ({ default: m.AdmissionsApplications })));
 const AdmissionsInterviews = lazyPage(() => import("@/pages/campus/AdmissionsWorkspace").then((m) => ({ default: m.AdmissionsInterviews })));
 const AdmissionsDesk = lazyPage(() => import("@/pages/admin/AdmissionsDesk"));
+const AcademicsDesk = lazyPage(() => import("@/pages/admin/AcademicsDesk"));
+const ExamsDesk = lazyPage(() => import("@/pages/admin/ExamsDesk"));
 const PeopleDesk = lazyPage(() => import("@/pages/admin/PeopleDesk"));
 const BatchesDesk = lazyPage(() => import("@/pages/admin/BatchesDesk"));
 const StaffDesk = lazyPage(() => import("@/pages/admin/StaffDesk"));
@@ -1458,6 +1460,8 @@ function App() {
                         {/* Phase 4: admin core workspaces. */}
                         <Route path="/admissions" element={<Navigate to="/admissions/dashboard" replace />} />
                         <Route path="/admissions/desk" element={<CampusRoute><RbacProtectedRoute requiredPermission="admissions.applications.view"><AdmissionsDesk /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/academics/desk" element={<CampusRoute><RbacProtectedRoute requiredPermission="academics.timetable.manage"><AcademicsDesk /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/exams/desk" element={<CampusRoute><RbacProtectedRoute requiredPermission="exams.schedule.manage"><ExamsDesk /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/admissions/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="admissions.applications.view"><AdmissionsDashboard /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/admissions/inquiries" element={<CampusRoute><RbacProtectedRoute requiredPermission="admissions.inquiries.view"><AdmissionsInquiries /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/admissions/applications" element={<CampusRoute><RbacProtectedRoute requiredPermission="admissions.applications.view"><AdmissionsApplications /></RbacProtectedRoute></CampusRoute>} />

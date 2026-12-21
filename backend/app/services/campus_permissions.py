@@ -86,6 +86,33 @@ AUDIENCES = {
 }
 
 ENDPOINT_AUDIENCE = {
+    # ---- Phase A3 academics and exam desks ----
+    ("GET", "/admin/timetable/rooms"): "MANAGERS",
+    ("POST", "/admin/timetable/check"): "MANAGERS",
+    ("POST", "/admin/timetable/publish"): "MANAGERS",
+    ("GET", "/admin/catalog"): "MANAGERS",
+    ("POST", "/admin/catalog"): "MANAGERS",
+    ("PUT", "/admin/catalog/{course_id}"): "MANAGERS",
+    ("GET", "/admin/syllabus-progress"): "MANAGERS",
+    ("GET", "/admin/attendance-monitor"): "MANAGERS",
+    ("GET", "/admin/condonation-history"): "MANAGERS",
+    ("GET", "/admin/calendar"): "MANAGERS",
+    ("POST", "/admin/calendar"): "MANAGERS",
+    ("DELETE", "/admin/calendar/{entry_id}"): "MANAGERS",
+    ("POST", "/admin/terms"): "MANAGERS",
+    ("PUT", "/admin/terms/{term_id}"): "MANAGERS",
+    ("GET", "/admin/exam-cycles/{cycle_id}/schedule"): "MANAGERS",
+    ("POST", "/admin/exam-papers"): "MANAGERS",
+    ("DELETE", "/admin/exam-papers/{paper_id}"): "MANAGERS",
+    ("GET", "/admin/exam-papers/{paper_id}/teachers"): "MANAGERS",
+    ("POST", "/admin/exam-papers/{paper_id}/invigilators"): "MANAGERS",
+    ("DELETE", "/admin/invigilators/{invigilation_id}"): "MANAGERS",
+    ("GET", "/admin/exam-cycles/{cycle_id}/moderation"): "MANAGERS",
+    ("GET", "/admin/marks-sheets/{paper_id}"): "MANAGERS",
+    ("POST", "/admin/marks-sheets/{paper_id}/approve"): "MANAGERS",
+    ("GET", "/admin/exam-cycles/{cycle_id}/publish-preview"): "MANAGERS",
+    ("GET", "/admin/reevaluations"): "MANAGERS",
+    ("POST", "/admin/reevaluations/{reeval_id}/finalize"): "MANAGERS",
     # ---- Phase A2 admin desks ----
     ("GET", "/admin/courses"): "MANAGERS",
     ("GET", "/admin/applications/{application_id}"): "MANAGERS",

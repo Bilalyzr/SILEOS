@@ -65,6 +65,11 @@ class CampusExamPaper(Base):
     # A teacher submits a finished sheet and it locks; only owner/admin (exam controller) can unlock it.
     locked_at = Column(DateTime(timezone=True), nullable=True)
     locked_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    # Phase A3 (exam controller)
+    seating_capacity = Column(Integer, nullable=False, default=0)
+    course_id = Column(Integer, nullable=True)  # campus_learning_courses.id
+    approved_at = Column(DateTime(timezone=True), nullable=True)
+    approved_by = Column(Integer, nullable=True)
     __table_args__ = (
         UniqueConstraint("exam_id", "batch_id", "subject", name="uq_campus_exam_paper"),
     )

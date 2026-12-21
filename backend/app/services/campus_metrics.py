@@ -146,6 +146,7 @@ def attendance_rate(db, institution_id, start, end, batch_ids=None, member_id=No
         query = query.filter(CampusAttendance.member_id == member_id)
     by_batch = {}
     for status, batch_id in query:
+        status = (status or "").lower()  # tolerate rows written in upper case
         if status == "excused":
             continue
         row = by_batch.setdefault(batch_id, [0, 0])

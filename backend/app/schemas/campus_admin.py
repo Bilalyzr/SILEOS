@@ -70,7 +70,8 @@ class MasterSlotIn(BaseModel):
 class CondonationIn(BaseModel):
     student_member_id: int = Field(gt=0)
     exam_cycle_id: int = Field(gt=0)
-    current_attendance_pct: float = Field(ge=0, le=100)
+    current_attendance_pct: float = Field(default=0, ge=0, le=100)  # ignored: the server uses the attendance record
+    reason_type: Literal["MEDICAL", "OFFICIAL", "OTHER"] = "OTHER"
     reason: str = Field(min_length=3, max_length=500)
 
 
@@ -213,3 +214,54 @@ class AllocationIn(BaseModel):
     batch_ids: list[int] = Field(default_factory=list, max_length=50)
     course_ids: list[int] = Field(default_factory=list, max_length=100)
     max_weekly_hours: Optional[int] = Field(default=None, ge=0, le=80)
+
+
+# ------------------------------------------------------------- Phase A3 desks
+class CourseIn(BaseModel):
+    code: str = Field(default="", max_length=30)
+    title: str = Field(min_length=2, max_length=160)
+    credits: int = Field(default=0, ge=0, le=40)
+    department_id: Optional[int] = Field(default=None, gt=0)
+    total_units: int = Field(default=0, ge=0, le=100)
+
+
+class TermIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    starts_on: date
+    ends_on: date
+
+
+class CalendarIn(BaseModel):
+    title: str = Field(min_length=2, max_length=160)
+    kind: Literal["holiday", "exam", "event"]
+    starts_on: date
+    ends_on: date
+    description: str = Field(default="", max_length=1000)
+
+
+class PublishTimetableIn(BaseModel):
+    starts_on: date
+    ends_on: date
+
+
+class PaperIn(BaseModel):
+    exam_cycle_id: int = Field(gt=0)
+    course_id: int = Field(gt=0)
+    batch_id: int = Field(gt=0)
+    exam_date: date
+    start_time: time
+    end_time: time
+    hall: str = Field(min_length=1, max_length=80)
+    seating_capacity: int = Field(default=0, ge=0, le=5000)
+    max_marks: float = Field(default=100, gt=0, le=1000)
+    pass_marks: float = Field(default=40, ge=0, le=1000)
+
+
+class AssignIn(BaseModel):
+    member_id: int = Field(gt=0)
+    hall: str = Field(default="", max_length=80)
+
+
+class FinalizeIn(BaseModel):
+    reject: bool = False
+    remark: str = Field(default="", max_length=500)

@@ -41,7 +41,7 @@ from app.models.campus_student import (
     ServiceRequestType,
 )
 from app.models.campus_operations import CampusAttendance, CampusAssessment, CampusScore
-from app.models.institution import InstitutionMember, InstitutionBatchMember, InstitutionBatch
+from app.models.institution import Institution, InstitutionMember, InstitutionBatchMember, InstitutionBatch
 from app.models.user import User
 from app.services import institution_service as institution_svc
 from app.services import tuition_service
@@ -54,11 +54,12 @@ def _money(value: Any) -> Decimal:
     return Decimal(str(value if value is not None else 0))
 
 
-def _json_loads(text: str, fallback: Any) -> Any:
+def _json_loads(text: str, fallback: Any = None) -> Any:  # callers pass one argument; a bare call used to raise TypeError
+    empty = [] if fallback is None else fallback
     try:
-        return json.loads(text) if text else fallback
+        return json.loads(text) if text else empty
     except Exception:
-        return fallback
+        return empty
 
 
 def _json_dumps(obj: Any) -> str:
@@ -675,23 +676,29 @@ def compute_hall_ticket_status(
     if not exam_cycle:
         raise HTTPException(404, "Exam cycle not found.")
     
-    # Attendance check - get overall attendance percentage from CampusAttendance records
-    records = db.query(CampusAttendance).join(
-        InstitutionMember, InstitutionMember.id == CampusAttendance.member_id
-    ).filter(
-        InstitutionMember.institution_id == institution_id,
-        InstitutionMember.id == student_member_id,
-    ).all()
-    
-    total = len(records)
-    attended = sum(1 for r in records if r.status in ("PRESENT", "LATE"))
-    od_excused = sum(1 for r in records if r.status in ("EXCUSED", "ON_DUTY"))
-    percentage = (attended / total * 100) if total > 0 else 0
-    
-    # 75% minimum required
-    attendance_cleared = percentage >= 75.0
-    has_condonation = False  # Could be extended
-    
+    # Attendance: the period's attended over marked (excused leaves out), against the active year's minimum.
+    # Attendance is stored lower-case; comparing against upper-case words (as this once did) counted nobody as present.
+    from app.models.campus_admin import CampusAcademicYear, CampusCondonation
+    from app.services import campus_metrics, tuition_service
+
+    institution = db.get(Institution, institution_id)
+    year = db.query(CampusAcademicYear).filter_by(institution_id=institution_id, is_active=True).first()
+    minimum = float(year.min_attendance_pct) if year else 75.0
+    today = tuition_service.local_today(institution)
+    since = year.start_date if year and year.start_date <= today else today - timedelta(days=90)
+    from app.models.campus_operations import CampusAttendance
+
+    # By member, not through the batch: the member already belongs to this institution, and a row's batch may be gone.
+    rows = [(st or "").lower() for (st,) in db.query(CampusAttendance.status).filter(
+        CampusAttendance.member_id == student_member_id, CampusAttendance.day >= since, CampusAttendance.day <= today)]
+    marked = [st for st in rows if st != "excused"]
+    info = {"marked": len(marked), "attended": sum(st in campus_metrics.ATTENDED for st in marked)}
+    percentage = round(100.0 * info["attended"] / info["marked"], 1) if info["marked"] else 0.0
+    # No marked attendance yet means nothing to fall short of; it must not lock a new student out.
+    has_condonation = db.query(CampusCondonation).filter_by(
+        institution_id=institution_id, student_member_id=student_member_id, exam_cycle_id=exam_cycle_id, status="ACTIVE").first() is not None
+    attendance_cleared = info["marked"] == 0 or percentage >= minimum or has_condonation
+
     # Finance clearance
     clearance = finance_service.get_student_clearance(db, institution_id, student_member_id)
     finance_cleared = clearance["total_due"] == 0
@@ -699,7 +706,7 @@ def compute_hall_ticket_status(
     
     block_reasons = []
     if not attendance_cleared:
-        block_reasons.append("Attendance below minimum threshold")
+        block_reasons.append(f"Attendance below minimum threshold ({round(percentage, 1)}% against {minimum:g}%)")
     if not finance_cleared:
         block_reasons.append(f"Outstanding dues: {finance_balance_due}")
     
