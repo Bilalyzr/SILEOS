@@ -14,7 +14,7 @@ from app.schemas.campus_admin import (
     ExamSlotIn, FacilityIn, GradingScaleIn, IssueIn, MasterSlotIn, NoticeIn, StaffProfileIn, UnlockIn,
 )
 from app.services import (
-    campus_admin_academics as academics, campus_admin_approvals as approvals, campus_admin_exam_desk as exam_desk, campus_admin_dashboard as dashboard, campus_admin_desk as desk, campus_admin_hr as hr, campus_admin_people as people, campus_admin_enroll as enrollment,
+    campus_admin_academics as academics, campus_admin_approvals as approvals, campus_admin_exam_desk as exam_desk, campus_admin_dashboard as dashboard, campus_admin_desk as desk, campus_admin_hr as hr, campus_admin_people as people, campus_admin_access as access, campus_admin_enroll as enrollment,
     campus_admin_exams as exams, campus_admin_platform as platform, campus_admin_structure as structure,
     campus_admin_timetable as timetable,
 )
@@ -383,6 +383,17 @@ def seat_quotas(institution_id: int, db: Session = Depends(get_db), user=Current
 @router.get(P + "/enrollments")
 def enrollment_log(institution_id: int, db: Session = Depends(get_db), user=Current):
     return desk.handover_log(db, institution_id, user)
+
+
+# ------------------------------------------------------ Admin View as
+@router.get(P + "/view-as/accounts")
+def view_as_accounts(institution_id: int, role: str = Query(default=""), q: str = Query(default=""), db: Session = Depends(get_db), user=Current):
+    return access.accounts(db, institution_id, user, role, q)
+
+
+@router.get(P + "/view-as/sessions")
+def view_as_sessions(institution_id: int, limit: int = Query(default=50), db: Session = Depends(get_db), user=Current):
+    return access.sessions(db, institution_id, user, limit)
 
 
 # ------------------------------------------------------ Phase A2: people

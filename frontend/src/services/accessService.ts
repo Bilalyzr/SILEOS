@@ -15,6 +15,7 @@ export interface AccessMember {
   status: string;
   department?: string;
   member_id?: number;
+  user_id?: number;
 }
 
 export interface AccessAuditEntry {

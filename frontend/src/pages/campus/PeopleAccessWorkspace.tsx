@@ -22,6 +22,8 @@ import { normalizeCampusRole } from "@/config/roles";
 
 interface MemberRow {
   member_id: number;
+  /** The account id. Sessions are opened on this, NOT on member_id (the membership row id). */
+  user_id?: number;
   name: string;
   email: string;
   role: string;
@@ -80,7 +82,7 @@ export function PeopleAccessDirectory({ institutionId }: { institutionId: number
     if (!viewAs) return;
     setViewAsPending(true);
     try {
-      const res = await campusImpersonationService.start(viewAs.member_id);
+      const res = await campusImpersonationService.start(viewAs.user_id ?? viewAs.member_id);
       startCampusImpersonation(
         {
           id: res.target.id,
@@ -109,6 +111,7 @@ export function PeopleAccessDirectory({ institutionId }: { institutionId: number
   });
   const rows: MemberRow[] = (directory.data ?? []).map((m) => ({
     member_id: Number(m.member_id ?? m.id),
+    user_id: m.user_id,
     name: m.name,
     email: m.email,
     role: m.role,

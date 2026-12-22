@@ -191,6 +191,8 @@ ENDPOINT_AUDIENCE = {
     ("DELETE", "/admin/library/books/{book_id}"): "MANAGERS",
     ("POST", "/admin/notices/{notice_id}/pin"): "MANAGERS",
     ("POST", "/admin/notices/{notice_id}/unpublish"): "MANAGERS",
+    ("GET", "/admin/view-as/accounts"): "MANAGERS",
+    ("GET", "/admin/view-as/sessions"): "MANAGERS",
     ("GET", "/admin/settings"): "MANAGERS",
     ("PUT", "/admin/settings/institution"): "MANAGERS",
     ("PUT", "/admin/settings/policies"): "MANAGERS",

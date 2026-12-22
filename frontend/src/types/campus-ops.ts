@@ -35,3 +35,6 @@ export interface AdminProfile {
   name: string; email: string; role: string; role_label: "Campus Admin" | "Campus Owner" | "Superadmin"; superadmin: boolean; jurisdiction: string;
   institution: { id: number; name: string }; phone: string; notifications: { email: boolean; push: boolean; digest: boolean } | null;
 }
+
+export interface ViewAsAccount { member_id: number; user_id: number; name: string; email: string; role: string; detail: string }
+export interface ViewAsSession { id: number; admin: string; target: string; target_role: string; started_at: string | null; ended_at: string | null; open: boolean }

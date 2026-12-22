@@ -6,6 +6,7 @@ import { DeskPage } from "./components/shared/DeskPage";
 import { StudentDirectoryTab } from "./components/people/StudentDirectoryTab";
 import { ServiceDeskTab } from "./components/people/ServiceDeskTab";
 import { PromotionTab } from "./components/people/PromotionTab";
+import { ViewAsTab } from "./components/people/ViewAsTab";
 import { ImportModal } from "./components/people/ImportModal";
 
 export default function PeopleDesk() {
@@ -24,6 +25,7 @@ export default function PeopleDesk() {
         { key: "directory", label: "Master Student Directory", render: (id) => <StudentDirectoryTab institutionId={id} /> },
         { key: "desk", label: "Certificate & Service Desk", render: (id) => <ServiceDeskTab institutionId={id} /> },
         { key: "promotion", label: "Promotion & Alumni", render: (id) => <PromotionTab institutionId={id} /> },
+        { key: "view-as", label: "View as", render: (id) => <ViewAsTab institutionId={id} /> },
       ]}
     />
   );
