@@ -27,6 +27,7 @@ from app.models.user import User, UserProfile, InstructorProfile
 from app.services.auth_service import AuthService
 from app.core.firebase_admin import create_firebase_user
 from app.core import login_throttle, totp
+from app.services.governance_audit import record_audit_event
 from app.core.security_middleware import client_ip_of
 from app.utils.email import (
     send_login_notification_email,
@@ -68,6 +69,15 @@ def _shared_cookie_domain(request: Request) -> Optional[str]:
 
 
 _SSO_SENTINEL_COOKIE = "sf_ss"
+
+
+def _audit_failed_login(db, email: str) -> None:
+    """Counted on the Superadmin dashboard. The attempted password is never passed here."""
+    try:
+        record_audit_event(db, module="AUTH", action="auth.login_failed", severity="WARNING", target_type="account", target_label=email[:250], commit=True)
+    except Exception:  # noqa: BLE001 - auditing must not change the sign-in answer
+        db.rollback()
+        logger.exception("Could not record a failed sign-in")
 
 
 def _set_shared_session(response: Response, request: Request, refresh_token: str) -> None:
@@ -164,6 +174,7 @@ async def login(
             else:
                 logger.info("Login failed: wrong password")
             login_throttle.record_failure(client_ip, request.email)
+            _audit_failed_login(db, request.email)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password",

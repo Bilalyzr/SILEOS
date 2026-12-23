@@ -475,3 +475,5 @@ from .campus_admin import (  # noqa: F401  (Phase A1 admin domain)
     CampusLibraryBook,
     CampusLibraryTxn,
 )
+
+from app.models import campus_governance  # noqa: E402,F401  (registers the governance tables and guards)

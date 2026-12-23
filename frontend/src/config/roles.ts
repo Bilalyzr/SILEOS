@@ -64,8 +64,9 @@ export const DEFAULT_LANDING_ROUTE: Record<CampusRoleKey, string> = {
 const ALIAS_TO_ROLE: Record<string, CampusRoleKey> = {
   camp_superadmin: 'superadmin',
   campus_admin: 'superadmin',
-  // Phase A1: every spelling the Campus Superadmin account has been given. The bare `superadmin`
-  // is NOT here: it is the LMS platform role, a different product (the fallback keeps it out of Campus).
+  // Every spelling of the Superadmin, the bare `superadmin` included (Phase SA1). Mirrors backend
+  // app/core/governance_roles.py. Separators and case are folded first, so CAMP-SUPERADMIN matches.
+  superadmin: 'superadmin',
   super_admin: 'superadmin',
   camp_super_admin: 'superadmin',
   campus_superadmin: 'superadmin',

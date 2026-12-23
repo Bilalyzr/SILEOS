@@ -155,6 +155,9 @@ def audit(db, institution_id, user, action, detail):
             detail=detail[:250],
         )
     )
+    from app.services.governance_audit import mirror_institution_event
+
+    mirror_institution_event(db, institution_id, user, action, detail)
 
 
 def save(db):

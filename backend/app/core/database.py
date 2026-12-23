@@ -55,6 +55,11 @@ def ensure_schema():
         return
 
     statements = [
+        # Phase SA1: the system audit log is append only at the database too
+        """CREATE OR REPLACE FUNCTION gov_audit_is_append_only() RETURNS trigger AS $$
+           BEGIN RAISE EXCEPTION 'gov_audit_logs is append only'; END $$ LANGUAGE plpgsql""",
+        "DROP TRIGGER IF EXISTS gov_audit_no_change ON gov_audit_logs",
+        "CREATE TRIGGER gov_audit_no_change BEFORE UPDATE OR DELETE ON gov_audit_logs FOR EACH ROW EXECUTE FUNCTION gov_audit_is_append_only()",
         # Phase T1 — transport fleet domain columns on the operational tables
         "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS route_code VARCHAR(40) DEFAULT ''",
         "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS shift VARCHAR(10) DEFAULT 'BOTH'",

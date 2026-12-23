@@ -170,6 +170,10 @@ app = FastAPI(
     redirect_slashes=False
 )
 
+# Maintenance mode and session tracking. Registered first so it sits inside CORS and the security layers.
+from app.core.maintenance import governance_middleware, state as maintenance_state
+app.middleware("http")(governance_middleware)
+
 # A stable request id links browser, edge and backend diagnostics even when
 # verbose request logging is disabled.
 app.add_middleware(RequestContextMiddleware)
@@ -335,6 +339,13 @@ async def health_check():
         "release": RELEASE_TAG,
         "environment": settings.ENVIRONMENT
     }
+
+
+@app.get("/api/health")
+async def api_health():
+    """Public: 200 either way; `status` says whether maintenance mode is on."""
+    current = await maintenance_state(app)
+    return {"status": "maintenance" if current["enabled"] else "ok"}
 
 
 @app.get("/health/ready")
@@ -1381,6 +1392,9 @@ app.include_router(certificates.router, prefix="/api/v1/certificates", tags=["Ce
 app.include_router(certificate_designer.router, prefix="/api/v1/certificates/designer", tags=["Certificate Designer"])
 app.include_router(admin.router, prefix="/api/v1/admin", tags=["Admin"])
 app.include_router(superadmin.router, prefix="/api/v1/superadmin", tags=["SuperAdmin"])
+from app.routers import governance as campus_governance
+app.include_router(campus_governance.superadmin, prefix="/api/v1/superadmin", tags=["Campus governance"])
+app.include_router(campus_governance.administration, prefix="/api/v1/administration", tags=["Campus governance"])
 app.include_router(dashboard.router, prefix="/api/v1/dashboard", tags=["Dashboard"])
 app.include_router(
     payouts.instructor_router,
