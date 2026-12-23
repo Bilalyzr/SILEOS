@@ -5,8 +5,7 @@
  */
 import {
   BedDouble, Briefcase, Bus, CalendarDays, ClipboardCheck, CreditCard, FolderOpen, GraduationCap, Layers, LayoutDashboard, ScrollText,
-  Settings, ShieldCheck, UserCog, UserPlus, Users, Wallet, type LucideIcon,
-} from "lucide-react";
+  Settings, ShieldCheck, UserCog, UserPlus, Users, Wallet, type LucideIcon, Building2 } from "lucide-react";
 import type { SidebarItem } from "@/components/dashboard/DashboardSidebar";
 import type { PermissionKey } from "@/config/permissions";
 
@@ -38,6 +37,7 @@ const GROUPS: readonly Group[] = [
   { label: "Administration", icon: ShieldCheck, entries: [
     { label: "People & Access", to: "/administration/people-access", icon: Users, permission: "administration.rolematrix.manage" },
     { label: "Plan & Usage", to: "/administration/plan-usage", icon: CreditCard, permission: "administration.plan.manage" },
+    { label: "Institution", to: "/administration/institution", icon: Building2, permission: "administration.plan.manage" },
     { label: "Trust & Integrations", to: "/administration/trust-integrations", icon: ShieldCheck, permission: "administration.trust.manage" },
     { label: "Audit Logs", to: "/administration/audit-logs", icon: ScrollText, permission: "administration.auditlogs.view" },
   ] },

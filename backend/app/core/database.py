@@ -1,6 +1,7 @@
 """
 Database configuration and connection management
 """
+from contextlib import contextmanager
 from sqlalchemy import create_engine, MetaData, text
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, Session
@@ -246,11 +247,26 @@ def ensure_schema():
             print(f"[ensure_schema] skipped ({e}): {stmt[:70]}")
 
 
+@contextmanager
+def _one_worker_at_a_time():
+    """Every uvicorn worker runs init_db; without this they race to create a new table and some die."""
+    if engine.dialect.name != "postgresql":
+        yield
+        return
+    with engine.connect() as conn:
+        conn.execute(text("SELECT pg_advisory_lock(727274)"))
+        try:
+            yield
+        finally:
+            conn.execute(text("SELECT pg_advisory_unlock(727274)"))
+
+
 async def init_db():
     print("Initializing database...")
-    Base.metadata.create_all(bind=engine)
-    # Self-heal known column drift on existing tables (create_all won't).
-    ensure_schema()
+    with _one_worker_at_a_time():
+        Base.metadata.create_all(bind=engine)
+        # Self-heal known column drift on existing tables (create_all won't).
+        ensure_schema()
     print("Database initialized successfully")
 
 def create_tables():

@@ -48,7 +48,7 @@ export interface OverrideActionLog {
   id: number; overrideType: OverrideType; targetId: string; reason: string; executedBy: string; executedAt: string; status: "EXECUTED" | "FAILED";
 }
 export interface OverrideInput { overrideType: OverrideType; targetId: number; reason: string; examCycleId?: number; enabled?: boolean }
-export interface Campus { id?: number; code: string; name: string; city: string; status: "ACTIVE" | "INACTIVE" }
+export interface Campus { id?: number; code: string; name: string; city: string; status: "ACTIVE" | "INACTIVE"; head?: string }
 export interface InstitutionProfile {
   institutionId: number; name: string; code: string; affiliationNo: string; logoUrl: string; officialSealUrl: string;
   address: string; supportEmail: string; supportPhone: string; campuses: Campus[];
@@ -70,3 +70,10 @@ export interface SuperadminDashboard {
   topOverrides: OverrideActionLog[];
   topAlerts: SystemAuditLog[];
 }
+export interface ActivityHistory { since: string | null; days: { day: string; activeUsers: number; apiRequests: number }[] }
+export interface PlatformInvoice {
+  invoiceNo: string; periodStart: string | null; periodEnd: string | null; amount: number; currency: string; status: string; url: string | null;
+}
+export interface AcademicPeriod { id: number; name: string; startDate: string; endDate: string; active: boolean; completed: boolean; locked: boolean }
+export interface AcademicPeriods { years: AcademicPeriod[]; terms: AcademicPeriod[] }
+export interface RolloverInput { label: string; startDate: string; endDate: string; confirm: string; lockPrevious: boolean }

@@ -7,11 +7,12 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
+from sqlalchemy import func
 
 from app.core import maintenance
 from app.core.security import revoke_all_user_sessions
 from app.models.campus_finance import PaymentReceipt
-from app.models.campus_governance import (GovApiKey, GovAuditLog, GovBackupSnapshot, GovFeatureFlag, GovInstitutionExtra,
+from app.models.campus_governance import (GovApiKey, GovAuditLog, GovBackupSnapshot, GovDailyActivity, GovFeatureFlag, GovInstitutionExtra,
                                           GovIntegration, GovOverrideLog, GovSecurityPolicy, GovSubscriptionPlan,
                                           GovUserSession, GovWebhook)
 from app.models.campus_exams import CampusExam, CampusExamPaper
@@ -90,6 +91,13 @@ def save_plan(db, user, data, institution_id=None):
     return plan(db, inst.id)
 
 
+def _api_calls_this_month(db, institution_id):
+    members = db.query(InstitutionMember.user_id).filter_by(institution_id=institution_id)
+    total = db.query(func.sum(GovDailyActivity.requests)).filter(
+        GovDailyActivity.user_id.in_(members), GovDailyActivity.day >= now().date().replace(day=1)).scalar()
+    return int(total or 0)
+
+
 def usage(db, institution_id=None):
     inst = institution(db, institution_id)
     active = db.query(InstitutionMember).filter_by(institution_id=inst.id, status="active")
@@ -100,7 +108,7 @@ def usage(db, institution_id=None):
     seen |= {u for (u,) in db.query(User.id).filter(User.id.in_(ids), User.last_login >= since)}
     # Storage, SMS and API calls are not metered yet: they report 0, not an estimate.
     return {"institutionId": inst.id, "activeStudents": students, "activeStaff": active.count() - students, "storageUsedGb": 0,
-            "smsUsedThisMonth": 0, "apiCallsThisMonth": 0, "activeUsers24h": len(seen)}
+            "smsUsedThisMonth": 0, "apiCallsThisMonth": _api_calls_this_month(db, inst.id), "activeUsers24h": len(seen)}
 
 
 def feature_flags(db, institution_id=None):

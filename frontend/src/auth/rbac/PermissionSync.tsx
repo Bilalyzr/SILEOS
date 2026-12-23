@@ -1,7 +1,7 @@
 /** Loads this account's saved role limits into the permission engine (on sign-in and when the window regains focus). */
 import * as React from "react";
 import { peopleAccessApi } from "@/api/people-access";
-import { setRevokedPermissions } from "@/config/permissions";
+import { setDisabledModules, setRevokedPermissions } from "@/config/permissions";
 import { useAuthStore } from "@/store/auth";
 
 export function PermissionSync() {
@@ -9,12 +9,17 @@ export function PermissionSync() {
   const role = useAuthStore((s) => s.user?.role);
 
   React.useEffect(() => {
+    setDisabledModules([]); // never carry one account's campus into the next
     const raw = (role ?? "").toLowerCase();
     if (!userId || !raw.startsWith("camp_")) return;
     let live = true;
     // On failure the defaults stay: the server decides access either way.
     const load = () => peopleAccessApi.myPermissions()
-      .then((mine) => { if (live && mine.role) setRevokedPermissions(mine.role, mine.revoked); })
+      .then((mine) => {
+        if (!live) return;
+        setDisabledModules(mine.disabledModules ?? []);
+        if (mine.role) setRevokedPermissions(mine.role, mine.revoked);
+      })
       .catch(() => undefined);
     void load();
     window.addEventListener("focus", load);

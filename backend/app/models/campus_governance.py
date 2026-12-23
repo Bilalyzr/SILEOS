@@ -163,6 +163,28 @@ class GovRolePermission(Base):
     updated_at = Column(DateTime(timezone=True), server_default=_now())
 
 
+class GovDailyActivity(Base):
+    """One row per signed-in account per day: the history behind the logins and API traffic chart."""
+    __tablename__ = "gov_daily_activity"
+    id = Column(Integer, primary_key=True)
+    day = Column(Date, nullable=False, index=True)
+    user_id = Column(Integer, nullable=False, index=True)
+    requests = Column(Integer, nullable=False, default=0)
+    __table_args__ = (UniqueConstraint("day", "user_id", name="uq_gov_daily_activity"),)
+
+
+class GovPeriodLock(Base):
+    """A completed term or academic year that may no longer be edited."""
+    __tablename__ = "gov_period_locks"
+    id = Column(Integer, primary_key=True)
+    kind = Column(String(8), nullable=False)  # term | year
+    period_id = Column(Integer, nullable=False)
+    institution_id = Column(Integer, nullable=False, index=True)
+    locked_by = Column(Integer, nullable=False)
+    locked_at = Column(DateTime(timezone=True), server_default=_now())
+    __table_args__ = (UniqueConstraint("kind", "period_id", name="uq_gov_period_lock"),)
+
+
 # ------------------------------------------------------------ append-only audit
 def _refuse(*_args):
     raise RuntimeError("The system audit log is append only.")
@@ -200,3 +222,57 @@ def _keep_one_superadmin(session, _context, _instances):
         rows = session.execute(select(User.id, User.role, User.is_active).where(User.id.notin_(leaving), User.role.ilike("%super%"))).all()
     if not any(_is_super(r.role, r.is_active) for r in rows):
         raise HTTPException(409, "This is the last active Superadmin account. Add another before changing it.")
+
+
+# ------------------------------------------------------------ locked terms and years
+_PERIOD_MODELS = {"CampusTerm", "CampusAcademicYear", "CampusExam", "CampusExamPaper", "CampusExamMark", "CampusAttendance"}
+
+
+def _term_of(session, obj):
+    """The term an exam, paper or mark belongs to."""
+    from app.models.campus_exams import CampusExam, CampusExamPaper
+
+    name = type(obj).__name__
+    if name == "CampusExamMark":
+        obj = session.get(CampusExamPaper, obj.paper_id)
+        name = "CampusExamPaper"
+    if obj is not None and name == "CampusExamPaper":
+        obj = session.get(CampusExam, obj.exam_id)
+    return obj.term_id if obj is not None else None
+
+
+@event.listens_for(Session, "before_flush")
+def _keep_locked_periods(session, _context, _instances):
+    """A locked term or year, and the exams, marks and attendance inside a locked term, cannot be changed."""
+    touched = [o for o in list(session.new) + list(session.deleted) + [d for d in session.dirty if session.is_modified(d)]
+               if type(o).__name__ in _PERIOD_MODELS]
+    if not touched:
+        return
+    with session.no_autoflush:
+        locks = session.execute(select(GovPeriodLock.kind, GovPeriodLock.period_id)).all()
+        if not locks:
+            return
+        years = {p for kind, p in locks if kind == "year"}
+        terms = {p for kind, p in locks if kind == "term"}
+        for obj in touched:
+            name = type(obj).__name__
+            if name == "CampusAcademicYear":
+                locked = obj.id in years
+            elif name == "CampusTerm":
+                locked = obj.id in terms
+            elif name == "CampusAttendance":
+                locked = _attendance_locked(session, obj, terms)
+            else:
+                locked = _term_of(session, obj) in terms
+            if locked:
+                raise HTTPException(409, "This academic period is locked. The Superadmin must unlock it first.")
+
+
+def _attendance_locked(session, row, terms):
+    from app.models.campus_operations import CampusTerm
+    from app.models.institution import InstitutionBatch
+
+    batch = session.get(InstitutionBatch, row.batch_id)
+    return bool(batch) and session.execute(select(CampusTerm.id).where(
+        CampusTerm.id.in_(terms or {0}), CampusTerm.institution_id == batch.institution_id,
+        CampusTerm.starts_on <= row.day, CampusTerm.ends_on >= row.day)).first() is not None

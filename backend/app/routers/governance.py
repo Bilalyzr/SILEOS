@@ -13,8 +13,8 @@ from app.core.database import get_db
 from app.core.governance_roles import is_superadmin_role
 from app.schemas.campus_governance import (ApiKeyIn, FeatureFlagIn, InstitutionProfileIn, IntegrationIn, MaintenanceIn, OverrideIn,
                                            PlanIn, SecurityPolicyIn, WebhookIn, AccountStatusIn, ProvisionIn,
-                                           RevokedPermissionsIn, RoleChangeIn)
-from app.services import governance, governance_dashboard, people_access
+                                           RevokedPermissionsIn, RoleChangeIn, RolloverIn)
+from app.services import governance, governance_dashboard, governance_periods, people_access
 from app.services.auth_service import AuthService
 
 
@@ -260,6 +260,37 @@ def pa_revoke(invite_id: int, db: Session = Db, user=Actor):
 @administration.get(PA + "/audit")
 def pa_audit(db: Session = Db):
     return people_access.audit(db)
+
+
+# ------------------------------------------------------------ plan, usage and academic periods (SA3)
+@administration.get("/activity")
+def activity(institution_id: Optional[int] = Inst, db: Session = Db):
+    return governance_periods.activity(db, institution_id)
+
+
+@administration.get("/billing-history")
+def billing_history(institution_id: Optional[int] = Inst, db: Session = Db):
+    return governance_periods.invoices(db, institution_id)
+
+
+@administration.get("/academic-periods")
+def academic_periods(institution_id: Optional[int] = Inst, db: Session = Db):
+    return governance_periods.periods(db, institution_id)
+
+
+@administration.put("/academic-periods/{kind}/{period_id}/lock")
+def lock_period(kind: str, period_id: int, institution_id: Optional[int] = Inst, db: Session = Db, user=Actor):
+    return governance_periods.set_lock(db, user, kind, period_id, True, institution_id)
+
+
+@administration.delete("/academic-periods/{kind}/{period_id}/lock")
+def unlock_period(kind: str, period_id: int, institution_id: Optional[int] = Inst, db: Session = Db, user=Actor):
+    return governance_periods.set_lock(db, user, kind, period_id, False, institution_id)
+
+
+@administration.post("/rollover", status_code=201)
+def rollover(data: RolloverIn, institution_id: Optional[int] = Inst, db: Session = Db, user=Actor):
+    return governance_periods.rollover(db, user, data, institution_id)
 
 
 # ------------------------------------------------------------ any signed-in account

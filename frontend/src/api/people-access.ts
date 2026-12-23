@@ -11,7 +11,7 @@ const get = <T>(path: string) => api.get<T>(path).then((r) => r.data);
 const post = <T>(path: string, body: object = {}) => api.post<T>(path, body).then((r) => r.data);
 
 export const peopleAccessApi = {
-  myPermissions: () => get<{ role: CampusRoleKey | null; revoked: string[] }>("/access/my-permissions"),
+  myPermissions: () => get<{ role: CampusRoleKey | null; revoked: string[]; disabledModules?: string[] }>("/access/my-permissions"),
   institutions: () => get<AccessInstitution[]>(`${PA}/institutions`),
   accounts: () => get<AccessAccount[]>(`${PA}/accounts`),
   provision: (body: ProvisionInput) => post<ProvisionResult>(`${PA}/accounts`, body),

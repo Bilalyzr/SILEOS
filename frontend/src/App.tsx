@@ -112,7 +112,8 @@ const ResourcesInventory = lazyPage(() => import("@/pages/campus/ResourcesAdmini
 const ResourcesIssueReturn = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.ResourcesIssueReturn })));
 const ResourcesProcurement = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.ResourcesProcurement })));
 const AdministrationSettings = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationSettings })));
-const AdministrationPlanUsage = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationPlanUsage })));
+const PlanUsageWorkspace = lazyPage(() => import("@/pages/administration/PlanUsageWorkspace").then((m) => ({ default: m.PlanUsageWorkspace })));
+const InstitutionWorkspace = lazyPage(() => import("@/pages/administration/InstitutionWorkspace").then((m) => ({ default: m.InstitutionWorkspace })));
 const AdministrationTrustIntegrations = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationTrustIntegrations })));
 const PeopleAccessWorkspace = lazyPage(() => import("@/pages/administration/people-access/PeopleAccessWorkspace").then((m) => ({ default: m.PeopleAccessWorkspace })));
 const AdministrationAuditLogs = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationAuditLogs })));
@@ -1509,7 +1510,8 @@ function App() {
                         <Route path="/resources/procurement" element={<CampusRoute><RbacProtectedRoute requiredPermission="resources.procurement.view"><ResourcesProcurement /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration" element={<Navigate to="/administration/settings" replace />} />
                         <Route path="/administration/settings" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.campussettings.view"><AdministrationSettings /></RbacProtectedRoute></CampusRoute>} />
-                        <Route path="/administration/plan-usage" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.plan.manage"><AdministrationPlanUsage /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration/plan-usage" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.plan.manage"><PlanUsageWorkspace /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration/institution" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.plan.manage"><InstitutionWorkspace /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/trust-integrations" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.trust.manage"><AdministrationTrustIntegrations /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/people-access" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.rolematrix.manage"><PeopleAccessWorkspace /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/role-matrix" element={<Navigate to="/administration/people-access?tab=roles" replace />} />

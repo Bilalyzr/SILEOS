@@ -15,6 +15,7 @@ import {
 import {
   hasAnyPermission,
   hasHierarchicalPermission,
+  isModuleEnabled,
   permissionsVersion,
   subscribePermissions,
   type PermissionKey,
@@ -46,6 +47,13 @@ export interface UsePermissionResult {
 /** Re-renders the caller when the saved role limits arrive or change. */
 export const usePermissionsVersion = (): number =>
   useSyncExternalStore(subscribePermissions, permissionsVersion, permissionsVersion);
+
+/** False when the Superadmin has switched this module off for the signed-in account's campus. */
+export function useModuleEnabled(module: string): boolean {
+  usePermissionsVersion();
+  const role = useAuthStore((s) => normalizeCampusRole(s.user?.role));
+  return isModuleEnabled(role, module);
+}
 
 export function usePermission(): UsePermissionResult {
   const role = useAuthStore((s) => normalizeCampusRole(s.user?.role));

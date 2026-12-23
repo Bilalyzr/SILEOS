@@ -94,6 +94,7 @@ class CampusIn(BaseModel):
     name: str = Field(min_length=2, max_length=160)
     city: str = Field(default="", max_length=80)
     status: Literal["ACTIVE", "INACTIVE"] = "ACTIVE"
+    head: str = Field(default="", max_length=120)  # principal or administrative head
 
 
 class InstitutionProfileIn(BaseModel):
@@ -156,3 +157,11 @@ class ProvisionIn(BaseModel):
     institutionId: int = Field(gt=0)
     department: str = Field(default="", max_length=100)
     mode: Literal["ACCOUNT", "INVITE"] = "ACCOUNT"
+
+
+class RolloverIn(BaseModel):
+    label: str = Field(min_length=4, max_length=32)
+    startDate: date
+    endDate: date
+    confirm: str = Field(max_length=32)  # the new label, typed again
+    lockPrevious: bool = False

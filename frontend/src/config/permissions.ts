@@ -432,7 +432,24 @@ export const subscribePermissions = (listener: () => void) => {
 };
 export const permissionsVersion = (): number => version;
 
-const isRevoked = (role: CampusRoleKey, key: string): boolean => revoked[role]?.has(key) ?? false;
+// Modules the Superadmin switched off for this account's campus (Plan & Usage > feature flags).
+const MODULE_PREFIXES: Record<string, readonly string[]> = {
+  ADMISSIONS: ["admissions."], HOSTEL: ["hostel."], TRANSPORT: ["transport."], EXAMS: ["exams."], FINANCE: ["finance."],
+  LIBRARY: ["resources.library.", "resources.issuereturn."],
+  ONLINE_PAYMENTS: [], NOTICES: [], // no permission keys of their own: see useModuleEnabled
+};
+let disabledModules: ReadonlySet<string> = new Set();
+
+export const setDisabledModules = (modules: readonly string[]): void => {
+  disabledModules = new Set(modules);
+  version += 1;
+  listeners.forEach((listener) => listener());
+};
+export const isModuleEnabled = (role: CampusRoleKey, module: string): boolean => role === "superadmin" || !disabledModules.has(module);
+
+const isRevoked = (role: CampusRoleKey, key: string): boolean =>
+  (revoked[role]?.has(key) ?? false) ||
+  (role !== "superadmin" && [...disabledModules].some((module) => MODULE_PREFIXES[module]?.some((prefix) => key.startsWith(prefix))));
 const grantsFor = (role: CampusRoleKey): readonly PermissionKey[] =>
   (ROLE_PERMISSIONS[role] ?? []).filter((key) => !isRevoked(role, key));
 

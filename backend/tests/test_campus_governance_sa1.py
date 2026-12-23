@@ -28,7 +28,7 @@ def _routes():
         if path.startswith((SUPER, ADMIN)):
             for method in r.methods - {"HEAD", "OPTIONS"}:
                 url = path.replace("{module_key}", "FINANCE")
-                for name in ("target_user_id", "integration_id", "key_id", "webhook_id", "session_id", "user_id", "invite_id", "role"):
+                for name in ("target_user_id", "integration_id", "key_id", "webhook_id", "session_id", "user_id", "invite_id", "role", "kind", "period_id"):
                     url = url.replace("{%s}" % name, "1")
                 out.append((method, url))
     return out

@@ -6,7 +6,7 @@ from fastapi import HTTPException
 
 from app.core.governance_roles import is_superadmin_role, normalize_role
 from app.core.security import revoke_all_user_sessions
-from app.models.campus_governance import GovAuditLog, GovRolePermission, GovUserSession
+from app.models.campus_governance import GovAuditLog, GovFeatureFlag, GovRolePermission, GovUserSession
 from app.models.institution import Institution, InstitutionInvite, InstitutionMember
 from app.models.user import User
 from app.schemas.institution import CampAccountCreate, InviteCreate
@@ -259,7 +259,18 @@ def save_role_permissions(db, actor, key, revoked):
     return {"role": key, "revoked": revoked}
 
 
+def disabled_modules(db, user):
+    """Modules switched off for the campus this account belongs to. The Superadmin is never limited."""
+    if is_superadmin_role(user.role):
+        return []
+    member = db.query(InstitutionMember).filter_by(user_id=user.id, status="active").order_by(InstitutionMember.id).first()
+    if not member:
+        return []
+    rows = db.query(GovFeatureFlag).filter_by(institution_id=member.institution_id, enabled=False)
+    return sorted(r.module_key for r in rows)
+
+
 def my_permissions(db, user):
     key = role_key(user.role)
     row = db.get(GovRolePermission, key) if key and key != "superadmin" else None
-    return {"role": key, "revoked": list(row.revoked) if row else []}
+    return {"role": key, "revoked": list(row.revoked) if row else [], "disabledModules": disabled_modules(db, user)}

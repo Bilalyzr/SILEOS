@@ -1,3 +1,5 @@
+import { usePermission, usePermissionsVersion } from "@/auth/rbac/usePermission";
+import { isModuleEnabled } from "@/config/permissions";
 import { CampusExportMenu } from "@/components/institutions/CampusExportMenu";
 import { attendanceCsv } from "@/api/campus-os";
 import { CampusLearning } from "@/components/institutions/CampusLearning";
@@ -125,6 +127,9 @@ const SERVICE_ROLE_SECTIONS: Record<string, string[]> = {
   transport: ["overview", "today", "daily", "transport", "resources"],
   manager: ["overview", "today", "daily", "transport", "resources"],
 };
+/** Hub sections that a module feature flag can switch off. */
+const SECTION_MODULE: Record<string, string> = { admissions: "ADMISSIONS", hostel: "HOSTEL", transport: "TRANSPORT", exams: "EXAMS" };
+
 export function sectionsForRole(role?: string) {
   const own = role ? SERVICE_ROLE_SECTIONS[role] : undefined;
   if (own) return sections.filter((s) => own.includes(s.key));
@@ -216,6 +221,8 @@ export function isValidCampusId(value: string | undefined): boolean {
 }
 
 export default function InstitutionsPage() {
+  const { role: campusRole } = usePermission();
+  usePermissionsVersion();
   const { institutionId, "*": tail } = useParams();
   const id = isValidCampusId(institutionId) ? Number(institutionId) : 0;
   const section = tail || "overview";
@@ -249,7 +256,7 @@ export default function InstitutionsPage() {
   const staff = isStaff(inst?.role);
   // Teachers and parents mint student Camp IDs too (2026-12-03 role structure).
   const campIdCreator = canCreateCampusIds(inst?.role);
-  const visibleSections = sectionsForRole(inst?.role);
+  const visibleSections = sectionsForRole(inst?.role).filter((s) => isModuleEnabled(campusRole, SECTION_MODULE[s.key] ?? ""));
   const base = `/institutions/${id}`;
   const isOpen = (key: string) =>
     section === key && visibleSections.some((s) => s.key === key);

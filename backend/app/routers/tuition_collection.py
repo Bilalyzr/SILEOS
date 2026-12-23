@@ -212,7 +212,7 @@ def invoice_pdf(
 def online_status(institution_id: int, db: Session = Depends(get_db), user=CurrentUser):
     # Only members of this campus may ask; the answer itself is a server-wide setting.
     institution_service.scope(db, institution_id, user)
-    return {"ready": service.online_ready()}
+    return {"ready": service.online_ready() and not service.payments_switched_off(db, institution_id, user)}
 
 
 @router.post(

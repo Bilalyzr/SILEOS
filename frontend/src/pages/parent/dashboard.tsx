@@ -5,6 +5,7 @@ import { PageLayout, PageHeader } from "@/components/design-system/PageLayout";
  * plus the online-learning digest. Same guardian rules as every campus
  * endpoint: only approved links are shown.
  */
+import { useModuleEnabled } from "@/auth/rbac/usePermission";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, BedDouble, Bus, CalendarCheck, CreditCard, FileText, GraduationCap, Heart, Megaphone, UserPlus, WalletCards } from "lucide-react";
@@ -184,6 +185,7 @@ export default function ParentDashboard() {
 }
 
 function InstitutionCard({ block, onPaid }: { block: PortalInstitution; onPaid: () => void }) {
+  const noticesOn = useModuleEnabled("NOTICES");
   const fees = block.fees;
   const currency = fees?.currency ?? "INR";
   const institutionId = block.institution.id;
@@ -328,6 +330,7 @@ function InstitutionCard({ block, onPaid }: { block: PortalInstitution; onPaid: 
               </ul>
             )}
           </div>
+          {noticesOn ? (
           <div>
             <h4 className="font-semibold text-stone-800">
               <Megaphone size={14} className="mr-1 inline" aria-hidden="true" />
@@ -347,6 +350,7 @@ function InstitutionCard({ block, onPaid }: { block: PortalInstitution; onPaid: 
               </ul>
             )}
           </div>
+          ) : null}
         </div>
         {block.transport?.assigned && block.transport.route && (
           <p className="campus-muted mt-3 text-xs">

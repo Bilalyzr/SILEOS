@@ -190,23 +190,6 @@ export function AdministrationSettings() {
   );
 }
 
-export function AdministrationPlanUsage() {
-  const { role, ws, loading, permission } = useAdminPage("administration.plan.manage");
-  const query = useQuery({
-    queryKey: ["admin-billing", ws?.institutionId],
-    queryFn: () => administrationWorkspace.billingStatus(ws!.institutionId),
-    enabled: !!ws,
-  });
-  return (
-    <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
-      title="Plan & usage" subtitle="Subscription plan and campus usage (Superadmin).">
-      <pre className="overflow-x-auto rounded-lg border border-ink-900/10 bg-white p-4 text-xs text-ink-700">
-        {JSON.stringify(query.data ?? { message: "Loading…" }, null, 2)}
-      </pre>
-    </WorkspaceFrame>
-  );
-}
-
 export function AdministrationTrustIntegrations() {
   const { role, ws, loading, permission } = useAdminPage("administration.trust.manage");
   const query = useQuery({

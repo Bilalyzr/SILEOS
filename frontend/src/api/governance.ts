@@ -1,7 +1,7 @@
 /** Campus Superadmin governance client. Every route answers 403 to any other account. */
 import { api } from "./axios";
 import type {
-  ActiveUserSession, ApiKeyRecord, AuditModule, BackupSnapshot, InstitutionProfile, IntegrationConfig, IntegrationInput,
+  AcademicPeriods, ActivityHistory, ActiveUserSession, ApiKeyRecord, PlatformInvoice, RolloverInput, AuditModule, BackupSnapshot, InstitutionProfile, IntegrationConfig, IntegrationInput,
   ModuleFeatureFlag, ModuleKey, OverrideActionLog, OverrideInput, SecurityPolicy, Severity, SubscriptionPlan,
   SuperadminDashboard, SystemAuditLog, UsageSnapshot, WebhookSubscription,
 } from "@/types/governance";
@@ -52,4 +52,12 @@ export const governanceApi = {
   saveInstitutionProfile: (body: Omit<InstitutionProfile, "institutionId">, id?: number) =>
     put<InstitutionProfile>(`${ADMIN}/institution-profile`, body, at(id)),
   backups: () => get<BackupSnapshot[]>(`${ADMIN}/backups`),
+  activity: (id?: number) => get<ActivityHistory>(`${ADMIN}/activity`, at(id)),
+  billingHistory: (id?: number) => get<{ available: boolean; items: PlatformInvoice[] }>(`${ADMIN}/billing-history`, at(id)),
+  academicPeriods: (id?: number) => get<AcademicPeriods>(`${ADMIN}/academic-periods`, at(id)),
+  setPeriodLock: (kind: "year" | "term", periodId: number, locked: boolean, id?: number) => {
+    const path = `${ADMIN}/academic-periods/${kind}/${periodId}/lock`;
+    return locked ? put<AcademicPeriods>(path, {}, at(id)) : del<AcademicPeriods>(path, at(id));
+  },
+  rollover: (body: RolloverInput, id?: number) => post<AcademicPeriods>(`${ADMIN}/rollover`, body, at(id)),
 };

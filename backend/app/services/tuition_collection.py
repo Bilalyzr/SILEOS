@@ -25,6 +25,8 @@ from uuid import uuid4
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
+from app.core.governance_roles import is_superadmin_role
+from app.models.campus_governance import GovFeatureFlag
 from app.models.institution import Institution, InstitutionMember
 from app.models.tuition import (
     TuitionAdjustment,
@@ -481,7 +483,16 @@ def order_dict(db, order):
     }
 
 
+def payments_switched_off(db, institution_id, user):
+    """The campus's Online Payments module flag. Verification of money already paid is never blocked."""
+    if is_superadmin_role(user.role):
+        return False
+    return db.query(GovFeatureFlag).filter_by(institution_id=institution_id, module_key="ONLINE_PAYMENTS", enabled=False).first() is not None
+
+
 def create_online_order(db, institution_id, assignment_id, user, installment_id, amount):
+    if payments_switched_off(db, institution_id, user):
+        raise HTTPException(403, "Online payments are switched off for this campus.")
     if not online_ready():
         raise HTTPException(503, NOT_READY)
     institution = _institution(db, institution_id)

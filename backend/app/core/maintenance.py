@@ -25,11 +25,31 @@ OPEN_PREFIXES = (
 )
 _cache = {"at": 0.0, "state": None}
 _touched: dict[str, float] = {}
+_pending: dict[str, int] = {}  # requests seen since the session was last written
 
 
 def reset_cache() -> None:
     _cache.update(at=0.0, state=None)
     _touched.clear()
+    _pending.clear()
+
+
+def _count(db, user_id, requests):
+    """Adds to today's row. Two workers may insert together; the loser adds to the winner's row."""
+    from sqlalchemy.exc import IntegrityError
+
+    from app.models.campus_governance import GovDailyActivity
+
+    today = datetime.now(timezone.utc).date()
+    for _ in range(2):
+        where = db.query(GovDailyActivity).filter_by(day=today, user_id=user_id)
+        if not where.update({GovDailyActivity.requests: GovDailyActivity.requests + requests}, synchronize_session=False):
+            db.add(GovDailyActivity(day=today, user_id=user_id, requests=requests))
+        try:
+            db.commit()
+            return
+        except IntegrityError:
+            db.rollback()
 
 
 def _session(app):
@@ -77,7 +97,7 @@ def client_ip(request: Request) -> str:
     return (request.headers.get("cf-connecting-ip") or request.headers.get("x-real-ip") or (request.client.host if request.client else "") or "")[:64]
 
 
-def _superadmin_and_touch(app, token, claims, ip, agent, touch):
+def _superadmin_and_touch(app, token, claims, ip, agent, touch, requests=0):
     from app.models.campus_governance import GovUserSession
     from app.models.user import User
 
@@ -95,6 +115,7 @@ def _superadmin_and_touch(app, token, claims, ip, agent, touch):
                 db.add(row)
             row.ip_address, row.user_agent, row.last_active_at = ip, agent[:300], datetime.now(timezone.utc)
             db.commit()
+            _count(db, user.id, max(requests, 1))
         return is_super
     finally:
         gen.close()
@@ -115,13 +136,17 @@ async def governance_middleware(request: Request, call_next):
     is_super = False
     if claims:
         key = hashlib.sha256(token.encode()).hexdigest()
+        if len(_pending) > 5000:
+            _pending.clear()
+        _pending[key] = _pending.get(key, 0) + 1
         touch = time.monotonic() - _touched.get(key, -TOUCH_SECONDS) >= TOUCH_SECONDS
         if touch or current["enabled"]:
             if len(_touched) > 5000:
                 _touched.clear()
             try:
                 is_super = await run_in_threadpool(_superadmin_and_touch, request.app, token, claims, ip,
-                                                   request.headers.get("user-agent", ""), touch)
+                                                   request.headers.get("user-agent", ""), touch,
+                                                   _pending.pop(key, 0) if touch else 0)
                 _touched[key] = time.monotonic() if touch else _touched.get(key, 0.0)
             except Exception:  # noqa: BLE001 - tracking must never fail a request
                 logger.exception("Session tracking failed")
