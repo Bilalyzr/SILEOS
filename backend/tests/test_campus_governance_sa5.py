@@ -16,8 +16,8 @@ def test_dashboard_periods(client, db, world, period, points):
     admin, member = w["users"]["admin"], w["members"]["student"]
     db.add_all([
         PaymentReceipt(institution_id=w["inst"].id, receipt_number="D-1", student_member_id=member.id, total_amount=900, collected_by=admin.id),
-        ExpenseRecord(institution_id=w["inst"].id, voucher_no="V-1", expense_date=date.today(), amount=250, approval_status="PAID"),
-        ExpenseRecord(institution_id=w["inst"].id, voucher_no="V-2", expense_date=date.today(), amount=999, approval_status="PENDING"),
+        ExpenseRecord(institution_id=w["inst"].id, voucher_no="V-1", expense_date=date.today(), amount=250, approval_status="PAID", created_by=admin.id),
+        ExpenseRecord(institution_id=w["inst"].id, voucher_no="V-2", expense_date=date.today(), amount=999, approval_status="PENDING", created_by=admin.id),
         GovIntegration(institution_id=w["inst"].id, provider_type="SMTP_EMAIL", provider_name="Mail", is_enabled=True,
                        public_config={}, last_test_status="FAILED"),
     ])

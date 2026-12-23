@@ -80,8 +80,9 @@ def build(db, period="30d"):
     for paid_at, amount in db.query(PaymentReceipt.collected_at, PaymentReceipt.total_amount).filter(
             PaymentReceipt.status == "POSTED", PaymentReceipt.collected_at >= datetime.combine(start, datetime.min.time(), timezone.utc)):
         at = paid_at.replace(tzinfo=paid_at.tzinfo or timezone.utc)
-        if key_of(at.astimezone(timezone.utc)) in revenue:
-            revenue[key_of(at.astimezone(timezone.utc))] += float(amount or 0)
+        bucket = key_of(at.astimezone(timezone.utc).date())  # the keys are days, not timestamps
+        if bucket in revenue:
+            revenue[bucket] += float(amount or 0)
         if at >= since:
             collected += float(amount or 0)
     for day, amount in db.query(ExpenseRecord.expense_date, ExpenseRecord.amount).filter(

@@ -156,7 +156,7 @@ def test_maintenance_blocks_everyone_but_the_superadmin(client, db, world):
 def test_failed_sign_in_and_overrides_are_recorded(client, db, world):
     boss = _h(client, world["users"]["super"])
     client.post("/api/v1/auth/login", json={"email": world["users"]["admin"].user_email, "password": "Wrong-pass-9"})
-    assert client.get(f"{SUPER}/dashboard", headers=boss).json()["kpis"]["security"]["failedLogins24h"] == 1
+    assert client.get(f"{SUPER}/dashboard", headers=boss, params={"range": "24h"}).json()["kpis"]["security"]["failedLogins"] == 1
     assert "Wrong-pass-9" not in client.get(f"{SUPER}/audit-logs", headers=boss).text
     r = client.post(f"{SUPER}/overrides", headers=boss, json={"overrideType": "RECEIPT_REVERSAL", "targetId": 999, "reason": "duplicate entry"})
     assert r.status_code == 404
