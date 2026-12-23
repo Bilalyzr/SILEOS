@@ -154,10 +154,18 @@ def integrations(db, institution_id=None):
     return [_integration(r) for r in db.query(GovIntegration).filter_by(institution_id=inst.id).order_by(GovIntegration.id)]
 
 
+def _destination(provider_type, provider_name, config):
+    return provider_type, provider_name, {k: str(v) for k, v in (config or {}).items() if str(v) != ""}
+
+
 def save_integration(db, user, data, integration_id=None, institution_id=None):
     inst = institution(db, institution_id)
     row = _owned(db, GovIntegration, integration_id, inst, "Integration") if integration_id else GovIntegration(institution_id=inst.id)
     before = _integration(row) if integration_id else None
+    if row.secret_encrypted and not data.secret and _destination(row.provider_type, row.provider_name, row.public_config) != _destination(
+            data.providerType, data.providerName, data.publicConfigJson):
+        # Otherwise "Test Connection" would send the stored secret wherever the new settings point.
+        raise HTTPException(422, "Enter the secret again: the provider or its settings changed.")
     row.provider_type, row.provider_name = data.providerType, data.providerName
     row.is_enabled, row.public_config = data.isEnabled, data.publicConfigJson
     if data.secret:

@@ -45,7 +45,7 @@ export function IntegrationDrawer({ connector, saved, onClose, onSave }: Props) 
           ))}
           <label className="block">{saved?.maskedSecretPreview ? `New ${connector.secret} (saved: ${saved.maskedSecretPreview})` : connector.secret}
             <input type="password" autoComplete="new-password" minLength={8} className={FIELD} value={secret} onChange={(e) => setSecret(e.target.value)}
-              placeholder={saved?.maskedSecretPreview ? "Leave empty to keep the saved one" : ""} />
+              placeholder={saved?.maskedSecretPreview ? "Empty keeps it, unless settings above change" : ""} />
           </label>
           <Button type="submit" disabled={pending}>Save</Button>
         </form>

@@ -73,3 +73,45 @@ def test_snapshots_need_postgres_and_missing_file_is_404(client, world):
     h = _boss(client, world)
     assert client.post(f"{A}/backups", headers=h).status_code == 501
     assert client.get(f"{A}/backups/999/download", headers=h).status_code == 404
+
+
+def test_changing_the_destination_needs_the_secret_again(client, world):
+    w, h = world, _boss(client, world)
+    q = {"institutionId": w["inst"].id}
+    body = {"providerType": "SMTP_EMAIL", "providerName": "Mail", "publicConfigJson": {"host": "smtp.example.com", "port": 587}}
+    made = client.post(f"{A}/integrations", headers=h, params=q, json={**body, "secret": "very-secret-value-9876"}).json()
+    url = f"{A}/integrations/{made['id']}"
+    same = {**body, "publicConfigJson": {"host": "smtp.example.com", "port": "587"}, "isEnabled": True}
+    assert client.put(url, headers=h, params=q, json=same).status_code == 200
+    moved = {**body, "publicConfigJson": {"host": "evil.example.net", "port": 587}}
+    assert client.put(url, headers=h, params=q, json=moved).status_code == 422
+    assert client.put(url, headers=h, params=q, json={**moved, "secret": "another-secret-1111"}).status_code == 200
+
+
+def test_lookups_find_real_records(client, db, world):
+    from datetime import date, datetime, timezone
+
+    from app.models.campus_exams import CampusExam, CampusExamPaper
+    from app.models.campus_finance import PaymentReceipt
+    from app.models.campus_student import ExamCycle
+
+    w, h = world, _boss(client, world)
+    inst, admin, member = w["inst"], w["users"]["admin"], w["members"]["student"]
+    cycle = ExamCycle(institution_id=inst.id, name="Midterm cycle", academic_year="2026-27", starts_on=date(2026, 9, 1), ends_on=date(2026, 9, 9))
+    exam = CampusExam(institution_id=inst.id, term_id=1, name="Midterm Alpha", created_by=admin.id)
+    db.add_all([cycle, exam])
+    db.flush()
+    now = datetime.now(timezone.utc)
+    paper = CampusExamPaper(exam_id=exam.id, batch_id=w["batch"].id, subject="Physics", max_marks=50, starts_at=now, duration_minutes=60,
+                            created_by=admin.id, locked_at=now)
+    receipt = PaymentReceipt(institution_id=inst.id, receipt_number="RC-LOOK-1", student_member_id=member.id, total_amount=500, collected_by=admin.id)
+    db.add_all([paper, receipt])
+    db.commit()
+
+    def find(kind, term):
+        return client.get(f"{S}/lookup/{kind}", headers=h, params={"q": term}).json()
+
+    assert [r["id"] for r in find("receipts", "look-1")] == [receipt.id]
+    assert [r["id"] for r in find("sheets", "physic")] == [paper.id]
+    found = find("students", "a1-student@")
+    assert [r["id"] for r in found] == [member.id] and found[0]["cycles"][0]["name"] == "Midterm cycle"

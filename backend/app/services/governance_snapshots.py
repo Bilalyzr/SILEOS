@@ -41,6 +41,8 @@ def listing(db):
         if row.status == "RUNNING" and started < cutoff:
             row.status = "FAILED"
             db.commit()
+            for partial in SNAPSHOT_DIR.glob(f"campus-*-{row.id}.sql.gz"):  # half a dump is still private data
+                partial.unlink(missing_ok=True)
     return [_dict(db, r) for r in rows]
 
 
