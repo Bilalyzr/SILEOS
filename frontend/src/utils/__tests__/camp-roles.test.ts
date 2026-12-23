@@ -13,7 +13,7 @@ describe("Camp roles", () => {
     expect(campRoleLabel("camp_superadmin")).toBe("Campus Superadmin");
   });
   const CAMPUS_HOME: Record<string, string> = {
-    camp_admin: "/executive/dashboard", camp_superadmin: "/institutions", camp_parent: "/institutions", camp_transport: "/institutions",
+    camp_admin: "/executive/dashboard", camp_superadmin: "/superadmin/dashboard", camp_parent: "/institutions", camp_transport: "/institutions",
     camp_teacher: "/teacher/dashboard", camp_student: "/student/dashboard", camp_finance: "/finance/dashboard", camp_warden: "/hostel/dashboard", camp_manager: "/transport/dashboard",
   }
   it("treats Camp accounts as Campus-only and routes them to Campus, never the LMS", () => {

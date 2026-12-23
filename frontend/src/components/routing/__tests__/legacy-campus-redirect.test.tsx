@@ -57,6 +57,6 @@ describe("hostel warden never lands on the legacy campus page", () => {
   it("uses the dedicated dashboards as role home", () => {
     expect(roleHomePath("camp_warden" as never)).toBe("/hostel/dashboard");
     expect(roleHomePath("camp_finance" as never)).toBe("/finance/dashboard");
-    expect(roleHomePath("camp_superadmin" as never)).toBe("/institutions");
+    expect(roleHomePath("camp_superadmin" as never)).toBe("/superadmin/dashboard");
   });
 });

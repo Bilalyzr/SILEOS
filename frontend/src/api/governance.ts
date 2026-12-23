@@ -1,7 +1,7 @@
 /** Campus Superadmin governance client. Every route answers 403 to any other account. */
 import { api } from "./axios";
 import type {
-  AcademicPeriods, ActivityHistory, AuditFilters, LookupHit, ActiveUserSession, ApiKeyRecord, PlatformInvoice, RolloverInput, BackupSnapshot, InstitutionProfile, IntegrationConfig, IntegrationInput,
+  AcademicPeriods, ActivityHistory, AuditFilters, DashboardRange, LookupHit, ActiveUserSession, ApiKeyRecord, PlatformInvoice, RolloverInput, BackupSnapshot, InstitutionProfile, IntegrationConfig, IntegrationInput,
   ModuleFeatureFlag, ModuleKey, OverrideActionLog, OverrideInput, SecurityPolicy, SubscriptionPlan,
   SuperadminDashboard, SystemAuditLog, UsageSnapshot, WebhookSubscription,
 } from "@/types/governance";
@@ -17,7 +17,7 @@ const clean = (params: object) => Object.fromEntries(Object.entries(params).filt
 const at = (institutionId?: number) => (institutionId ? { institutionId } : undefined);
 
 export const governanceApi = {
-  dashboard: () => get<SuperadminDashboard>(`${SUPER}/dashboard`),
+  dashboard: (range: DashboardRange = "30d") => get<SuperadminDashboard>(`${SUPER}/dashboard`, { range }),
   overrides: () => get<OverrideActionLog[]>(`${SUPER}/overrides`),
   executeOverride: (body: OverrideInput) => post<OverrideActionLog>(`${SUPER}/overrides`, body),
   auditLogs: (params: AuditFilters & { limit?: number; offset?: number } = {}) =>

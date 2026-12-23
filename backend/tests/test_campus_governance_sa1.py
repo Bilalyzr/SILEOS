@@ -58,7 +58,7 @@ def test_superadmin_reads_everything_and_dashboard_is_numeric(client, world):
     def numbers(node):
         if isinstance(node, dict):
             for k, v in node.items():
-                if k in ("topAlerts", "topOverrides"):
+                if k in ("alerts", "events"):
                     continue
                 assert v is not None, k
                 numbers(v)
@@ -67,7 +67,7 @@ def test_superadmin_reads_everything_and_dashboard_is_numeric(client, world):
                 numbers(v)
 
     numbers(d)
-    assert len(d["financialRollup"]) == 6 and len(d["moduleActivity"]) == 9 and len(d["planQuota"]) == 5
+    assert len(d["trend"]) == 30 and len(d["moduleActivity"]) == 6 and len(d["capacity"]["slices"]) == 3
     assert d["kpis"]["collection"]["collectionRatePct"] == 0.0
     assert client.post(f"{ADMIN}/backups", headers=h).status_code == 501  # never a fake snapshot
 

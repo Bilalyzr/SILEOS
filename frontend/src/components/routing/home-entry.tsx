@@ -3,11 +3,11 @@ import { Navigate } from "react-router-dom";
 import { useAuthStore } from "@/store/auth";
 import { resolveLandingRoute } from "@/auth/rbac/login-redirect";
 
-const isCampTeacher = (role?: string | null) => (role ?? "").toString().trim().toLowerCase() === "camp_teacher";
+const GOES_STRAIGHT_HOME = ["camp_teacher", "camp_superadmin"];
 
-/** `/`: a signed-in Camp-Teacher goes straight to their dashboard; everyone else sees the public home page. */
+/** `/`: a signed-in Camp-Teacher or Superadmin goes straight to their dashboard; everyone else sees the public home page. */
 export function HomeEntry({ children }: { children: React.ReactNode }) {
   const role = useAuthStore((s) => s.user?.role);
-  if (isCampTeacher(role)) return <Navigate to={resolveLandingRoute(role)} replace />;
+  if (GOES_STRAIGHT_HOME.includes((role ?? "").toString().trim().toLowerCase())) return <Navigate to={resolveLandingRoute(role)} replace />;
   return <>{children}</>;
 }

@@ -241,7 +241,6 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
     items: [
       { key: 'admin-approvals', label: 'Approvals desk', icon: ShieldCheck, route: '/approvals/desk', permission: 'administration.campussettings.view' },
       { key: 'admin-settings-desk', label: 'Settings desk', icon: Building2, route: '/administration/desk', permission: 'administration.campussettings.view' },
-      { key: 'admin-settings', label: 'Campus settings', icon: Building2, route: '/administration/settings', permission: 'administration.campussettings.view' },
       { key: 'admin-plan', label: 'Plan & usage', icon: CreditCard, route: '/administration/plan-usage', permission: 'administration.plan.manage' },
       { key: 'admin-institution', label: 'Institution', icon: Building2, route: '/administration/institution', permission: 'administration.plan.manage' },
       { key: 'admin-trust', label: 'Trust & integrations', icon: ShieldCheck, route: '/administration/trust-integrations', permission: 'administration.trust.manage' },

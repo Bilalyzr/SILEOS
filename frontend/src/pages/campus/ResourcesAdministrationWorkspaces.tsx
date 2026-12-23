@@ -11,7 +11,7 @@ import type { Row } from "./AdminShared";
 import { WorkspaceFrame, useWorkspace } from "./workspace-helpers";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { resourcesWorkspace, administrationWorkspace } from "@/api/campus-admin";
+import { resourcesWorkspace } from "@/api/campus-admin";
 
 function useAdminPage(permission: Parameters<ReturnType<typeof usePermission>["can"]>[0]) {
   const { role } = usePermission();
@@ -172,20 +172,3 @@ export function ResourcesProcurement() {
 }
 
 // --------------------------- ADMINISTRATION --------------------------------
-
-export function AdministrationSettings() {
-  const { role, ws, loading, permission } = useAdminPage("administration.campussettings.view");
-  const query = useQuery({
-    queryKey: ["admin-branding", ws?.institutionId],
-    queryFn: () => administrationWorkspace.branding(ws!.institutionId),
-    enabled: !!ws,
-  });
-  return (
-    <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
-      title="Campus settings" subtitle="Campus profile, academic year and notification templates.">
-      <pre className="overflow-x-auto rounded-lg border border-ink-900/10 bg-white p-4 text-xs text-ink-700">
-        {JSON.stringify(query.data ?? { message: "Loading…" }, null, 2)}
-      </pre>
-    </WorkspaceFrame>
-  );
-}

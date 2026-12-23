@@ -75,7 +75,9 @@ describe("every link the sidebar shows opens for that role", () => {
       expect(shown.length, `${role} has no sidebar links`).toBeGreaterThan(0);
       for (const link of shown) {
         // The executive dashboard is guarded by Campus Settings view (see App.tsx).
-        const item = link.to === "/executive/dashboard" || link.to === "/profile"
+        const item = link.to === "/superadmin/dashboard"
+          ? { permission: "administration.plan.manage" as const }
+          : link.to === "/executive/dashboard" || link.to === "/profile"
           ? { permission: "administration.campussettings.view" as const }
           : ALL_ITEMS.find((i) => resolve(i.route) === link.to);
         expect(item, `no permission found for ${link.to}`).toBeDefined();

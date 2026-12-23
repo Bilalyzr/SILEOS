@@ -33,11 +33,17 @@ describe("admin sidebar", () => {
     const all = flat("admin").join("|");
     for (const hidden of ["People & Access", "Plan & Usage", "Trust & Integrations", "Audit Logs", "Role matrix", "Administration"]) expect(all).not.toContain(hidden);
   });
-  it("gives the Superadmin everything the admin has, plus the Administration group", () => {
+  it("groups the Superadmin's menu as Command, Administration, Operational Workspaces and Account", () => {
     const sg = groups("superadmin");
-    for (const [name, items] of Object.entries(ADMIN_GROUPS)) expect(sg[name]).toEqual(items);
-    expect(sg.Administration).toEqual(["People & Access /administration/people-access", "Plan & Usage /administration/plan-usage", "Institution /administration/institution", "Trust & Integrations /administration/trust-integrations", "Critical Overrides /administration/overrides", "Audit Logs /administration/audit-logs"]);
-    expect(Object.keys(sg)).toEqual([...Object.keys(ADMIN_GROUPS), "Administration"]);
+    expect(Object.keys(sg)).toEqual(["Command", "Administration", "Operational Workspaces", "Account"]);
+    expect(sg.Command).toEqual(["Command Dashboard /superadmin/dashboard", "Executive Campus View /executive/dashboard"]);
+    expect(sg.Administration).toEqual(["People & Access /administration/people-access", "Plan & Usage /administration/plan-usage", "Trust & Integrations /administration/trust-integrations",
+      "System Audit Logs /administration/audit-logs", "Critical Overrides /administration/overrides", "Institution Master /administration/institution"]);
+    expect(sg["Operational Workspaces"].map((e) => e.split(" /")[0])).toEqual(["Approvals", "Admissions", "People", "Batches", "Staff", "Academics", "Exams", "Finance", "Hostel", "Transport", "Resources", "Campus Settings"]);
+    expect(sg.Account).toEqual(["My Profile /profile"]);
+    // Nothing the admin can open is missing from the Superadmin's menu.
+    const links = (all: Record<string, string[]>) => Object.values(all).flat().map((e) => e.slice(e.indexOf(" /") + 1));
+    for (const path of links(ADMIN_GROUPS)) expect(links(sg)).toContain(path);
   });
   it("has no legacy Overview, Today, Daily campus or Campus dashboard entry for either admin role", () => {
     for (const role of ["admin", "superadmin"] as const) {

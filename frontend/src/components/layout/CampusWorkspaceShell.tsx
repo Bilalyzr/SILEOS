@@ -19,7 +19,7 @@ import { LayoutDashboard } from "lucide-react";
 import type { SidebarItem } from "@/components/dashboard/DashboardSidebar";
 import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import { BedDouble, Bus, Wallet, type LucideIcon } from "lucide-react";
-import { adminSidebar } from "./admin-sidebar";
+import { adminSidebar, superadminSidebar } from "./admin-sidebar";
 import { CampusImpersonationBanner } from "@/components/campus/CampusImpersonationBanner";
 import { isImpersonating } from "@/store/auth";
 import { hasPermission, type PermissionKey } from "@/config/permissions";
@@ -94,8 +94,8 @@ export function itemsForRole(
     // There is no top-level "Overview" any more; it pointed at the legacy page.
     return branchGroup(branchKey);
   }
-  // superadmin + admin: Dashboard, then the curated groups (Phase A5); the Administration group needs Superadmin-only keys
-  return adminSidebar(can);
+  // The Superadmin has their own grouping; the Admin's menu never holds the Administration keys.
+  return role === "superadmin" ? superadminSidebar(can) : adminSidebar(can);
 }
 
 export interface CampusWorkspaceShellProps {
@@ -187,7 +187,7 @@ export function CampusWorkspaceShell({
           </span>
         ))}
       </nav>
-      <DashboardWorkspace items={nav} role={wsRole as never} homeTo="/institutions">
+      <DashboardWorkspace items={nav} role={wsRole as never} homeTo={effectiveRole === "superadmin" ? "/superadmin/dashboard" : "/institutions"}>
         {children}
       </DashboardWorkspace>
     </div>

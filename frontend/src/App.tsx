@@ -111,7 +111,6 @@ const ResourcesBookingsPage = lazyPage(() => import("@/pages/campus/ResourcesAdm
 const ResourcesInventory = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.ResourcesInventory })));
 const ResourcesIssueReturn = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.ResourcesIssueReturn })));
 const ResourcesProcurement = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.ResourcesProcurement })));
-const AdministrationSettings = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationSettings })));
 const PlanUsageWorkspace = lazyPage(() => import("@/pages/administration/PlanUsageWorkspace").then((m) => ({ default: m.PlanUsageWorkspace })));
 const InstitutionWorkspace = lazyPage(() => import("@/pages/administration/InstitutionWorkspace").then((m) => ({ default: m.InstitutionWorkspace })));
 const TrustIntegrationsWorkspace = lazyPage(() => import("@/pages/administration/TrustIntegrationsWorkspace").then((m) => ({ default: m.TrustIntegrationsWorkspace })));
@@ -716,6 +715,7 @@ const AdminMessagesPage = lazyPage(() =>
     default: m.AdminMessagesPage,
   })),
 );
+const SuperadminHome = lazyPage(() => import("@/pages/superadmin/command/SuperadminHome").then((m) => ({ default: m.SuperadminHome })));
 const SuperAdminDashboard = lazyPage(() =>
   import("@/pages/superadmin/dashboard").then((m) => ({
     default: m.SuperAdminDashboard,
@@ -1509,8 +1509,8 @@ function App() {
                         <Route path="/resources/inventory" element={<CampusRoute><RbacProtectedRoute requiredPermission="resources.inventory.view"><ResourcesInventory /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/resources/issue-return" element={<CampusRoute><RbacProtectedRoute requiredPermission="resources.issuereturn.view"><ResourcesIssueReturn /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/resources/procurement" element={<CampusRoute><RbacProtectedRoute requiredPermission="resources.procurement.view"><ResourcesProcurement /></RbacProtectedRoute></CampusRoute>} />
-                        <Route path="/administration" element={<Navigate to="/administration/settings" replace />} />
-                        <Route path="/administration/settings" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.campussettings.view"><AdministrationSettings /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration" element={<Navigate to="/administration/desk" replace />} />
+                        <Route path="/administration/settings" element={<Navigate to="/administration/desk" replace />} />
                         <Route path="/administration/plan-usage" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.plan.manage"><PlanUsageWorkspace /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/institution" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.plan.manage"><InstitutionWorkspace /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/trust-integrations" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.trust.manage"><TrustIntegrationsWorkspace /></RbacProtectedRoute></CampusRoute>} />
@@ -2788,21 +2788,11 @@ function App() {
                   these /superadmin/* routes are superadmin-exclusive. */}
                         <Route
                           path="/superadmin"
-                          element={
-                            <ProtectedRoute requiredRole="superadmin">
-                              <Navigate to="/superadmin/dashboard" replace />
-                            </ProtectedRoute>
-                          }
+                          element={<SuperadminHome lms={<ProtectedRoute requiredRole="superadmin"><Navigate to="/superadmin/dashboard" replace /></ProtectedRoute>} />}
                         />
                         <Route
                           path="/superadmin/dashboard"
-                          element={
-                            <ProtectedRoute requiredRole="superadmin">
-                              <SuperAdminLayout>
-                                <SuperAdminDashboard />
-                              </SuperAdminLayout>
-                            </ProtectedRoute>
-                          }
+                          element={<SuperadminHome lms={<ProtectedRoute requiredRole="superadmin"><SuperAdminLayout><SuperAdminDashboard /></SuperAdminLayout></ProtectedRoute>} />}
                         />
                         <Route
                           path="/superadmin/students"

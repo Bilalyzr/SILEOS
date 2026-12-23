@@ -14,7 +14,7 @@ afterEach(() => cleanup());
 
 // The seven Campus OS accounts and where each lands (CAMPUS_LANDING_ROUTE).
 const LANDING: [string, string][] = [
-  ["camp_superadmin", "/institutions"],
+  ["camp_superadmin", "/superadmin/dashboard"],
   ["camp_admin", "/executive/dashboard"],
   ["camp_teacher", "/teacher/dashboard"],
   ["camp_student", "/student/dashboard"],

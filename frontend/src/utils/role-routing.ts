@@ -43,7 +43,7 @@ const ROLE_HOME: Record<string, string> = {
   spoc: '/spoc/dashboard',
   // Campus platform superadmin: lives in Campus only, signs in at /campus/login,
   // and is the only account that may create institutions.
-  camp_superadmin: '/institutions',
+  camp_superadmin: '/superadmin/dashboard',
   // Camp-Teacher, Camp-Parent and Camp-Student: Campus-only accounts, never the LMS dashboards.
   camp_admin: '/executive/dashboard',
   camp_teacher: '/teacher/dashboard',

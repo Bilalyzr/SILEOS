@@ -81,8 +81,8 @@ describe("resolveLandingRoute (login redirect)", () => {
     expect(resolveLandingRoute("camp_teacher")).toBe("/teacher/dashboard");
     expect(resolveLandingRoute("camp_student")).toBe("/student/dashboard");
   });
-  it("lands the Superadmin on /institutions (campus creation) and the Admin on the Executive dashboard", () => {
-    expect(resolveLandingRoute("camp_superadmin")).toBe("/institutions");
+  it("lands the Superadmin on the command dashboard and the Admin on the Executive dashboard", () => {
+    expect(resolveLandingRoute("camp_superadmin")).toBe("/superadmin/dashboard");
     expect(resolveLandingRoute("camp_admin")).toBe("/executive/dashboard");
   });
   it("normalizes case and whitespace", () => {

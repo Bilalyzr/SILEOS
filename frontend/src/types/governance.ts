@@ -57,18 +57,21 @@ export interface BackupSnapshot {
   id: number; type: "SCHEDULED" | "MANUAL"; sizeMb: number; status: "COMPLETED" | "RUNNING" | "FAILED";
   createdBy: string; createdAt: string; downloadable: boolean;
 }
+export type DashboardRange = "24h" | "7d" | "30d" | "fy";
+export interface DashboardAlert { id: number; severity: Severity; title: string; detail: string; link: string }
 export interface SuperadminDashboard {
+  range: DashboardRange;
   kpis: {
-    activeUsers: { activeUsers24h: number; seatsUsed: number; seatLimit: number; seatPct: number };
-    collection: { collected: number; billed: number; collectionRatePct: number; institutions: number };
-    security: { alerts24h: number; failedLogins24h: number };
-    health: { score: number; databaseOk: boolean; cacheOk: boolean; integrationsEnabled: number; integrationsFailed: number };
+    users: { active: number; seats: number; seatPct: number; seenInPeriod: number };
+    collection: { collected: number; expense: number; net: number; collectionRatePct: number };
+    security: { healthPct: number; failedLogins: number; cacheOk: boolean };
+    queue: { critical: number; integrations: number; quota: number; failedOverrides: number };
   };
+  trend: { label: string; revenue: number; expense: number; activeUsers: number }[];
+  capacity: { seatPct: number; slices: { label: string; value: number }[]; quota: { key: string; label: string; used: number; limit: number; pct: number }[] };
   moduleActivity: { module: AuditModule; events: number }[];
-  planQuota: { key: string; label: string; used: number; limit: number; pct: number }[];
-  financialRollup: { month: string; collected: number }[];
-  topOverrides: OverrideActionLog[];
-  topAlerts: SystemAuditLog[];
+  events: SystemAuditLog[];
+  alerts: DashboardAlert[];
 }
 export interface ActivityHistory { since: string | null; days: { day: string; activeUsers: number; apiRequests: number }[] }
 export interface PlatformInvoice {

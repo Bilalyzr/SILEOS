@@ -29,7 +29,7 @@ import {
  */
 export const CAMPUS_LANDING_ROUTE: Record<CampusRoleKey, string> = {
   ...DEFAULT_LANDING_ROUTE,
-  superadmin: "/institutions", // creates campuses, which only the /institutions page offers
+  superadmin: "/superadmin/dashboard",
   admin: "/executive/dashboard",
 };
 

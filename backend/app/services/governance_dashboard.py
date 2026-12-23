@@ -1,15 +1,23 @@
-"""GET /superadmin/dashboard. Every number is a real number: 0 when there is nothing, never null or NaN."""
-from datetime import date, timedelta
+"""GET /superadmin/dashboard?range=24h|7d|30d|fy. Every number is real: 0 when there is nothing, never null or NaN.
+
+The period changes activity, money in and out, failed sign-ins, module events and overrides. Seats, quota, the
+collection rate and platform checks describe now.
+"""
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import func
 
 from app.core import security
-from app.models.campus_finance import PaymentReceipt, StudentInvoice
-from app.models.campus_governance import GovAuditLog, GovIntegration, GovOverrideLog, GovUserSession
+from app.models.campus_finance import ExpenseRecord, PaymentReceipt, StudentInvoice
+from app.models.campus_governance import (GovAuditLog, GovDailyActivity, GovIntegration, GovOverrideLog, GovSecurityPolicy,
+                                          GovUserSession)
 from app.models.institution import Institution, InstitutionMember
 from app.models.user import User
 from app.services import governance, institution_service as institution_svc
-from app.services.governance_audit import MODULES
+
+RANGES = {"24h": 2, "7d": 7, "30d": 30}  # days shown on the trend; "fy" is months since 1 April
+MODULES = ("AUTH", "RBAC", "FINANCE", "EXAMS", "HOSTEL", "TRANSPORT")
+QUOTA_WARN = 85
 
 
 def _pct(part, whole) -> float:
@@ -24,71 +32,126 @@ def _redis_ok() -> bool:
         return False
 
 
-def _months(today):
-    first = today.replace(day=1)
-    out = []
-    for _ in range(6):
-        out.append(first)
-        first = (first - timedelta(days=1)).replace(day=1)
-    return out[::-1]
+def _buckets(period, today):
+    """(first day, key function, [(key, label)]) for the trend."""
+    if period != "fy":
+        days = [today - timedelta(days=n) for n in range(RANGES[period] - 1, -1, -1)]
+        return days[0], lambda d: d.isoformat(), [(d.isoformat(), d.strftime("%d %b")) for d in days]
+    month = date(today.year if today.month >= 4 else today.year - 1, 4, 1)
+    start, months = month, []
+    while month <= today:
+        months.append((month.strftime("%Y-%m"), month.strftime("%b")))
+        month = (month + timedelta(days=32)).replace(day=1)
+    return start, lambda d: d.strftime("%Y-%m"), months
 
 
-def build(db):
-    since_day = governance.now() - timedelta(hours=24)
-    institutions = db.query(Institution).all()
+def _quota(db, institutions):
+    """Only what is measured. Seats are one shared limit; storage and SMS are not metered."""
     seats = sum(institution_svc.usage(db, i)["limits"]["members"] for i in institutions)
-    active_members = db.query(InstitutionMember).filter_by(status="active").count()
-    seen = {u for (u,) in db.query(GovUserSession.user_id).filter(GovUserSession.last_active_at >= since_day)}
-    seen |= {u for (u,) in db.query(User.id).filter(User.last_login >= since_day)}
+    calls_used = calls_limit = 0
+    for inst in institutions:
+        calls_used += governance.usage(db, inst.id)["apiCallsThisMonth"]
+        calls_limit += governance.plan(db, inst.id)["limits"]["maxApiCalls"]
+    members = db.query(InstitutionMember).filter_by(status="active")
+    used, students = members.count(), members.filter(InstitutionMember.role == "student").count()
+    quota = [{"key": "seats", "label": "Seats", "used": used, "limit": seats, "pct": _pct(used, seats)},
+             {"key": "api", "label": "API calls this month", "used": calls_used, "limit": calls_limit, "pct": _pct(calls_used, calls_limit)}]
+    slices = [{"label": "Students", "value": students}, {"label": "Other members", "value": used - students},
+              {"label": "Free seats", "value": max(seats - used, 0)}]
+    return used, seats, quota, slices
 
-    collected = float(db.query(func.coalesce(func.sum(StudentInvoice.paid_amount), 0)).filter(StudentInvoice.status != "VOIDED").scalar() or 0)
-    billed = float(db.query(func.coalesce(func.sum(StudentInvoice.net_payable - StudentInvoice.concession_amount), 0))
-                   .filter(StudentInvoice.status != "VOIDED").scalar() or 0)
 
-    recent = db.query(GovAuditLog).filter(GovAuditLog.created_at >= since_day)
-    failed_logins = recent.filter(GovAuditLog.action == "auth.login_failed").count()
-    alerts = recent.filter(GovAuditLog.severity.in_(("WARNING", "CRITICAL"))).count()
+def build(db, period="30d"):
+    now, today = governance.now(), datetime.now(timezone.utc).date()
+    start, key_of, buckets = _buckets(period, today)
+    since = now - timedelta(hours=24) if period == "24h" else datetime.combine(start, datetime.min.time(), timezone.utc)
+    institutions = db.query(Institution).all()
+    used, seats, quota, slices = _quota(db, institutions)
+
+    seen = {u for (u,) in db.query(GovUserSession.user_id).filter(GovUserSession.last_active_at >= since)}
+    seen |= {u for (u,) in db.query(User.id).filter(User.last_login >= since)}
+
+    invoices = db.query(StudentInvoice).filter(StudentInvoice.status != "VOIDED")
+    collected_ever = float(invoices.with_entities(func.coalesce(func.sum(StudentInvoice.paid_amount), 0)).scalar() or 0)
+    billed_ever = float(invoices.with_entities(func.coalesce(func.sum(StudentInvoice.net_payable - StudentInvoice.concession_amount), 0)).scalar() or 0)
+
+    revenue, expense = {k: 0.0 for k, _ in buckets}, {k: 0.0 for k, _ in buckets}
+    collected = spent = 0.0
+    for paid_at, amount in db.query(PaymentReceipt.collected_at, PaymentReceipt.total_amount).filter(
+            PaymentReceipt.status == "POSTED", PaymentReceipt.collected_at >= datetime.combine(start, datetime.min.time(), timezone.utc)):
+        at = paid_at.replace(tzinfo=paid_at.tzinfo or timezone.utc)
+        if key_of(at.astimezone(timezone.utc)) in revenue:
+            revenue[key_of(at.astimezone(timezone.utc))] += float(amount or 0)
+        if at >= since:
+            collected += float(amount or 0)
+    for day, amount in db.query(ExpenseRecord.expense_date, ExpenseRecord.amount).filter(
+            ExpenseRecord.approval_status == "PAID", ExpenseRecord.expense_date >= start, ExpenseRecord.expense_date <= today):
+        expense[key_of(day)] = expense.get(key_of(day), 0.0) + float(amount or 0)
+        if day >= since.date():
+            spent += float(amount or 0)
+
+    active = {k: set() for k, _ in buckets}
+    for day, user_id in db.query(GovDailyActivity.day, GovDailyActivity.user_id).filter(GovDailyActivity.day >= start):
+        if key_of(day) in active:
+            active[key_of(day)].add(user_id)
+
+    logs = db.query(GovAuditLog).filter(GovAuditLog.created_at >= since)
+    failed_logins = logs.filter(GovAuditLog.action == "auth.login_failed").count()
+    by_module = dict(logs.with_entities(GovAuditLog.module, func.count(GovAuditLog.id)).group_by(GovAuditLog.module).all())
 
     integrations = db.query(GovIntegration).filter_by(is_enabled=True).all()
-    failed = sum(1 for i in integrations if i.last_test_status == "FAILED")
-    redis_ok = _redis_ok()
+    failing = [i for i in integrations if i.last_test_status == "FAILED"]
+    cache_ok = _redis_ok()
     # 40 database (it answered the queries above), 30 cache, 30 share of enabled integrations not failing.
-    score = 40 + (30 if redis_ok else 0) + round(30 * (len(integrations) - failed) / len(integrations)) if integrations else 40 + (30 if redis_ok else 0) + 30
+    score = 40 + (30 if cache_ok else 0) + (round(30 * (len(integrations) - len(failing)) / len(integrations)) if integrations else 30)
 
-    month_ago = governance.now() - timedelta(days=30)
-    activity = dict(db.query(GovAuditLog.module, func.count(GovAuditLog.id)).filter(GovAuditLog.created_at >= month_ago).group_by(GovAuditLog.module).all())
+    overrides = db.query(GovOverrideLog).filter(GovOverrideLog.executed_at >= since).order_by(GovOverrideLog.id.desc()).limit(50).all()
+    alerts = _alerts(db, failing, quota, cache_ok, overrides)
+    open_items = [a for a in alerts if a["severity"] == "CRITICAL"]
 
-    quota_totals = {}
-    for inst in institutions:
-        limits, used = governance.plan(db, inst.id)["limits"], governance.usage(db, inst.id)
-        for key, label, used_key, limit_key in (("students", "Students", "activeStudents", "maxStudents"), ("staff", "Staff", "activeStaff", "maxStaff"),
-                                                ("storage", "Storage (GB)", "storageUsedGb", "maxStorageGb"), ("sms", "SMS this month", "smsUsedThisMonth", "maxMonthlySms"),
-                                                ("api", "API calls this month", "apiCallsThisMonth", "maxApiCalls")):
-            row = quota_totals.setdefault(key, {"key": key, "label": label, "used": 0, "limit": 0})
-            row["used"] += used[used_key]
-            row["limit"] += limits[limit_key]
-    quota = [{**r, "pct": _pct(r["used"], r["limit"])} for r in quota_totals.values()]
-
-    months = _months(date.today())
-    by_month = {m.strftime("%Y-%m"): 0.0 for m in months}
-    for paid_at, amount in db.query(PaymentReceipt.collected_at, PaymentReceipt.total_amount).filter(PaymentReceipt.status == "POSTED", PaymentReceipt.collected_at >= months[0]):
-        key = paid_at.strftime("%Y-%m") if paid_at else ""
-        if key in by_month:
-            by_month[key] += float(amount or 0)
-
-    top_alerts = db.query(GovAuditLog).filter(GovAuditLog.severity.in_(("WARNING", "CRITICAL"))).order_by(GovAuditLog.id.desc()).limit(5).all()
-    top_overrides = db.query(GovOverrideLog).order_by(GovOverrideLog.id.desc()).limit(5).all()
+    events = (db.query(GovAuditLog).filter((GovAuditLog.severity == "CRITICAL") | (GovAuditLog.module == "RBAC"))
+              .order_by(GovAuditLog.id.desc()).limit(5))
     return {
+        "range": period,
         "kpis": {
-            "activeUsers": {"activeUsers24h": len(seen), "seatsUsed": active_members, "seatLimit": seats, "seatPct": _pct(active_members, seats)},
-            "collection": {"collected": round(collected, 2), "billed": round(billed, 2), "collectionRatePct": _pct(collected, billed),
-                           "institutions": len(institutions)},
-            "security": {"alerts24h": alerts, "failedLogins24h": failed_logins},
-            "health": {"score": int(score), "databaseOk": True, "cacheOk": redis_ok, "integrationsEnabled": len(integrations), "integrationsFailed": failed},
+            "users": {"active": used, "seats": seats, "seatPct": _pct(used, seats), "seenInPeriod": len(seen)},
+            "collection": {"collected": round(collected, 2), "expense": round(spent, 2), "net": round(collected - spent, 2),
+                           "collectionRatePct": _pct(collected_ever, billed_ever)},
+            "security": {"healthPct": int(score), "failedLogins": failed_logins, "cacheOk": cache_ok},
+            "queue": {"critical": len(open_items), "integrations": len(failing),
+                      "quota": sum(1 for q in quota if q["pct"] > QUOTA_WARN),
+                      "failedOverrides": sum(1 for o in overrides if o.status == "FAILED")},
         },
-        "moduleActivity": [{"module": m, "events": int(activity.get(m, 0))} for m in MODULES],
-        "planQuota": quota,
-        "financialRollup": [{"month": m.strftime("%b %Y"), "collected": round(by_month[m.strftime("%Y-%m")], 2)} for m in months],
-        "topOverrides": [governance.override_dict(db, r) for r in top_overrides],
-        "topAlerts": [governance.audit_dict(r) for r in top_alerts],
+        "trend": [{"label": label, "revenue": round(revenue[k], 2), "expense": round(expense.get(k, 0.0), 2), "activeUsers": len(active[k])}
+                  for k, label in buckets],
+        "capacity": {"seatPct": _pct(used, seats), "slices": slices, "quota": quota},
+        "moduleActivity": [{"module": m, "events": int(by_module.get(m, 0))} for m in MODULES],
+        "events": [governance.audit_dict(r) for r in events],
+        "alerts": alerts[:5],
     }
+
+
+def _alerts(db, failing, quota, cache_ok, overrides):
+    """Critical first, so the five shown are the ones that matter."""
+    out = []
+
+    def add(severity, title, detail, link):
+        out.append({"id": len(out) + 1, "severity": severity, "title": title, "detail": detail, "link": link})
+
+    if not cache_ok:
+        add("CRITICAL", "Cache is unreachable", "Sign-out and session revocation may not apply.", "/administration/trust-integrations?tab=security")
+    for item in failing:
+        add("CRITICAL", f"{item.provider_name} connection failed", item.last_test_error or "", "/administration/trust-integrations?tab=integrations")
+    for q in quota:
+        if q["pct"] > QUOTA_WARN:
+            add("CRITICAL", f"{q['label']} at {q['pct']}% of plan", f"{q['used']} of {q['limit']}", "/administration/plan-usage")
+    for o in overrides:
+        if o.status == "FAILED":
+            add("CRITICAL", f"Override refused: {o.override_type.replace('_', ' ').lower()}", o.reason[:120], "/administration/overrides")
+    policy = db.get(GovSecurityPolicy, 1)
+    if policy and policy.maintenance_enabled:
+        add("WARNING", "Maintenance mode is on", "Only the Super Admin can use Campus OS.", "/administration/trust-integrations?tab=maintenance")
+    for o in overrides:
+        if o.status != "FAILED":
+            add("INFO", f"Override run: {o.override_type.replace('_', ' ').lower()}", o.reason[:120], "/administration/overrides")
+    return out

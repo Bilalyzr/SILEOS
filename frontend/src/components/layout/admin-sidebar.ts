@@ -44,11 +44,34 @@ const GROUPS: readonly Group[] = [
   ] },
 ];
 
+const pick = (label: string): Entry => GROUPS.flatMap((g) => g.entries).find((e) => e.label === label)!;
+const as = (label: string, from: string): Entry => ({ ...pick(from), label });
+
+/** The Superadmin's menu: command first, then governance, then every operational workspace in one collapsible group. */
+const SUPERADMIN_GROUPS: readonly Group[] = [
+  { label: "Command", icon: LayoutDashboard, entries: [
+    { label: "Command Dashboard", to: "/superadmin/dashboard", icon: LayoutDashboard, permission: "administration.plan.manage" },
+    { label: "Executive Campus View", to: "/executive/dashboard", icon: GraduationCap, permission: "administration.campussettings.view" },
+  ] },
+  { label: "Administration", icon: ShieldCheck, entries: [
+    pick("People & Access"), pick("Plan & Usage"), pick("Trust & Integrations"), as("System Audit Logs", "Audit Logs"),
+    pick("Critical Overrides"), as("Institution Master", "Institution"),
+  ] },
+  { label: "Operational Workspaces", icon: Layers, entries: [
+    as("Approvals", "Approvals Hub"), pick("Admissions"), as("People", "People & Certificates"), as("Batches", "Batches & Programs"),
+    as("Staff", "Staff & HR"), as("Academics", "Academics & Timetable"), as("Exams", "Exams & Results"), pick("Finance"), pick("Hostel"),
+    pick("Transport"), as("Resources", "Resources & Notices"), pick("Campus Settings"),
+  ] },
+  { label: "Account", icon: UserCog, entries: [pick("My Profile")] },
+];
+
+const toItems = (groups: readonly Group[], can: (p: PermissionKey) => boolean): SidebarItem[] => groups.flatMap((g) => {
+  const children = g.entries.filter((e) => can(e.permission)).map((e) => ({ to: e.to, label: e.label, icon: e.icon }));
+  return children.length ? [{ kind: "group" as const, label: g.label, icon: g.icon, children }] : [];
+});
+
+export const superadminSidebar = (can: (p: PermissionKey) => boolean): SidebarItem[] => toItems(SUPERADMIN_GROUPS, can);
+
 export function adminSidebar(can: (p: PermissionKey) => boolean): SidebarItem[] {
-  const out: SidebarItem[] = [{ to: "/executive/dashboard", label: "Dashboard", icon: LayoutDashboard }];
-  for (const g of GROUPS) {
-    const children = g.entries.filter((e) => can(e.permission)).map((e) => ({ to: e.to, label: e.label, icon: e.icon }));
-    if (children.length) out.push({ kind: "group" as const, label: g.label, icon: g.icon, children });
-  }
-  return out;
+  return [{ to: "/executive/dashboard", label: "Dashboard", icon: LayoutDashboard }, ...toItems(GROUPS, can)];
 }

@@ -6,6 +6,7 @@ import { campusOps } from "@/api/campus-admin-ops";
 import { PasswordCard } from "@/pages/teacher/components/profile/PasswordCard";
 import { WorkspaceFrame, useWorkspace } from "@/pages/campus/workspace-helpers";
 import { IdentityCard } from "./components/profile/IdentityCard";
+import { MySessionsCard } from "./components/profile/MySessionsCard";
 import { NotificationsCard } from "./components/profile/NotificationsCard";
 import { PersonalDetailsCard } from "./components/profile/PersonalDetailsCard";
 import { SessionCard } from "./components/profile/SessionCard";
@@ -24,6 +25,7 @@ function Body({ institutionId }: { institutionId: number }) {
         <PasswordCard />
         <NotificationsCard institutionId={institutionId} p={p} />
         <SessionCard />
+        {p.superadmin ? <MySessionsCard /> : null}
       </div>
     </div>
   );

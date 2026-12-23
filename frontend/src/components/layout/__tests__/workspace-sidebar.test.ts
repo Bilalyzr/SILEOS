@@ -16,11 +16,10 @@ describe("workspace sidebar has no legacy Overview", () => {
     expect(labels("hostel")).toEqual(["Hostel"]);
     expect(labels("manager")).toEqual(["Transport"]);
   });
-  it("admin and superadmin start at the Campus executive dashboard, not the legacy page", () => {
-    for (const role of ["admin", "superadmin"] as const) {
-      const first = items(role)[0] as { to: string; label: string };
-      expect(first.label).toBe("Dashboard");
-      expect(first.to).toBe("/executive/dashboard");
-    }
+  it("admin starts at the executive dashboard and superadmin at the command dashboard, never the legacy page", () => {
+    const admin = items("admin")[0] as { to: string; label: string };
+    expect([admin.label, admin.to]).toEqual(["Dashboard", "/executive/dashboard"]);
+    const boss = items("superadmin")[0] as { label: string; children: { to: string }[] };
+    expect([boss.label, boss.children[0].to]).toEqual(["Command", "/superadmin/dashboard"]);
   });
 });

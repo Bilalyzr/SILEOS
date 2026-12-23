@@ -40,8 +40,8 @@ def _sid(request: Request) -> str:
 
 # ------------------------------------------------------------ /superadmin
 @superadmin.get("/dashboard")
-def dashboard(db: Session = Db):
-    return governance_dashboard.build(db)
+def dashboard(period: Literal["24h", "7d", "30d", "fy"] = Query(default="30d", alias="range"), db: Session = Db):
+    return governance_dashboard.build(db, period)
 
 
 @superadmin.get("/overrides")
