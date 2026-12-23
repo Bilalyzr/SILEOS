@@ -9,7 +9,9 @@ import { useWorkspace, WorkspaceFrame } from "@/pages/campus/workspace-helpers";
 
 export interface FrameTab { key: string; label: string; render: (institutionId: number) => React.ReactNode }
 
-export function TabbedFrame({ title, subtitle, permission, tabs }: { title: string; subtitle: string; permission: PermissionKey; tabs: FrameTab[] }) {
+interface Props { title: string; subtitle: string; permission: PermissionKey; tabs: FrameTab[]; campusPicker?: boolean }
+
+export function TabbedFrame({ title, subtitle, permission, tabs, campusPicker = true }: Props) {
   const { role } = usePermission();
   const { ws, loading } = useWorkspace();
   const [params, setParams] = useSearchParams();
@@ -20,11 +22,13 @@ export function TabbedFrame({ title, subtitle, permission, tabs }: { title: stri
 
   return (
     <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission} title={title} subtitle={subtitle}>
+      {campusPicker ? (
       <label className="flex items-center gap-2 text-sm text-ink-600">Campus
         <select value={campus} onChange={(e) => go({ campus: e.target.value })} className="rounded-lg border border-ink-900/10 px-3 py-1.5 text-ink-900">
           {(campuses.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </label>
+      ) : null}
       <nav role="tablist" className="flex flex-wrap gap-1 border-b border-ink-900/10">
         {tabs.map((t) => (
           <button key={t.key} type="button" role="tab" aria-selected={t.key === tab.key} onClick={() => go({ tab: t.key })}

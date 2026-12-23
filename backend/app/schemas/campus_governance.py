@@ -113,9 +113,16 @@ class InstitutionProfileIn(BaseModel):
 class OverrideIn(BaseModel):
     overrideType: Literal["RECEIPT_REVERSAL", "EXAM_FORCE_UNLOCK", "CLEARANCE_OVERRIDE", "MAINTENANCE_TOGGLE"]
     targetId: int = Field(ge=0)  # receipt id, marks sheet id, student member id; 0 for maintenance
-    reason: str = Field(min_length=5, max_length=500)
+    reason: str = Field(min_length=15, max_length=500)
     examCycleId: Optional[int] = Field(default=None, gt=0)  # CLEARANCE_OVERRIDE only
     enabled: Optional[bool] = None  # MAINTENANCE_TOGGLE only
+
+    @field_validator("reason")
+    @classmethod
+    def real_reason(cls, value):
+        if len(value.strip()) < 15:
+            raise ValueError("Give a reason of at least 15 characters.")
+        return value.strip()
 
     @model_validator(mode="after")
     def needs(self):

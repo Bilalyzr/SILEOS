@@ -4,9 +4,11 @@ The guard is on each router, so a route added here cannot be left open. The LMS 
 /api/v1/superadmin live in routers/superadmin.py and keep their own guard.
 """
 import hashlib
-from typing import Optional
+from datetime import date
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -14,7 +16,8 @@ from app.core.governance_roles import is_superadmin_role
 from app.schemas.campus_governance import (ApiKeyIn, FeatureFlagIn, InstitutionProfileIn, IntegrationIn, MaintenanceIn, OverrideIn,
                                            PlanIn, SecurityPolicyIn, WebhookIn, AccountStatusIn, ProvisionIn,
                                            RevokedPermissionsIn, RoleChangeIn, RolloverIn)
-from app.services import governance, governance_dashboard, governance_periods, people_access
+from app.services import (governance, governance_dashboard, governance_lookups, governance_outbound, governance_periods,
+                          governance_snapshots, people_access)
 from app.services.auth_service import AuthService
 
 
@@ -53,8 +56,21 @@ def execute_override(data: OverrideIn, db: Session = Db, user=Actor):
 
 @superadmin.get("/audit-logs")
 def audit_logs(module: Optional[str] = None, severity: Optional[str] = None, limit: int = Query(default=100, ge=1, le=500),
-               offset: int = Query(default=0, ge=0), db: Session = Db):
-    return governance.audit_logs(db, module, severity, limit, offset)
+               offset: int = Query(default=0, ge=0), q: str = Query(default="", max_length=80), start: Optional[date] = None,
+               end: Optional[date] = None, db: Session = Db):
+    return governance_lookups.audit_page(db, limit, offset, q=q, module=module, severity=severity, start=start, end=end)
+
+
+@superadmin.get("/audit-logs/export")
+def audit_export(module: Optional[str] = None, severity: Optional[str] = None, q: str = Query(default="", max_length=80),
+                 start: Optional[date] = None, end: Optional[date] = None, db: Session = Db):
+    text = governance_lookups.audit_csv(db, q=q, module=module, severity=severity, start=start, end=end)
+    return Response(text, media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="audit-log.csv"'})
+
+
+@superadmin.get("/lookup/{kind}")
+def override_lookup(kind: Literal["receipts", "sheets", "students"], q: str = Query(min_length=2, max_length=80), db: Session = Db):
+    return getattr(governance_lookups, kind)(db, q)
 
 
 @superadmin.get("/sessions")
@@ -120,7 +136,7 @@ def edit_integration(integration_id: int, data: IntegrationIn, institution_id: O
 
 @administration.post("/integrations/{integration_id}/test")
 def test_integration(integration_id: int, institution_id: Optional[int] = Inst, db: Session = Db, user=Actor):
-    return governance.test_integration(db, user, integration_id, institution_id)
+    return governance_outbound.test_integration(db, user, integration_id, institution_id)
 
 
 @administration.delete("/integrations/{integration_id}")
@@ -185,12 +201,23 @@ def save_institution_profile(data: InstitutionProfileIn, institution_id: Optiona
 
 @administration.get("/backups")
 def backups(db: Session = Db):
-    return governance.backups(db)
+    return governance_snapshots.listing(db)
 
 
-@administration.post("/backups", status_code=201)
+@administration.post("/backups", status_code=202)
 def create_backup(db: Session = Db, user=Actor):
-    return governance.create_backup(db, user)
+    return governance_snapshots.create(db, user)
+
+
+@administration.get("/backups/{snapshot_id}/download")
+def download_backup(snapshot_id: int, db: Session = Db, user=Actor):
+    path = governance_snapshots.open_for_download(db, user, snapshot_id)
+    return FileResponse(path, media_type="application/gzip", filename=path.name, headers={"Cache-Control": "no-store"})
+
+
+@administration.post("/webhooks/{webhook_id}/test")
+def test_webhook(webhook_id: int, institution_id: Optional[int] = Inst, db: Session = Db, user=Actor):
+    return governance_outbound.test_webhook(db, user, webhook_id, institution_id)
 
 
 # ------------------------------------------------------------ /administration/people-access

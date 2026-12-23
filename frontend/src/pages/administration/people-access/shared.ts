@@ -2,7 +2,8 @@
 import { CAMPUS_ROLE_LABELS, CAMPUS_ROLES, type CampusRoleKey } from "@/config/roles";
 
 export const ROLE_OPTIONS = CAMPUS_ROLES.map((value) => ({ value, label: CAMPUS_ROLE_LABELS[value] }));
-export const roleLabel = (role: CampusRoleKey) => CAMPUS_ROLE_LABELS[role] ?? role;
+/** Takes any string: stored records may name a role that no longer exists. */
+export const roleLabel = (role: string) => CAMPUS_ROLE_LABELS[role as CampusRoleKey] ?? role;
 
 /** The server's own sentence when it sent one (e.g. the last-Superadmin guard). */
 export function errorText(error: unknown, fallback: string): string {

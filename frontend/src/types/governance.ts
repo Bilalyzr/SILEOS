@@ -55,7 +55,7 @@ export interface InstitutionProfile {
 }
 export interface BackupSnapshot {
   id: number; type: "SCHEDULED" | "MANUAL"; sizeMb: number; status: "COMPLETED" | "RUNNING" | "FAILED";
-  createdBy: string; createdAt: string; downloadToken: string | null;
+  createdBy: string; createdAt: string; downloadable: boolean;
 }
 export interface SuperadminDashboard {
   kpis: {
@@ -77,3 +77,5 @@ export interface PlatformInvoice {
 export interface AcademicPeriod { id: number; name: string; startDate: string; endDate: string; active: boolean; completed: boolean; locked: boolean }
 export interface AcademicPeriods { years: AcademicPeriod[]; terms: AcademicPeriod[] }
 export interface RolloverInput { label: string; startDate: string; endDate: string; confirm: string; lockPrevious: boolean }
+export interface LookupHit { id: number; label: string; detail: string; cycles?: { id: number; name: string }[] }
+export interface AuditFilters { q?: string; module?: AuditModule | ""; severity?: Severity | ""; start?: string; end?: string }

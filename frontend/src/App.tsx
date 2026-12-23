@@ -114,9 +114,10 @@ const ResourcesProcurement = lazyPage(() => import("@/pages/campus/ResourcesAdmi
 const AdministrationSettings = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationSettings })));
 const PlanUsageWorkspace = lazyPage(() => import("@/pages/administration/PlanUsageWorkspace").then((m) => ({ default: m.PlanUsageWorkspace })));
 const InstitutionWorkspace = lazyPage(() => import("@/pages/administration/InstitutionWorkspace").then((m) => ({ default: m.InstitutionWorkspace })));
-const AdministrationTrustIntegrations = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationTrustIntegrations })));
+const TrustIntegrationsWorkspace = lazyPage(() => import("@/pages/administration/TrustIntegrationsWorkspace").then((m) => ({ default: m.TrustIntegrationsWorkspace })));
 const PeopleAccessWorkspace = lazyPage(() => import("@/pages/administration/people-access/PeopleAccessWorkspace").then((m) => ({ default: m.PeopleAccessWorkspace })));
-const AdministrationAuditLogs = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationAuditLogs })));
+const AuditLogsWorkspace = lazyPage(() => import("@/pages/administration/AuditLogsWorkspace").then((m) => ({ default: m.AuditLogsWorkspace })));
+const OverridesWorkspace = lazyPage(() => import("@/pages/administration/OverridesWorkspace").then((m) => ({ default: m.OverridesWorkspace })));
 const ImpersonationAuditPage = lazyPage(() => import("@/pages/campus/ImpersonationAudit").then((m) => ({ default: m.ImpersonationAudit })));
 const BusinessServicesPage = lazyPage(() => import("@/pages/business-services"));
 // 2026-09-27 release: Adaptive Math Pilot + Connected CBSE Workspace
@@ -1512,10 +1513,11 @@ function App() {
                         <Route path="/administration/settings" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.campussettings.view"><AdministrationSettings /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/plan-usage" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.plan.manage"><PlanUsageWorkspace /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/institution" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.plan.manage"><InstitutionWorkspace /></RbacProtectedRoute></CampusRoute>} />
-                        <Route path="/administration/trust-integrations" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.trust.manage"><AdministrationTrustIntegrations /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration/trust-integrations" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.trust.manage"><TrustIntegrationsWorkspace /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/people-access" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.rolematrix.manage"><PeopleAccessWorkspace /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/role-matrix" element={<Navigate to="/administration/people-access?tab=roles" replace />} />
-                        <Route path="/administration/audit-logs" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.auditlogs.view"><AdministrationAuditLogs /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration/overrides" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.trust.manage"><OverridesWorkspace /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration/audit-logs" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.auditlogs.view"><AuditLogsWorkspace /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/impersonation-audit" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.impersonation.view"><ImpersonationAuditPage /></RbacProtectedRoute></CampusRoute>} />
                         <Route
                           path="/institutions"

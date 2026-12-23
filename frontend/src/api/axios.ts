@@ -2,6 +2,7 @@ import axios, { AxiosResponse, AxiosError } from 'axios'
 import toast from 'react-hot-toast'
 import { useAuthStore, isImpersonating } from '@/store/auth'
 import { isOutageFailure, reportApiFailure, reportApiSuccess } from '@/pages/status/outage-store'
+import { reportMaintenance } from '@/pages/status/maintenance-store'
 
 // Use environment variable for backend URL, fallback to relative path for development
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1'
@@ -321,7 +322,8 @@ api.interceptors.response.use(
     // Platform unreachable (network down, 502/503/504): after a few in a row the
     // SILEOS 503 page takes over and restores the app once /health answers.
     // Cancelled requests are not outages.
-    if (!axios.isCancel(error) && isOutageFailure(error.response?.status, !!error.response)) reportApiFailure()
+    if (reportMaintenance(error.response?.status, error.response?.data)) reportApiSuccess()
+    else if (!axios.isCancel(error) && isOutageFailure(error.response?.status, !!error.response)) reportApiFailure()
     else if (error.response) reportApiSuccess()
 
     // Production-grade error logging

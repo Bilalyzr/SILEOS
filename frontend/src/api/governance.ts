@@ -1,8 +1,8 @@
 /** Campus Superadmin governance client. Every route answers 403 to any other account. */
 import { api } from "./axios";
 import type {
-  AcademicPeriods, ActivityHistory, ActiveUserSession, ApiKeyRecord, PlatformInvoice, RolloverInput, AuditModule, BackupSnapshot, InstitutionProfile, IntegrationConfig, IntegrationInput,
-  ModuleFeatureFlag, ModuleKey, OverrideActionLog, OverrideInput, SecurityPolicy, Severity, SubscriptionPlan,
+  AcademicPeriods, ActivityHistory, AuditFilters, LookupHit, ActiveUserSession, ApiKeyRecord, PlatformInvoice, RolloverInput, BackupSnapshot, InstitutionProfile, IntegrationConfig, IntegrationInput,
+  ModuleFeatureFlag, ModuleKey, OverrideActionLog, OverrideInput, SecurityPolicy, SubscriptionPlan,
   SuperadminDashboard, SystemAuditLog, UsageSnapshot, WebhookSubscription,
 } from "@/types/governance";
 
@@ -12,14 +12,18 @@ const get = <T>(path: string, params?: object) => api.get<T>(path, { params }).t
 const post = <T>(path: string, body?: object, params?: object) => api.post<T>(path, body ?? {}, { params }).then((r) => r.data);
 const put = <T>(path: string, body: object, params?: object) => api.put<T>(path, body, { params }).then((r) => r.data);
 const del = <T>(path: string, params?: object) => api.delete<T>(path, { params }).then((r) => r.data);
+/** Empty filters are left out; the server rejects an empty date. */
+const clean = (params: object) => Object.fromEntries(Object.entries(params).filter(([, value]) => value !== "" && value !== undefined));
 const at = (institutionId?: number) => (institutionId ? { institutionId } : undefined);
 
 export const governanceApi = {
   dashboard: () => get<SuperadminDashboard>(`${SUPER}/dashboard`),
   overrides: () => get<OverrideActionLog[]>(`${SUPER}/overrides`),
   executeOverride: (body: OverrideInput) => post<OverrideActionLog>(`${SUPER}/overrides`, body),
-  auditLogs: (params: { module?: AuditModule; severity?: Severity; limit?: number; offset?: number } = {}) =>
-    get<{ total: number; items: SystemAuditLog[] }>(`${SUPER}/audit-logs`, params),
+  auditLogs: (params: AuditFilters & { limit?: number; offset?: number } = {}) =>
+    get<{ total: number; items: SystemAuditLog[] }>(`${SUPER}/audit-logs`, clean(params)),
+  auditExport: (params: AuditFilters) => api.get<Blob>(`${SUPER}/audit-logs/export`, { params: clean(params), responseType: "blob" }).then((r) => r.data),
+  lookup: (kind: "receipts" | "sheets" | "students", q: string) => get<LookupHit[]>(`${SUPER}/lookup/${kind}`, { q }),
   sessions: () => get<ActiveUserSession[]>(`${SUPER}/sessions`),
   revokeSession: (sessionId: string) => del<{ revokedUserId: number }>(`${SUPER}/sessions/${sessionId}`),
   setMaintenance: (body: { enabled: boolean; message: string; estimatedReturnAt?: string | null; reason: string }) =>
@@ -52,6 +56,9 @@ export const governanceApi = {
   saveInstitutionProfile: (body: Omit<InstitutionProfile, "institutionId">, id?: number) =>
     put<InstitutionProfile>(`${ADMIN}/institution-profile`, body, at(id)),
   backups: () => get<BackupSnapshot[]>(`${ADMIN}/backups`),
+  createBackup: () => post<BackupSnapshot>(`${ADMIN}/backups`),
+  downloadBackup: (snapshotId: number) => api.get<Blob>(`${ADMIN}/backups/${snapshotId}/download`, { responseType: "blob", timeout: 600_000 }).then((r) => r.data),
+  testWebhook: (webhookId: number, id?: number) => post<WebhookSubscription & { error: string | null }>(`${ADMIN}/webhooks/${webhookId}/test`, {}, at(id)),
   activity: (id?: number) => get<ActivityHistory>(`${ADMIN}/activity`, at(id)),
   billingHistory: (id?: number) => get<{ available: boolean; items: PlatformInvoice[] }>(`${ADMIN}/billing-history`, at(id)),
   academicPeriods: (id?: number) => get<AcademicPeriods>(`${ADMIN}/academic-periods`, at(id)),

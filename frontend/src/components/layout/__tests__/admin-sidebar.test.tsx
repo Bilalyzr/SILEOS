@@ -36,7 +36,7 @@ describe("admin sidebar", () => {
   it("gives the Superadmin everything the admin has, plus the Administration group", () => {
     const sg = groups("superadmin");
     for (const [name, items] of Object.entries(ADMIN_GROUPS)) expect(sg[name]).toEqual(items);
-    expect(sg.Administration).toEqual(["People & Access /administration/people-access", "Plan & Usage /administration/plan-usage", "Institution /administration/institution", "Trust & Integrations /administration/trust-integrations", "Audit Logs /administration/audit-logs"]);
+    expect(sg.Administration).toEqual(["People & Access /administration/people-access", "Plan & Usage /administration/plan-usage", "Institution /administration/institution", "Trust & Integrations /administration/trust-integrations", "Critical Overrides /administration/overrides", "Audit Logs /administration/audit-logs"]);
     expect(Object.keys(sg)).toEqual([...Object.keys(ADMIN_GROUPS), "Administration"]);
   });
   it("has no legacy Overview, Today, Daily campus or Campus dashboard entry for either admin role", () => {

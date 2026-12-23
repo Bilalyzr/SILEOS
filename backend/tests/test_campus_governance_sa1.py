@@ -28,7 +28,7 @@ def _routes():
         if path.startswith((SUPER, ADMIN)):
             for method in r.methods - {"HEAD", "OPTIONS"}:
                 url = path.replace("{module_key}", "FINANCE")
-                for name in ("target_user_id", "integration_id", "key_id", "webhook_id", "session_id", "user_id", "invite_id", "role", "kind", "period_id"):
+                for name in ("target_user_id", "integration_id", "key_id", "webhook_id", "session_id", "user_id", "invite_id", "role", "kind", "period_id", "snapshot_id"):
                     url = url.replace("{%s}" % name, "1")
                 out.append((method, url))
     return out
@@ -72,7 +72,7 @@ def test_superadmin_reads_everything_and_dashboard_is_numeric(client, world):
     assert client.post(f"{ADMIN}/backups", headers=h).status_code == 501  # never a fake snapshot
 
 
-def test_secrets_are_masked_encrypted_and_redacted(client, db, world):
+def test_secrets_are_masked_encrypted_and_redacted(client, db, world, monkeypatch):
     h = _h(client, world["users"]["super"])
     body = {"providerType": "SMTP_EMAIL", "providerName": "Mail", "isEnabled": True, "publicConfigJson": {"host": "smtp.x"}, "secret": "sup3r-s3cret-1234"}
     r = client.post(f"{ADMIN}/integrations", headers=h, json=body)
@@ -83,6 +83,9 @@ def test_secrets_are_masked_encrypted_and_redacted(client, db, world):
     assert "sup3r" not in client.get(f"{SUPER}/audit-logs", headers=h).text
     bad = client.post(f"{ADMIN}/integrations", headers=h, json={**body, "publicConfigJson": {"apiToken": "abc"}})
     assert bad.status_code == 422
+    from app.services import governance_outbound
+
+    monkeypatch.setattr(governance_outbound, "check", lambda *_a: None)  # no network in tests
     tested = client.post(f"{ADMIN}/integrations/{r.json()['id']}/test", headers=h).json()
     assert tested["lastTestStatus"] == "UNTESTED"  # never HEALTHY without calling the provider
 

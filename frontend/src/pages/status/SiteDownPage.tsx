@@ -15,6 +15,8 @@ export interface SiteDownPageProps {
   autoReconnect?: boolean;
   /** Crash screen only: the error text, so a screenshot is enough to diagnose it. */
   errorDetail?: string;
+  /** Maintenance only: the Super Admin's message and expected return. */
+  notice?: string;
 }
 
 const COPY = {
@@ -27,7 +29,7 @@ const COPY = {
  * SILEOS 503 and crash screen on the same cinematic scene as the 404. Each connection check sends a
  * ripple through the starlight; when the platform answers, the scene relights in emerald.
  */
-export function SiteDownPage({ mode = "outage", healthUrl = "/health", supportEmail = "support@sashainfinity.com", onRetry, autoReconnect = true, errorDetail }: SiteDownPageProps) {
+export function SiteDownPage({ mode = "outage", healthUrl = "/health", supportEmail = "support@sashainfinity.com", onRetry, autoReconnect = true, errorDetail, notice }: SiteDownPageProps) {
   const restore = onRetry ?? (() => window.location.reload());
   const crash = mode === "unexpected-error";
   const eng = useReconnect(healthUrl, autoReconnect && !crash, restore);
@@ -67,7 +69,7 @@ export function SiteDownPage({ mode = "outage", healthUrl = "/health", supportEm
       headline={eng.online ? "SILEOS is back online." : crash ? "This page hit a snag." : "SILEOS is taking a quick breather."}
       sub={eng.online ? "Welcome back. We're restoring where you left off." : copy.sub}
       srText={eng.online ? "Connection restored." : crash ? "This page could not be displayed." : "Status 503. SILEOS is temporarily unavailable."}
-      extra={extra}
+      extra={notice ? <><p className="cx-target" data-testid="sl-notice">{notice}</p>{extra}</> : extra}
       actions={<>
         {primary}
         <a className="cx-btn sec" href={`mailto:${supportEmail}?subject=SILEOS%20support`}>Contact SILEOS Support</a>

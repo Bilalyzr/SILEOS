@@ -12,7 +12,7 @@ from sqlalchemy import func
 from app.core import maintenance
 from app.core.security import revoke_all_user_sessions
 from app.models.campus_finance import PaymentReceipt
-from app.models.campus_governance import (GovApiKey, GovAuditLog, GovBackupSnapshot, GovDailyActivity, GovFeatureFlag, GovInstitutionExtra,
+from app.models.campus_governance import (GovApiKey, GovAuditLog, GovDailyActivity, GovFeatureFlag, GovInstitutionExtra,
                                           GovIntegration, GovOverrideLog, GovSecurityPolicy, GovSubscriptionPlan,
                                           GovUserSession, GovWebhook)
 from app.models.campus_exams import CampusExam, CampusExamPaper
@@ -172,21 +172,6 @@ def save_integration(db, user, data, integration_id=None, institution_id=None):
     return _integration(row)
 
 
-def test_integration(db, user, integration_id, institution_id=None):
-    """Checks that the integration is complete. It does not call the provider, so it never reports HEALTHY."""
-    inst = institution(db, institution_id)
-    row = _owned(db, GovIntegration, integration_id, inst, "Integration")
-    row.last_tested_at = now()
-    if not row.secret_encrypted:
-        row.last_test_status, row.last_test_error = "FAILED", "No secret is saved."
-    else:
-        row.last_test_status, row.last_test_error = "UNTESTED", "Settings are complete. A live connection test is not built yet."
-    record_audit_event(db, actor=user, module="SETTINGS", action="integration.tested", target_type="integration", target_id=row.id,
-                       target_label=row.provider_name, after={"status": row.last_test_status}, institution_id=inst.id)
-    db.commit()
-    return _integration(row)
-
-
 def delete_integration(db, user, integration_id, institution_id=None):
     inst = institution(db, institution_id)
     row = _owned(db, GovIntegration, integration_id, inst, "Integration")
@@ -282,6 +267,12 @@ def security_policy(db):
                                 "estimatedReturnAt": iso(row.estimated_return_at), "updatedBy": _name(db, row.updated_by)}}
 
 
+def _policy_fields(policy):
+    """Key names without "password", which the audit redactor would blank."""
+    return {"minimumLength": policy["minPasswordLength"], "specialCharacterRequired": policy["requireSpecialChar"],
+            "sessionTimeoutMinutes": policy["sessionTimeoutMinutes"], "failedSignInLimit": policy["maxFailedLogins"]}
+
+
 def save_security_policy(db, user, data):
     before = security_policy(db)
     row = _policy_row(db)
@@ -290,7 +281,7 @@ def save_security_policy(db, user, data):
     row.updated_by, row.updated_at = user.id, now()
     # "policy", not "password...": the redactor would blank the whole summary otherwise.
     record_audit_event(db, actor=user, module="SETTINGS", action="security_policy.updated", severity="WARNING", target_type="policy",
-                       target_id=1, target_label="Security policy", before={"policy": str(before)}, after={"policy": str(data.model_dump())})
+                       target_id=1, target_label="Security policy", before=_policy_fields(before), after=_policy_fields(data.model_dump()))
     db.commit()
     return security_policy(db)
 
@@ -386,17 +377,6 @@ def save_profile(db, user, data, institution_id=None):
                        target_id=inst.id, target_label=inst.name, before=before, after=profile(db, inst.id), institution_id=inst.id)
     db.commit()
     return profile(db, inst.id)
-
-
-def backups(db):
-    rows = db.query(GovBackupSnapshot).order_by(GovBackupSnapshot.id.desc()).limit(100).all()
-    return [{"id": r.id, "type": r.type, "sizeMb": r.size_mb, "status": r.status, "createdBy": _name(db, r.created_by),
-             "createdAt": iso(r.created_at), "downloadToken": r.download_token} for r in rows]
-
-
-def create_backup(db, user):
-    """No backup runner is connected to the app. Saying so is safer than recording a snapshot that does not exist."""
-    raise HTTPException(501, "Manual backups are not connected yet. Database backups are run on the server.")
 
 
 # ------------------------------------------------------------ high-privilege overrides
