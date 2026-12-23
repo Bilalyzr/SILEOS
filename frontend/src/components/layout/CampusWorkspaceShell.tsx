@@ -12,6 +12,7 @@
  * switcher (stripped from production builds). Preview swaps the rendered role
  * client-side — it never touches the session.
  */
+import { usePermissionsVersion } from "@/auth/rbac/usePermission";
 import * as React from "react";
 import { useLocation } from "react-router-dom";
 import { LayoutDashboard } from "lucide-react";
@@ -115,9 +116,11 @@ export function CampusWorkspaceShell({
   const [preview, setPreview] = React.useState<CampusRoleKey | null>(null);
   const effectiveRole = preview ?? role;
 
+  const limits = usePermissionsVersion();
   const can = React.useCallback(
     (p: PermissionKey) => hasPermission(effectiveRole, p),
-    [effectiveRole],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `limits` rebuilds the menu when saved role limits change
+    [effectiveRole, limits],
   );
 
   const nav = React.useMemo(

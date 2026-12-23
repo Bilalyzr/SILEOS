@@ -12,8 +12,6 @@ import { WorkspaceFrame, useWorkspace } from "./workspace-helpers";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { resourcesWorkspace, administrationWorkspace } from "@/api/campus-admin";
-import { ROLE_PERMISSIONS } from "@/config/permissions";
-import { CAMPUS_ROLE_LABELS } from "@/config/roles";
 
 function useAdminPage(permission: Parameters<ReturnType<typeof usePermission>["can"]>[0]) {
   const { role } = usePermission();
@@ -222,33 +220,6 @@ export function AdministrationTrustIntegrations() {
       <pre className="overflow-x-auto rounded-lg border border-ink-900/10 bg-white p-4 text-xs text-ink-700">
         {JSON.stringify(query.data ?? { message: "Loading…" }, null, 2)}
       </pre>
-    </WorkspaceFrame>
-  );
-}
-
-export function AdministrationRoleMatrix() {
-  const { role, ws, loading, permission } = useAdminPage("administration.rolematrix.manage");
-  const rows = Object.entries(ROLE_PERMISSIONS).map(([key, perms]) => ({
-    role: key,
-    label: (CAMPUS_ROLE_LABELS as Record<string, string>)[key] ?? key,
-    count: perms.length,
-    sample: perms.slice(0, 3).join(", "),
-  }));
-  void ws;
-  return (
-    <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
-      title="Role matrix" subtitle="The live permission matrix (Superadmin only).">
-      <DataTable<Row>
-        rows={rows} rowKey={(r) => String(r.role)}
-        searchKeys={["label"]}
-        searchPlaceholder="Search roles…"
-        emptyTitle="No roles"
-        columns={[
-          { key: "label", header: "Role" },
-          { key: "count", header: "Permission keys" },
-          { key: "sample", header: "Sample", render: (r) => <span className="font-mono text-xs">{String(r.sample)}</span> },
-        ] as DataTableColumn<Row>[]}
-      />
     </WorkspaceFrame>
   );
 }

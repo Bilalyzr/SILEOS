@@ -1,4 +1,5 @@
 import { lazyPage } from "@/components/routing/lazy-page";
+import { PermissionSync } from "@/auth/rbac/PermissionSync";
 import { StudentLiveProvider } from '@/components/live/StudentLiveClasses';
 import { AstraRouteTheme } from "@/components/design-system/AstraRouteTheme";
 import React from "react";
@@ -113,7 +114,7 @@ const ResourcesProcurement = lazyPage(() => import("@/pages/campus/ResourcesAdmi
 const AdministrationSettings = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationSettings })));
 const AdministrationPlanUsage = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationPlanUsage })));
 const AdministrationTrustIntegrations = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationTrustIntegrations })));
-const AdministrationRoleMatrix = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationRoleMatrix })));
+const PeopleAccessWorkspace = lazyPage(() => import("@/pages/administration/people-access/PeopleAccessWorkspace").then((m) => ({ default: m.PeopleAccessWorkspace })));
 const AdministrationAuditLogs = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.AdministrationAuditLogs })));
 const ImpersonationAuditPage = lazyPage(() => import("@/pages/campus/ImpersonationAudit").then((m) => ({ default: m.ImpersonationAudit })));
 const BusinessServicesPage = lazyPage(() => import("@/pages/business-services"));
@@ -836,6 +837,7 @@ function App() {
                     <AstraRouteTheme />
                     <ScrollToTop />
                     <PageViewTracker />
+                    <PermissionSync />
                     <RouteErrorBoundary>
                       <Routes>
                         {/* Auth Routes - No Layout */}
@@ -1509,7 +1511,8 @@ function App() {
                         <Route path="/administration/settings" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.campussettings.view"><AdministrationSettings /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/plan-usage" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.plan.manage"><AdministrationPlanUsage /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/trust-integrations" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.trust.manage"><AdministrationTrustIntegrations /></RbacProtectedRoute></CampusRoute>} />
-                        <Route path="/administration/role-matrix" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.rolematrix.manage"><AdministrationRoleMatrix /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration/people-access" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.rolematrix.manage"><PeopleAccessWorkspace /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration/role-matrix" element={<Navigate to="/administration/people-access?tab=roles" replace />} />
                         <Route path="/administration/audit-logs" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.auditlogs.view"><AdministrationAuditLogs /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/impersonation-audit" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.impersonation.view"><ImpersonationAuditPage /></RbacProtectedRoute></CampusRoute>} />
                         <Route

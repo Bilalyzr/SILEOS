@@ -1,8 +1,9 @@
 """Request and response shapes for Campus Superadmin governance. Mirrored in frontend types/governance.ts."""
+import re
 from datetime import date, datetime
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 MODULE_KEYS = ("ADMISSIONS", "HOSTEL", "TRANSPORT", "FINANCE", "EXAMS", "LIBRARY", "ONLINE_PAYMENTS", "NOTICES")
 Tier = Literal["STARTER", "GROWTH", "ENTERPRISE"]
@@ -122,3 +123,36 @@ class OverrideIn(BaseModel):
         if self.overrideType == "MAINTENANCE_TOGGLE" and self.enabled is None:
             raise ValueError("enabled is required for a maintenance toggle.")
         return self
+
+
+RoleKey = Literal["superadmin", "admin", "camp_teacher", "camp_student", "finance", "hostel", "manager"]
+
+
+class RoleChangeIn(BaseModel):
+    role: RoleKey
+    institutionId: Optional[int] = Field(default=None, gt=0)  # needed when the account has no campus membership
+
+
+class AccountStatusIn(BaseModel):
+    status: Literal["active", "suspended"]
+
+
+class RevokedPermissionsIn(BaseModel):
+    revoked: list[str] = Field(max_length=600)
+
+    @field_validator("revoked")
+    @classmethod
+    def keys(cls, value):
+        for key in value:
+            if not re.fullmatch(r"[a-z_]+\.[a-z_]+\.[a-z_]+", key):
+                raise ValueError(f"'{key}' is not a permission key.")
+        return sorted(set(value))
+
+
+class ProvisionIn(BaseModel):
+    fullName: str = Field(min_length=2, max_length=100)
+    email: EmailStr
+    role: Literal["admin", "manager", "teacher", "student", "finance", "warden"]
+    institutionId: int = Field(gt=0)
+    department: str = Field(default="", max_length=100)
+    mode: Literal["ACCOUNT", "INVITE"] = "ACCOUNT"

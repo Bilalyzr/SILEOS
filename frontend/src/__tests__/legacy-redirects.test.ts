@@ -18,6 +18,7 @@ const routePaths = new Set([...app.matchAll(/path="([^"]+)"/g)].map((m) => m[1])
 
 /** A target exists when a route has that exact path, or a parameterised one matches it. */
 function targetExists(to: string): boolean {
+  to = to.split("?")[0]; // a query (e.g. ?tab=roles) does not change which route matches
   if (routePaths.has(to)) return true;
   return [...routePaths].some((pattern) => {
     if (!pattern.includes(":")) return false;

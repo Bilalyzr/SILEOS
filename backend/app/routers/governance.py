@@ -12,8 +12,9 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.governance_roles import is_superadmin_role
 from app.schemas.campus_governance import (ApiKeyIn, FeatureFlagIn, InstitutionProfileIn, IntegrationIn, MaintenanceIn, OverrideIn,
-                                           PlanIn, SecurityPolicyIn, WebhookIn)
-from app.services import governance, governance_dashboard
+                                           PlanIn, SecurityPolicyIn, WebhookIn, AccountStatusIn, ProvisionIn,
+                                           RevokedPermissionsIn, RoleChangeIn)
+from app.services import governance, governance_dashboard, people_access
 from app.services.auth_service import AuthService
 
 
@@ -64,6 +65,11 @@ def sessions(request: Request, db: Session = Db):
 @superadmin.delete("/sessions/{session_id}")
 def revoke_session(session_id: str, request: Request, db: Session = Db, user=Actor):
     return governance.revoke_session(db, user, session_id, _sid(request))
+
+
+@superadmin.post("/sessions/revoke-all")
+def revoke_all_sessions(db: Session = Db, user=Actor):
+    return people_access.force_logout_all(db, user)
 
 
 @superadmin.put("/maintenance")
@@ -185,3 +191,81 @@ def backups(db: Session = Db):
 @administration.post("/backups", status_code=201)
 def create_backup(db: Session = Db, user=Actor):
     return governance.create_backup(db, user)
+
+
+# ------------------------------------------------------------ /administration/people-access
+PA = "/people-access"
+
+
+@administration.get(PA + "/institutions")
+def pa_institutions(db: Session = Db):
+    return people_access.institutions(db)
+
+
+@administration.get(PA + "/accounts")
+def pa_accounts(db: Session = Db):
+    return people_access.accounts(db)
+
+
+@administration.post(PA + "/accounts", status_code=201)
+def pa_provision(data: ProvisionIn, db: Session = Db, user=Actor):
+    return people_access.provision(db, user, data)
+
+
+@administration.post(PA + "/accounts/{user_id}/role")
+def pa_role(user_id: int, data: RoleChangeIn, db: Session = Db, user=Actor):
+    return people_access.change_role(db, user, user_id, data)
+
+
+@administration.post(PA + "/accounts/{user_id}/status")
+def pa_status(user_id: int, data: AccountStatusIn, db: Session = Db, user=Actor):
+    return people_access.set_status(db, user, user_id, data.status)
+
+
+@administration.post(PA + "/accounts/{user_id}/logout")
+def pa_logout(user_id: int, db: Session = Db, user=Actor):
+    return people_access.force_logout(db, user, user_id)
+
+
+@administration.get(PA + "/permissions")
+def pa_permissions(db: Session = Db):
+    return people_access.role_permissions(db)
+
+
+@administration.put(PA + "/permissions/{role}")
+def pa_save_permissions(role: str, data: RevokedPermissionsIn, db: Session = Db, user=Actor):
+    return people_access.save_role_permissions(db, user, role, data.revoked)
+
+
+@administration.delete(PA + "/permissions/{role}")
+def pa_reset_permissions(role: str, db: Session = Db, user=Actor):
+    return people_access.save_role_permissions(db, user, role, [])
+
+
+@administration.get(PA + "/invitations")
+def pa_invitations(db: Session = Db):
+    return people_access.invitations(db)
+
+
+@administration.post(PA + "/invitations/{invite_id}/resend")
+def pa_resend(invite_id: int, db: Session = Db, user=Actor):
+    return people_access.resend_invitation(db, user, invite_id)
+
+
+@administration.delete(PA + "/invitations/{invite_id}")
+def pa_revoke(invite_id: int, db: Session = Db, user=Actor):
+    return people_access.revoke_invitation(db, user, invite_id)
+
+
+@administration.get(PA + "/audit")
+def pa_audit(db: Session = Db):
+    return people_access.audit(db)
+
+
+# ------------------------------------------------------------ any signed-in account
+access = APIRouter()
+
+
+@access.get("/my-permissions")
+def my_permissions(db: Session = Db, user=Depends(AuthService.get_current_active_user)):
+    return people_access.my_permissions(db, user)

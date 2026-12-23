@@ -49,7 +49,7 @@ def record_audit_event(db, *, module, action, actor=None, severity="INFO", targe
 
 
 _PREFIX_MODULE = (
-    ("member.", "RBAC"), ("invite", "RBAC"), ("campus_account", "RBAC"), ("finance.", "FINANCE"), ("fees.", "FINANCE"), ("exam", "EXAMS"),
+    ("member.", "RBAC"), ("invite", "RBAC"), ("invitation", "RBAC"), ("campus_account", "RBAC"), ("finance.", "FINANCE"), ("fees.", "FINANCE"), ("exam", "EXAMS"),
     ("admin.condonation", "EXAMS"), ("hostel", "HOSTEL"), ("transport", "TRANSPORT"), ("admission", "ADMISSIONS"), ("settings", "SETTINGS"),
 )
 _SENSITIVE = ("reversed", "void", "unlock", "condonation", "member.", "published", "deleted", "removed")

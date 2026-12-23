@@ -412,9 +412,33 @@ export const ROLE_PERMISSIONS: Record<CampusRoleKey, readonly PermissionKey[]> =
   manager: MANAGER,
 };
 
+// ---------------------------------------------------------------------------
+// Saved limits (People & Access > Roles). They can only switch a default permission OFF.
+// ---------------------------------------------------------------------------
+
+const revoked: Partial<Record<CampusRoleKey, ReadonlySet<string>>> = {};
+const listeners = new Set<() => void>();
+let version = 0;
+
+export const setRevokedPermissions = (role: CampusRoleKey, keys: readonly string[]): void => {
+  if (role === "superadmin") return; // protected
+  revoked[role] = new Set(keys);
+  version += 1;
+  listeners.forEach((listener) => listener());
+};
+export const subscribePermissions = (listener: () => void) => {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+};
+export const permissionsVersion = (): number => version;
+
+const isRevoked = (role: CampusRoleKey, key: string): boolean => revoked[role]?.has(key) ?? false;
+const grantsFor = (role: CampusRoleKey): readonly PermissionKey[] =>
+  (ROLE_PERMISSIONS[role] ?? []).filter((key) => !isRevoked(role, key));
+
 /** True when the role holds the exact permission key. */
 export const hasPermission = (role: CampusRoleKey, key: PermissionKey): boolean =>
-  ROLE_PERMISSIONS[role]?.includes(key) ?? false;
+  grantsFor(role).includes(key);
 
 /** True when the role holds EVERY key in the list (empty list = true). */
 export const hasEveryPermission = (role: CampusRoleKey, keys: readonly PermissionKey[]): boolean =>
@@ -475,7 +499,7 @@ export const hasHierarchicalPermission = (
   role: CampusRoleKey,
   key: string,
 ): boolean => {
-  const grants = ROLE_PERMISSIONS[role] ?? [];
+  const grants = grantsFor(role);
   const segments = key.split(".");
   if (segments.length === 1) {
     return grants.some((g) => g.startsWith(`${segments[0]}.`));
@@ -483,6 +507,7 @@ export const hasHierarchicalPermission = (
   if (segments.length === 2) {
     return grants.some((g) => g.startsWith(`${segments[0]}.${segments[1]}.`));
   }
+  if (isRevoked(role, key)) return false; // switched off stays off, even if a stronger action is on
   if (grants.includes(key as PermissionKey)) return true;
   // same page, stronger action implies the weaker one
   const [module, page, action] = segments;

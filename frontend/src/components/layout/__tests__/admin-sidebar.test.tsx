@@ -36,7 +36,7 @@ describe("admin sidebar", () => {
   it("gives the Superadmin everything the admin has, plus the Administration group", () => {
     const sg = groups("superadmin");
     for (const [name, items] of Object.entries(ADMIN_GROUPS)) expect(sg[name]).toEqual(items);
-    expect(sg.Administration).toEqual(["People & Access /administration/role-matrix", "Plan & Usage /administration/plan-usage", "Trust & Integrations /administration/trust-integrations", "Audit Logs /administration/audit-logs"]);
+    expect(sg.Administration).toEqual(["People & Access /administration/people-access", "Plan & Usage /administration/plan-usage", "Trust & Integrations /administration/trust-integrations", "Audit Logs /administration/audit-logs"]);
     expect(Object.keys(sg)).toEqual([...Object.keys(ADMIN_GROUPS), "Administration"]);
   });
   it("has no legacy Overview, Today, Daily campus or Campus dashboard entry for either admin role", () => {
@@ -67,7 +67,7 @@ describe("7-role isolation", () => {
     </Routes></MemoryRouter>,
   );
   const SUPERADMIN_PAGES: [string, PermissionKey][] = [
-    ["/administration/role-matrix", "administration.rolematrix.manage"], ["/administration/plan-usage", "administration.plan.manage"],
+    ["/administration/people-access", "administration.rolematrix.manage"], ["/administration/plan-usage", "administration.plan.manage"],
     ["/administration/trust-integrations", "administration.trust.manage"], ["/administration/audit-logs", "administration.auditlogs.view"],
   ];
   it.each(ROLES)("%s: the Superadmin-only pages open only for the Superadmin (403 panel otherwise)", async (role) => {

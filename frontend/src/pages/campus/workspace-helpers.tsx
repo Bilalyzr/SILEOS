@@ -3,6 +3,7 @@
  * resolution, the role shell and a typed page factory for sub-pages whose
  * backend is still pending (TODO(api) adapters).
  */
+import { usePermissionsVersion } from "@/auth/rbac/usePermission";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { InfinityTrace } from "@/components/loading/InfinityTrace";
@@ -111,6 +112,7 @@ export function ModuleDashboardFrame({
   subtitle?: string;
   children: React.ReactNode;
 }) {
+  usePermissionsVersion();
   if (loading || !ws) return <InfinityTrace label={`Opening ${title}`} fullscreen />;
   if (!hasPermission(role, permission)) {
     return <AccessDenied permission={permission} />;

@@ -5,6 +5,7 @@
  * of the seven Campus role keys (config/roles.ts) and answers permission
  * questions from the Phase 1 matrix (config/permissions.ts).
  */
+import { useSyncExternalStore } from "react";
 import { useAuthStore } from "@/store/auth";
 import {
   DEFAULT_LANDING_ROUTE,
@@ -14,6 +15,8 @@ import {
 import {
   hasAnyPermission,
   hasHierarchicalPermission,
+  permissionsVersion,
+  subscribePermissions,
   type PermissionKey,
 } from "@/config/permissions";
 
@@ -40,8 +43,13 @@ export interface UsePermissionResult {
   getDefaultRoute: () => string;
 }
 
+/** Re-renders the caller when the saved role limits arrive or change. */
+export const usePermissionsVersion = (): number =>
+  useSyncExternalStore(subscribePermissions, permissionsVersion, permissionsVersion);
+
 export function usePermission(): UsePermissionResult {
   const role = useAuthStore((s) => normalizeCampusRole(s.user?.role));
+  usePermissionsVersion();
 
   return {
     role,

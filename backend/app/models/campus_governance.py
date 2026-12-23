@@ -154,6 +154,15 @@ class GovBackupSnapshot(Base):
     download_token = Column(String(64), nullable=True)
 
 
+class GovRolePermission(Base):
+    """Permissions switched OFF for a role. The defaults live in code; this can only take away."""
+    __tablename__ = "gov_role_permissions"
+    role_key = Column(String(20), primary_key=True)
+    revoked = Column(JSON, nullable=False, default=list)
+    updated_by = Column(Integer, nullable=True)
+    updated_at = Column(DateTime(timezone=True), server_default=_now())
+
+
 # ------------------------------------------------------------ append-only audit
 def _refuse(*_args):
     raise RuntimeError("The system audit log is append only.")
