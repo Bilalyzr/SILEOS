@@ -146,6 +146,12 @@ def scope(db, institution_id, user, roles=None, lock=False):
     return institution, member
 
 
+def require_staff_record(member):
+    """The Superadmin acts on a campus without being its staff, so "my own" records have nobody to belong to."""
+    if member.id is None:
+        raise HTTPException(403, "This belongs to a staff member's own record, and the Superadmin has none on this campus.")
+
+
 def audit(db, institution_id, user, action, detail):
     db.add(
         InstitutionAudit(

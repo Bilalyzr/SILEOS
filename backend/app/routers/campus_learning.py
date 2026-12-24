@@ -237,6 +237,7 @@ def complete(
         )
     if not db.query(CampusLesson).filter_by(id=lesson_id, course_id=row.id).first():
         raise HTTPException(404, "Lesson not found.")
+    svc.require_staff_record(actor)  # progress is kept per member
     progress = (
         db.query(CampusLessonProgress)
         .filter_by(lesson_id=lesson_id, member_id=actor.id)

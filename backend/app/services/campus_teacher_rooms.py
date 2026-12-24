@@ -80,6 +80,7 @@ def check(db: Session, institution_id: int, user, room_id: int, starts_at, ends_
 
 def book(db: Session, institution_id: int, user, data: dict) -> dict:
     institution, member = institution_svc.scope(db, institution_id, user, institution_svc.STAFF, lock=True)  # lock serialises overlap checks
+    institution_svc.require_staff_record(member)
     room = _room(db, institution, data["room_id"])
     s, e = _check_window(data["starts_at"], data["ends_at"])
     if conflicts(db, room.id, s, e):

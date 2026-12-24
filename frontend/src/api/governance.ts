@@ -22,7 +22,7 @@ export const governanceApi = {
   executeOverride: (body: OverrideInput) => post<OverrideActionLog>(`${SUPER}/overrides`, body),
   auditLogs: (params: AuditFilters & { limit?: number; offset?: number } = {}) =>
     get<{ total: number; items: SystemAuditLog[] }>(`${SUPER}/audit-logs`, clean(params)),
-  auditExport: (params: AuditFilters) => api.get<Blob>(`${SUPER}/audit-logs/export`, { params: clean(params), responseType: "blob" }).then((r) => r.data),
+  auditExport: (params: AuditFilters, format: "csv" | "json" = "csv") => api.get<Blob>(`${SUPER}/audit-logs/export`, { params: { ...clean(params), format }, responseType: "blob" }).then((r) => r.data),
   lookup: (kind: "receipts" | "sheets" | "students", q: string) => get<LookupHit[]>(`${SUPER}/lookup/${kind}`, { q }),
   sessions: () => get<ActiveUserSession[]>(`${SUPER}/sessions`),
   revokeSession: (sessionId: string) => del<{ revokedUserId: number }>(`${SUPER}/sessions/${sessionId}`),

@@ -27,6 +27,7 @@ import {
   readable,
 } from "./CampusOsPrimitives";
 import { isManager } from "@/utils/campus-roles";
+import { useAuthStore } from "@/store/auth";
 
 const LEAVE_TONE: Record<LeaveStatus, "warning" | "success" | "danger" | "neutral"> = {
   pending: "warning",
@@ -47,9 +48,11 @@ const TAB_DEFAULTS = { tab: "mine", lstatus: "", sstatus: "", q: "" };
 export function CampusStaff({ data }: { data: InstitutionOverview }) {
   const { institution: inst } = data;
   const manager = isManager(inst.role);
+  // The Superadmin oversees leave but is not campus staff, so has none of their own.
+  const platform = useAuthStore((s) => s.user?.role) === "camp_superadmin";
   // The tab is in the URL, so a link from the dashboard can open Approvals directly.
   const nav = useUrlFilters(TAB_DEFAULTS);
-  const tab = (TABS.find((key) => key === nav.values.tab) ?? "mine") as Tab;
+  const tab = (TABS.find((key) => key === nav.values.tab && !(platform && key === "mine")) ?? (platform ? "approvals" : "mine")) as Tab;
   // Each tab has its own filters, so moving between tabs starts them clean.
   const setTab = (key: Tab) => nav.set({ tab: key, lstatus: "", sstatus: "", q: "" });
   const queryClient = useQueryClient();
@@ -74,7 +77,7 @@ export function CampusStaff({ data }: { data: InstitutionOverview }) {
       />
       <div className="campus-tabs" role="tablist">
         {tabs
-          .filter((t) => !t.manager || manager)
+          .filter((t) => (!t.manager || manager) && !(platform && t.key === "mine"))
           .map((t) => (
             <button key={t.key} role="tab" type="button" aria-selected={tab === t.key} className="campus-chip" onClick={() => setTab(t.key)}>
               {t.label}

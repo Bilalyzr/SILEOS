@@ -32,8 +32,8 @@ export function AuditLogsWorkspace() {
   const logs = useQuery({ queryKey: ["gov", "audit", filters], queryFn: () => governanceApi.auditLogs({ ...filters, limit: PAGE }) });
   const total = logs.data?.total ?? 0;
 
-  const exportCsv = async () => {
-    try { saveBlob(await governanceApi.auditExport(filters), "audit-log.csv"); }
+  const exportAs = async (format: "csv" | "json") => {
+    try { saveBlob(await governanceApi.auditExport(filters, format), `audit-log.${format}`); }
     catch (error) { toast.error(errorText(error, "The export failed.")); }
   };
 
@@ -43,7 +43,8 @@ export function AuditLogsWorkspace() {
         <AuditToolbar value={filters} onChange={setFilters} />
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-600">
           <span>{total > PAGE ? `Showing the newest ${PAGE} of ${total}. Export holds up to 20,000.` : `${total} entries`}</span>
-          <Button type="button" variant="outline" onClick={() => void exportCsv()}>Export CSV</Button>
+          <Button type="button" variant="outline" onClick={() => void exportAs("csv")}>Export CSV</Button>
+          <Button type="button" variant="outline" onClick={() => void exportAs("json")}>Export JSON</Button>
         </div>
         {logs.isError ? <p role="alert" className="text-sm text-red-600">{errorText(logs.error, "The audit log could not be loaded.")}</p> : (
           <DataTable<SystemAuditLog> rows={logs.data?.items ?? []} columns={COLUMNS} loading={logs.isLoading} rowKey={(r) => r.id}

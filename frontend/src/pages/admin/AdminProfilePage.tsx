@@ -1,5 +1,7 @@
 /** /profile for a Campus admin, owner or Superadmin: identity, details, password, notifications, sign out. */
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { TwoFactorSection } from "@/components/dashboard/two-factor-section";
 import { usePermission } from "@/auth/rbac/usePermission";
 import { CampusOsError } from "@/components/institutions/CampusOsPrimitives";
 import { campusOps } from "@/api/campus-admin-ops";
@@ -26,6 +28,12 @@ function Body({ institutionId }: { institutionId: number }) {
         <NotificationsCard institutionId={institutionId} p={p} />
         <SessionCard />
         {p.superadmin ? <MySessionsCard /> : null}
+        {p.superadmin ? <TwoFactorSection /> : null}
+        {p.superadmin ? (
+          <p className="text-sm text-ink-600 lg:col-span-2">
+            Session revocations and other security actions are recorded in <Link className="font-medium underline" to="/administration/audit-logs">System Audit Logs</Link>.
+          </p>
+        ) : null}
       </div>
     </div>
   );

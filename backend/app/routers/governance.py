@@ -8,7 +8,7 @@ from datetime import date
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -63,7 +63,11 @@ def audit_logs(module: Optional[str] = None, severity: Optional[str] = None, lim
 
 @superadmin.get("/audit-logs/export")
 def audit_export(module: Optional[str] = None, severity: Optional[str] = None, q: str = Query(default="", max_length=80),
-                 start: Optional[date] = None, end: Optional[date] = None, db: Session = Db):
+                 start: Optional[date] = None, end: Optional[date] = None,
+                 fmt: Literal["csv", "json"] = Query("csv", alias="format"), db: Session = Db):
+    if fmt == "json":
+        rows = governance_lookups.audit_json(db, q=q, module=module, severity=severity, start=start, end=end)
+        return JSONResponse(rows, headers={"Content-Disposition": 'attachment; filename="audit-log.json"'})
     text = governance_lookups.audit_csv(db, q=q, module=module, severity=severity, start=start, end=end)
     return Response(text, media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="audit-log.csv"'})
 

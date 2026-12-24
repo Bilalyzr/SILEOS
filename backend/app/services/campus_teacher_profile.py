@@ -43,6 +43,7 @@ def _profile_row(db, institution, member) -> CampusStaffProfile:
 
 def profile(db: Session, institution_id: int, user) -> dict:
     institution, member = scope(db, institution_id, user)
+    institution_svc.require_staff_record(member)
     row = _profile_row(db, institution, member)
     account = db.get(User, member.user_id)
     ids = batch_ids_for(db, institution, member)
@@ -65,6 +66,7 @@ def profile(db: Session, institution_id: int, user) -> dict:
 
 def update_profile(db: Session, institution_id: int, user, data: dict) -> dict:
     institution, member = scope(db, institution_id, user)
+    institution_svc.require_staff_record(member)
     row = _profile_row(db, institution, member)
     if data.get("phone") is not None:
         phone = data["phone"].strip()
@@ -86,6 +88,7 @@ def update_profile(db: Session, institution_id: int, user, data: dict) -> dict:
 def leave_slots(db: Session, institution_id: int, user, starts_on, ends_on) -> List[dict]:
     """Classes the teacher would miss in the range, each with the colleagues free to cover it."""
     institution, member = scope(db, institution_id, user)
+    institution_svc.require_staff_record(member)
     if ends_on < starts_on or (ends_on - starts_on).days >= 60:
         raise HTTPException(422, "Choose a valid date range of at most 60 days.")
     teachers = (db.query(InstitutionMember, User).join(User, User.id == InstitutionMember.user_id)
@@ -103,6 +106,7 @@ def leave_slots(db: Session, institution_id: int, user, starts_on, ends_on) -> L
 
 def apply_leave(db: Session, institution_id: int, user, data, handovers: List[dict]) -> dict:
     institution, member = scope(db, institution_id, user)
+    institution_svc.require_staff_record(member)
     slots = {s["event_id"]: s for s in leave_slots(db, institution_id, user, data.starts_on, data.ends_on)}
     picks = {}
     for h in handovers:

@@ -23,7 +23,7 @@ import SettingsDesk from "../SettingsDesk";
 import { ProfileEntry } from "@/components/routing/profile-entry";
 
 configure({ asyncUtilTimeout: 5000 }); // lazy chunks and a busy machine need more than the 1s default
-const as = (role: string) => useAuthStore.setState({ user: { id: 1, role } as never, isAuthenticated: true, isLoading: false, hasResolvedAuth: true } as never);
+const as = (role: string) => useAuthStore.setState({ user: { id: 1, role, display_name: "Asha Rao" } as never, isAuthenticated: true, isLoading: false, hasResolvedAuth: true } as never);
 const wrap = (node: React.ReactNode, path = "/") => render(<MemoryRouter initialEntries={[path]}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider></MemoryRouter>);
 const tab = async (name: RegExp) => fireEvent.mouseDown(await screen.findByRole("tab", { name }), { button: 0 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -193,6 +193,8 @@ describe("/administration/desk and /profile", () => {
     expect((await screen.findByTestId("role-badge")).textContent).toBe("Superadmin");
     expect(screen.getByTestId("jurisdiction-badge").textContent).toBe("All campuses");
     expect(screen.queryAllByRole("switch")).toHaveLength(0);
+    expect(screen.getByRole("link", { name: "System Audit Logs" })).toBeTruthy();
+    expect(screen.getAllByText(/two-factor authentication/i).length).toBeGreaterThan(0);
   });
 
   it("leaves other roles on the shared account page", async () => {

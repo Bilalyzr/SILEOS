@@ -346,7 +346,7 @@ def announcement_read(
         .filter_by(announcement_id=row.id, member_id=actor.id)
         .first()
     )
-    if not marker:
+    if not marker and actor.id is not None:  # the Superadmin has no staff record to keep read marks on
         db.add(CampusNoticeRead(announcement_id=row.id, member_id=actor.id))
         institution_svc.save(db)
     return pilot_svc.announcement_dict(db, row, actor)

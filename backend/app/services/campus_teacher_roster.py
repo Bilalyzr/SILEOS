@@ -258,6 +258,7 @@ def list_interventions(db: Session, institution_id: int, user, status: Optional[
 
 def create_intervention(db: Session, institution_id: int, user, data: dict) -> dict:
     institution, member = scope(db, institution_id, user)
+    institution_svc.require_staff_record(member)  # the mentor of record
     bid = require_student(db, institution, member, data["student_member_id"])
     row = CampusIntervention(institution_id=institution.id, student_member_id=data["student_member_id"], mentor_member_id=member.id,
                              batch_id=bid, trigger_reason=data["trigger_reason"].strip(), notes=data["notes"].strip(),

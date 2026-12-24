@@ -25,6 +25,7 @@ vi.mock("@/api/campus-exams", () => ({ openBlob: vi.fn() }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
 import { CampusStaff } from "../CampusStaff";
+import { useAuthStore } from "@/store/auth";
 
 const pending = {
   id: 4, member_id: 2, member_name: "Ravi", type_id: 1, type_code: "CL", type_name: "Casual leave",
@@ -62,6 +63,15 @@ beforeEach(() => {
 });
 
 describe("campus staff", () => {
+  it("opens on approvals for the Superadmin, who has no leave of their own", async () => {
+    useAuthStore.setState({ user: { id: 1, role: "camp_superadmin" } } as never);
+    mount("owner");
+    expect((await screen.findByRole("tab", { name: "Approvals" })).getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("tab", { name: "My leave" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Apply for leave" })).toBeNull();
+    useAuthStore.setState({ user: null } as never);
+  });
+
   it("lets a teacher apply for leave and hides approvals", async () => {
     mount("teacher");
     await screen.findByText("Casual leave: 10 of 12 left");

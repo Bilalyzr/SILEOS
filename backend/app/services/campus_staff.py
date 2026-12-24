@@ -240,6 +240,7 @@ def list_leave(db, institution_id, user, status=None, member_id=None, limit=200)
 
 def create_leave(db, institution_id, user, data):
     institution, actor = institution_svc.scope(db, institution_id, user, institution_svc.STAFF, lock=True)
+    institution_svc.require_staff_record(actor)
     leave_type = _type(db, institution, data.type_id)
     overlap = (
         db.query(CampusLeaveRequest)

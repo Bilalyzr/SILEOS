@@ -147,7 +147,7 @@ class CampusHostelComplaint(Base):
     priority = Column(String(10), nullable=False, default="medium")
     room_id = Column(Integer, ForeignKey("campus_hostel_rooms.id"), nullable=True)
     bed_id = Column(Integer, nullable=True)
-    raised_by_member_id = Column(Integer, ForeignKey("institution_members.id"), nullable=False)
+    raised_by_member_id = Column(Integer, ForeignKey("institution_members.id"), nullable=True)  # empty: raised by the Superadmin
     assigned_to_member_id = Column(Integer, ForeignKey("institution_members.id"), nullable=True)
     status = Column(String(20), nullable=False, default="open", index=True)
     sla_due_at = Column(DateTime(timezone=True), nullable=False)

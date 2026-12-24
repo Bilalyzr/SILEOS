@@ -3,6 +3,7 @@ import csv
 import io
 from datetime import date, datetime, time, timedelta, timezone
 
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy import or_
 
 from app.models.campus_exams import CampusExam, CampusExamPaper
@@ -78,6 +79,10 @@ def audit_page(db, limit, offset, **filters):
 def _cell(value):
     text = "" if value is None else str(value)
     return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text  # spreadsheets must not run it
+
+
+def audit_json(db, **filters):
+    return jsonable_encoder([governance.audit_dict(row) for row in audit_query(db, **filters).limit(20_000)])
 
 
 def audit_csv(db, **filters):

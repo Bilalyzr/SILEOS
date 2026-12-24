@@ -51,7 +51,7 @@ def complaint_dict(db, row):
         "bed_id": row.bed_id,
         "blocks_bed": bool(row.blocks_bed),
         "raised_by": row.raised_by_member_id,
-        "raised_by_name": _member_name(db, row.raised_by_member_id),
+        "raised_by_name": _member_name(db, row.raised_by_member_id) if row.raised_by_member_id else "Superadmin",
         "assigned_to": row.assigned_to_member_id,
         "assigned_to_name": _member_name(db, row.assigned_to_member_id) if row.assigned_to_member_id else None,
         "status": row.status,
