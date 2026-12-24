@@ -5,9 +5,10 @@ the primary admin SILEOS connected. The per-role limits they set apply to their 
 """
 from fastapi import HTTPException
 
-from app.models.campus_governance import GovSubscriptionPlan
+from app.models.campus_governance import GovSubscriptionPlan, GovUserSession
 from app.models.campus_subscription import GovCampusRolePermission
 from app.models.institution import InstitutionInvite, InstitutionMember
+from app.services import governance
 from app.services import people_access as pa
 from app.services.governance_audit import record_audit_event
 
@@ -135,3 +136,24 @@ def save_role_permissions(db, campus, key, revoked):
                        target_id=key, target_label=key, before={"off": before}, after={"off": row.revoked}, institution_id=campus.institution_id)
     db.commit()
     return {"role": key, "revoked": role_permissions(db, campus)[key]}
+
+
+def sessions(db, campus, current_session_id):
+    """Who is signed in now: the accounts this campus alone owns, never a Superadmin."""
+    rows = governance.sessions(db, current_session_id)
+    if campus.platform:
+        return rows
+    mine, elsewhere = set(), set()
+    for user_id, institution_id in db.query(InstitutionMember.user_id, InstitutionMember.institution_id):
+        (mine if institution_id == campus.institution_id else elsewhere).add(user_id)
+    own = mine - elsewhere
+    return [r for r in rows if r["userId"] in own and pa.role_key(r["role"]) != "superadmin"]
+
+
+def revoke_session(db, campus, session_id, current_session_id):
+    if not campus.platform:
+        row = db.get(GovUserSession, session_id)
+        if not row:
+            raise HTTPException(404, "Session not found.")
+        guard(db, campus, row.user_id)
+    return governance.revoke_session(db, campus.user, session_id, current_session_id)

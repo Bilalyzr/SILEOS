@@ -197,3 +197,39 @@ def test_a_campus_admin_cannot_buy_their_way_to_another_plan(client, db, world):
     r = client.post(f"/api/v1/institutions/{w['inst'].id}/billing/subscribe", headers=_h(client, w["users"]["owner"]),
                     json={"plan": "enterprise", "expected_plan_id": "plan_x"})
     assert r.status_code == 403 and "SILEOS sets your plan" in r.json()["detail"], r.text
+
+
+@pytest.mark.parametrize("who", ["owner", "admin"])
+def test_every_admin_screen_can_read_what_it_shows(client, world, who):
+    """One address per admin screen and tab: a screen that 403s for its own user is a missing access."""
+    h = _h(client, world["users"][who])
+    pa = "people-access"
+    for path in ("plan", "usage", "seats", "feature-flags", "subscription-invoices", "integrations", "api-keys", "webhooks", "institution-profile",
+                 "academic-periods", "activity", "sessions", "audit-logs", "audit-logs/export", "overrides", "lookup/receipts?q=RC",
+                 f"{pa}/institutions", f"{pa}/accounts", f"{pa}/permissions", f"{pa}/invitations", f"{pa}/audit"):
+        r = client.get(f"{A}/{path}", headers=h)
+        assert r.status_code == 200, f"{who} {path} {r.status_code} {r.text[:200]}"
+
+
+def test_admin_sessions_and_invoices_stay_on_their_campus(client, world, other):
+    w = world
+    iid = w["inst"].id
+    boss, owner = _h(client, w["users"]["admin"]), _h(client, w["users"]["super"])
+    for user in (w["users"]["teacher"], other["admin"]):
+        client.get("/api/v1/access/my-permissions", headers=_h(client, user))
+    rows = client.get(f"{A}/sessions", headers=boss).json()
+    ids = {r["userId"] for r in rows}
+    assert w["users"]["teacher"].id in ids and other["admin"].id not in ids and w["users"]["super"].id not in ids
+    everyone = client.get(f"{A}/sessions", headers=owner).json()
+    foreign = next(r for r in everyone if r["userId"] == other["admin"].id)
+    assert client.delete(f"{A}/sessions/{foreign['sessionId']}", headers=boss).status_code == 404
+    mine = next(r for r in rows if r["userId"] == w["users"]["teacher"].id)
+    assert client.delete(f"{A}/sessions/{mine['sessionId']}", headers=boss).status_code == 200
+    period = {"periodStart": "2026-01-01", "periodEnd": "2026-12-31", "amount": 5000}
+    made = client.post(f"{P}/subscriptions/{iid}/invoices", headers=owner, json=period).json()
+    assert [i["number"] for i in client.get(f"{A}/subscription-invoices", headers=boss).json()] == [made["number"]]
+    assert client.get(f"{A}/subscription-invoices", headers=_h(client, other["admin"])).json() == []
+    assert client.get(f"{A}/subscription-invoices/{made['id']}/download", headers=_h(client, other["admin"])).status_code == 404
+    _save(client, w, status="SUSPENDED")
+    assert client.get(f"{A}/subscription-invoices/{made['id']}/download", headers=boss).status_code == 200
+    assert client.get(f"{A}/sessions", headers=boss).status_code == 403

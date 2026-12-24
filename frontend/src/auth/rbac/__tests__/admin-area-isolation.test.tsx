@@ -10,9 +10,10 @@ import { RbacProtectedRoute } from "../ProtectedRoute";
 const guarded = [...app.matchAll(/path="(\/(?:administration|superadmin)\/[^"]+)" element=\{<CampusRoute><RbacProtectedRoute requiredPermission="([^"]+)"/g)]
   .map(([, path, permission]) => ({ path, permission: permission as PermissionKey }))
   .filter((r) => r.path !== "/administration/desk");
-// Changing a subscription is the platform owner's alone; the rest of Administration is shared with the campus admin.
-const PLATFORM = [...guarded.filter((r) => r.permission === "administration.plan.manage"), { path: "/superadmin/dashboard", permission: "administration.plan.manage" as PermissionKey }];
-const CAMPUS_ADMIN_PAGES = guarded.filter((r) => r.permission !== "administration.plan.manage");
+// Changing a subscription and the View-as log are the platform owner's alone; the rest of Administration is shared with the campus admin.
+const PLATFORM_ONLY: PermissionKey[] = ["administration.plan.manage", "administration.impersonation.view"];
+const PLATFORM = [...guarded.filter((r) => PLATFORM_ONLY.includes(r.permission)), { path: "/superadmin/dashboard", permission: "administration.plan.manage" as PermissionKey }];
+const CAMPUS_ADMIN_PAGES = guarded.filter((r) => !PLATFORM_ONLY.includes(r.permission));
 const OTHERS = ["camp_teacher", "camp_student", "camp_finance", "camp_warden", "camp_manager"];
 
 const open = (role: string, permission: PermissionKey) => {

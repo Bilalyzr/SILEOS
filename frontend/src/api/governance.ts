@@ -5,6 +5,7 @@ import type {
   ModuleFeatureFlag, ModuleKey, OverrideActionLog, OverrideInput, SecurityPolicy, SubscriptionPlan,
   SuperadminDashboard, SystemAuditLog, UsageSnapshot, WebhookSubscription,
 } from "@/types/governance";
+import type { SaasInvoice } from "@/types/subscription";
 
 const SUPER = "/superadmin";
 const ADMIN = "/administration";
@@ -24,13 +25,15 @@ export const governanceApi = {
     get<{ total: number; items: SystemAuditLog[] }>(`${ADMIN}/audit-logs`, clean(params)),
   auditExport: (params: AuditFilters, format: "csv" | "json" = "csv") => api.get<Blob>(`${ADMIN}/audit-logs/export`, { params: { ...clean(params), format }, responseType: "blob" }).then((r) => r.data),
   lookup: (kind: "receipts" | "sheets" | "students", q: string) => get<LookupHit[]>(`${ADMIN}/lookup/${kind}`, { q }),
-  sessions: () => get<ActiveUserSession[]>(`${SUPER}/sessions`),
-  revokeSession: (sessionId: string) => del<{ revokedUserId: number }>(`${SUPER}/sessions/${sessionId}`),
+  sessions: () => get<ActiveUserSession[]>(`${ADMIN}/sessions`),
+  revokeSession: (sessionId: string) => del<{ revokedUserId: number }>(`${ADMIN}/sessions/${sessionId}`),
   setMaintenance: (body: { enabled: boolean; message: string; estimatedReturnAt?: string | null; reason: string }) =>
     put<SecurityPolicy>(`${SUPER}/maintenance`, body),
 
   plan: (id?: number) => get<SubscriptionPlan>(`${ADMIN}/plan`, at(id)),
   savePlan: (body: Omit<SubscriptionPlan, "institutionId">, id?: number) => put<SubscriptionPlan>(`${ADMIN}/plan`, body, at(id)),
+  subscriptionInvoices: () => get<SaasInvoice[]>(`${ADMIN}/subscription-invoices`),
+  subscriptionInvoice: (invoiceId: number) => api.get<Blob>(`${ADMIN}/subscription-invoices/${invoiceId}/download`, { responseType: "blob" }).then((r) => r.data),
   seats: () => get<Record<string, { used: number; limit: number | null; pct: number | null; warning: boolean }>>(`${ADMIN}/seats`),
   usage: (id?: number) => get<UsageSnapshot>(`${ADMIN}/usage`, at(id)),
   featureFlags: (id?: number) => get<ModuleFeatureFlag[]>(`${ADMIN}/feature-flags`, at(id)),

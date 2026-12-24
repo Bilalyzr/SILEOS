@@ -23,7 +23,7 @@ export function PeopleAccessWorkspace() {
 
   return (
     <WorkspaceFrame role={role} ws={ws} loading={loading} permission="administration.rolematrix.manage"
-      title="People & Access" subtitle="Accounts, roles, invitations and sessions across every campus.">
+      title="People & Access" subtitle={`Accounts, roles, invitations and sessions ${role === "superadmin" ? "across every campus" : "on your campus"}.`}>
       <nav role="tablist" className="flex flex-wrap gap-1 border-b border-ink-900/10">
         {TABS.map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setParams({ tab: key }, { replace: true })}

@@ -1,4 +1,4 @@
-/** People & Access client (Phase SA2). Everything except `myPermissions` is Superadmin only. */
+/** People & Access client (Phase SA2). The Superadmin sees every campus, a campus admin their own; sign-out-everyone is Superadmin only. */
 import { api } from "./axios";
 import type { CampusRoleKey } from "@/config/roles";
 import type {

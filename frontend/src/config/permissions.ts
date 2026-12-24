@@ -292,7 +292,7 @@ const ADMIN: readonly PermissionKey[] = (
     'administration.campussettings.view', 'administration.campussettings.edit',
     'administration.plan.view', 'administration.trust.view', 'administration.trust.manage',
     'administration.rolematrix.view', 'administration.rolematrix.manage',
-    'administration.auditlogs.view', 'administration.impersonation.view',
+    'administration.auditlogs.view',
   ] as PermissionKey[]
 ).sort();
 

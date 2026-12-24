@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { governanceApi } from "@/api/governance";
 import { peopleAccessApi } from "@/api/people-access";
+import { usePermission } from "@/auth/rbac/usePermission";
 import { ConfirmModal } from "@/components/shared/ConfirmModal";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { errorText, SESSIONS_KEY, when } from "./shared";
 
 export function ActiveSessionsTab() {
   const client = useQueryClient();
+  const platform = usePermission().role === "superadmin"; // signing out everyone reaches every campus
   const sessions = useQuery({ queryKey: SESSIONS_KEY, queryFn: governanceApi.sessions, refetchInterval: 60_000 });
   const [target, setTarget] = React.useState<ActiveUserSession | "all" | null>(null);
   const [pending, setPending] = React.useState(false);
@@ -42,9 +44,11 @@ export function ActiveSessionsTab() {
 
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
-        <Button type="button" className="bg-red-600 hover:bg-red-700" onClick={() => setTarget("all")}>Force Logout All Non-Superadmin Sessions</Button>
-      </div>
+      {platform ? (
+        <div className="flex justify-end">
+          <Button type="button" className="bg-red-600 hover:bg-red-700" onClick={() => setTarget("all")}>Force Logout All Non-Superadmin Sessions</Button>
+        </div>
+      ) : null}
       {sessions.isError ? <p role="alert" className="text-sm text-red-600">{errorText(sessions.error, "Sessions could not be loaded.")}</p> : (
         <DataTable<ActiveUserSession> rows={sessions.data ?? []} columns={columns} loading={sessions.isLoading} rowKey={(s) => s.sessionId}
           searchKeys={["userName", "role", "ipAddress"]} emptyTitle="No active sessions recorded" />

@@ -17,7 +17,7 @@ from app.services.auth_service import AuthService
 
 DENIED = "Only the campus admin can open this."
 # What a suspended campus may still read: its own subscription.
-OPEN_WHEN_SUSPENDED = ("/plan", "/usage", "/seats", "/feature-flags", "/billing-history")
+OPEN_WHEN_SUSPENDED = ("/plan", "/usage", "/seats", "/feature-flags", "/billing-history", "/subscription-invoices")
 
 
 @dataclass
@@ -41,7 +41,8 @@ def campus_scope(request: Request, institution_id: Optional[int] = Query(default
     if not mine or (institution_id is not None and institution_id not in mine):
         raise HTTPException(403, DENIED)
     campus = Campus(user, institution_id or mine[0], False)
-    reading_plan = request.method == "GET" and request.url.path.rstrip("/").endswith(OPEN_WHEN_SUSPENDED)
+    reading_plan = request.method == "GET" and (request.url.path.rstrip("/").endswith(OPEN_WHEN_SUSPENDED)
+                                               or "/subscription-invoices/" in request.url.path)
     if not reading_plan and subscription.status_of(db, campus.institution_id) in subscription.LOCKED_STATUSES:
         raise HTTPException(403, "This campus's SILEOS subscription is suspended. Contact SILEOS to restore it.")
     return campus

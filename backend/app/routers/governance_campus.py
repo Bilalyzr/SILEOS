@@ -4,14 +4,15 @@
 """
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.governance_scope import Campus, campus_scope
+from app.routers.governance import _sid
 from app.schemas.campus_governance import (AccountStatusIn, ApiKeyIn, InstitutionProfileIn, IntegrationIn, ProvisionIn,
                                            RevokedPermissionsIn, RoleChangeIn, WebhookIn)
-from app.services import governance, governance_outbound, governance_periods
+from app.services import governance, governance_outbound, governance_periods, platform_invoices
 from app.services import people_access_campus as pac, subscription
 
 campus = APIRouter(dependencies=[Depends(campus_scope)])
@@ -190,3 +191,24 @@ def activity(c: Campus = Scope, db: Session = Db):
 @campus.get("/billing-history")
 def billing_history(c: Campus = Scope, db: Session = Db):
     return governance_periods.invoices(db, c.institution_id)
+
+
+@campus.get("/sessions")
+def sessions(request: Request, c: Campus = Scope, db: Session = Db):
+    return pac.sessions(db, c, _sid(request))
+
+
+@campus.delete("/sessions/{session_id}")
+def revoke_session(session_id: str, request: Request, c: Campus = Scope, db: Session = Db):
+    return pac.revoke_session(db, c, session_id, _sid(request))
+
+
+@campus.get("/subscription-invoices")
+def subscription_invoices(c: Campus = Scope, db: Session = Db):
+    return platform_invoices.listing(db, governance.institution(db, c.institution_id).id)
+
+
+@campus.get("/subscription-invoices/{invoice_id}/download")
+def download_subscription_invoice(invoice_id: int, c: Campus = Scope, db: Session = Db):
+    number, html = platform_invoices.document(db, governance.institution(db, c.institution_id).id, invoice_id)
+    return Response(html, media_type="text/html", headers={"Content-Disposition": f'attachment; filename="{number}.html"'})
