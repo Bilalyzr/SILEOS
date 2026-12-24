@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { api } from "../axios";
 import { governanceApi } from "../governance";
+import { subscriptionApi } from "../subscription";
 
 const sent: string[] = [];
 api.defaults.adapter = async (config) => {
@@ -21,6 +22,14 @@ describe("campus request addresses", () => {
     sent.length = 0;
     await Promise.all([governanceApi.dashboard("30d"), governanceApi.plan(1), governanceApi.sessions(), governanceApi.auditLogs({})]);
     expect(sent.length).toBe(4);
+    expect(sent.filter((url) => url.split("?")[0].endsWith("/"))).toEqual([]);
+  });
+
+  it("adds no slash to any subscription call", async () => {
+    sent.length = 0;
+    await Promise.all([subscriptionApi.tenants(), subscriptionApi.dashboard(1), subscriptionApi.events(1), subscriptionApi.invoices(1),
+      subscriptionApi.admins(1), subscriptionApi.setModule(1, "HOSTEL", false), subscriptionApi.resetAccess(1, 2), subscriptionApi.downloadInvoice(1, 3)]);
+    expect(sent.length).toBe(8);
     expect(sent.filter((url) => url.split("?")[0].endsWith("/"))).toEqual([]);
   });
 });

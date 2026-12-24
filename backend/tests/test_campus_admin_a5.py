@@ -71,12 +71,14 @@ SUPERADMIN_ONLY = ["/plan-usage", "/role-matrix", "/system-audit"]
 def test_admin_namespace_is_closed_to_everyone_but_admin_and_superadmin(client, world, role):
     w = world
     h = _h(client, w["users"][role])
-    expect = 200 if role in ("super", "admin") else 403
+    expect = 200 if role == "admin" else 403
     for path in ADMIN_READS:
-        assert client.get(_url(w, path), headers=h).status_code == expect, (role, path)
-    # the platform pages: Superadmin only, even the campus admin is refused
+        # the platform owner keeps only their own profile here; daily campus work is the admin's
+        want = 200 if role == "super" and path == "/profile" else expect
+        assert client.get(_url(w, path), headers=h).status_code == want, (role, path)
+    # retired platform pages: replaced by the subscription workspace and /administration
     for path in SUPERADMIN_ONLY:
-        assert client.get(_url(w, path), headers=h).status_code == (200 if role == "super" else 403), (role, path)
+        assert client.get(_url(w, path), headers=h).status_code == 403, (role, path)
 
 
 def test_owner_is_treated_as_an_admin_not_a_superadmin(client, world):

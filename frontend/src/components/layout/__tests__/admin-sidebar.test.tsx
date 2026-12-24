@@ -20,30 +20,22 @@ const ADMIN_GROUPS = {
   "Core Operations": ["Approvals Hub /approvals/desk", "Admissions /admissions/desk", "People & Certificates /people/desk", "Batches & Programs /batches/desk", "Staff & HR /staff/desk"],
   "Academic Control": ["Academics & Timetable /academics/desk", "Exams & Results /exams/desk", "Resources & Notices /resources/desk"],
   "Department Oversight": ["Finance /finance/dashboard", "Hostel /hostel/dashboard", "Transport /transport/dashboard"],
-  Settings: ["Campus Settings /administration/desk", "My Profile /profile"],
+  "Campus Administration": ["People & Access /administration/people-access", "Campus Settings /administration/desk", "Institution /administration/institution",
+    "Integrations /administration/trust-integrations", "Critical Overrides /administration/overrides", "Audit Logs /administration/audit-logs",
+    "Plan & Usage /administration/plan-usage", "My Profile /profile"],
 };
 
 describe("admin sidebar", () => {
   it("is Dashboard plus four named groups, in order", () => {
-    expect(nav("admin")[0]).toMatchObject({ label: "Dashboard", to: "/executive/dashboard" });
+    expect(nav("admin")[0]).toMatchObject({ label: "Dashboard", to: "/admin/dashboard" });
     expect(nav("admin").slice(1).map((n) => n.label)).toEqual(Object.keys(ADMIN_GROUPS));
     expect(groups("admin")).toEqual(ADMIN_GROUPS);
   });
-  it("hides People & Access, Plan & Usage, Trust & Integrations and Audit Logs from the admin", () => {
-    const all = flat("admin").join("|");
-    for (const hidden of ["People & Access", "Plan & Usage", "Trust & Integrations", "Audit Logs", "Role matrix", "Administration"]) expect(all).not.toContain(hidden);
-  });
-  it("groups the Superadmin's menu as Command, Administration, Operational Workspaces and Account", () => {
-    const sg = groups("superadmin");
-    expect(Object.keys(sg)).toEqual(["Command", "Administration", "Operational Workspaces", "Account"]);
-    expect(sg.Command).toEqual(["Command Dashboard /superadmin/dashboard", "Executive Campus View /executive/dashboard"]);
-    expect(sg.Administration).toEqual(["People & Access /administration/people-access", "Plan & Usage /administration/plan-usage", "Trust & Integrations /administration/trust-integrations",
-      "System Audit Logs /administration/audit-logs", "Critical Overrides /administration/overrides", "Institution Master /administration/institution"]);
-    expect(sg["Operational Workspaces"].map((e) => e.split(" /")[0])).toEqual(["Approvals", "Admissions", "People", "Batches", "Staff", "Academics", "Exams", "Finance", "Hostel", "Transport", "Resources", "Campus Settings"]);
-    expect(sg.Account).toEqual(["My Profile /profile"]);
-    // Nothing the admin can open is missing from the Superadmin's menu.
-    const links = (all: Record<string, string[]>) => Object.values(all).flat().map((e) => e.slice(e.indexOf(" /") + 1));
-    for (const path of links(ADMIN_GROUPS)) expect(links(sg)).toContain(path);
+  it("gives the SILEOS Superadmin only the subscription pages and their profile", () => {
+    expect(nav("superadmin").map((n) => `${n.label} ${n.to}`)).toEqual([
+      "Subscription Dashboard /superadmin/dashboard", "Plans & Entitlements /superadmin/subscriptions",
+      "Connected Campus Admin /superadmin/campus-admins", "Billing & Logs /superadmin/billing", "My Profile /profile",
+    ]);
   });
   it("has no legacy Overview, Today, Daily campus or Campus dashboard entry for either admin role", () => {
     for (const role of ["admin", "superadmin"] as const) {
@@ -72,16 +64,18 @@ describe("7-role isolation", () => {
       <Route path="*" element={<div>home</div>} />
     </Routes></MemoryRouter>,
   );
-  const SUPERADMIN_PAGES: [string, PermissionKey][] = [
-    ["/administration/people-access", "administration.rolematrix.manage"], ["/administration/plan-usage", "administration.plan.manage"],
-    ["/administration/trust-integrations", "administration.trust.manage"], ["/administration/audit-logs", "administration.auditlogs.view"],
+  const PAGES: [string, PermissionKey, CampusRoleKey[]][] = [
+    ["/superadmin/subscriptions", "administration.plan.manage", ["superadmin"]],
+    ["/administration/plan-usage", "administration.plan.view", ["superadmin", "admin"]],
+    ["/administration/people-access", "administration.rolematrix.manage", ["superadmin", "admin"]],
+    ["/administration/audit-logs", "administration.auditlogs.view", ["superadmin", "admin"]],
   ];
-  it.each(ROLES)("%s: the Superadmin-only pages open only for the Superadmin (403 panel otherwise)", async (role) => {
-    for (const [path, perm] of SUPERADMIN_PAGES) {
+  it.each(ROLES)("%s: administration pages open only for the accounts that own them", async (role) => {
+    for (const [path, perm, allowed] of PAGES) {
       cleanup();
       useAuthStore.setState({ user: { id: 1, role: SESSION[role] } as never, isAuthenticated: true, isLoading: false, hasResolvedAuth: true } as never);
       guard(path, perm);
-      if (role === "superadmin") expect(await screen.findByText("opened")).toBeTruthy();
+      if (allowed.includes(role)) expect(await screen.findByText("opened")).toBeTruthy();
       else expect(await screen.findByTestId("access-denied"), `${role} ${path}`).toBeTruthy();
     }
   });
@@ -113,7 +107,7 @@ describe("legacy pages redirect a campus admin to the dashboard", () => {
       <MemoryRouter initialEntries={[start]}><Routes>
         <Route path="/institutions" element={<LegacyCampusRedirect adminToDashboard><p>legacy campus page</p></LegacyCampusRedirect>} />
         {["/overview", "/today", "/daily-campus", "/campus-dashboard"].map((p) => <Route key={p} path={p} element={<OwnHomeRedirect />} />)}
-        <Route path="/executive/dashboard" element={<p>executive dashboard</p>} />
+        <Route path="/admin/dashboard" element={<p>executive dashboard</p>} />
       </Routes></MemoryRouter>,
     );
     useAuthStore.setState({ user: { id: 1, role: "camp_admin" } as never });
@@ -129,11 +123,9 @@ describe("legacy pages redirect a campus admin to the dashboard", () => {
   });
 });
 
-describe("Admin Blueprint: receipt reversal is Superadmin-only", () => {
-  it("the admin approves and oversees finance but cannot reverse a receipt", () => {
-    expect(hasPermission("admin", "finance.receipts.view")).toBe(true);
-    expect(hasPermission("admin", "finance.receipts.reverse")).toBe(false);
-    expect(hasPermission("superadmin", "finance.receipts.reverse")).toBe(true);
-    for (const r of ["finance", "camp_teacher", "camp_student", "hostel", "manager"] as const) expect(hasPermission(r, "finance.receipts.reverse")).toBe(false);
+describe("receipt reversal is a campus-admin override", () => {
+  it("belongs to the admin, not to the platform owner or other campus roles", () => {
+    expect(hasPermission("admin", "finance.receipts.reverse")).toBe(true);
+    for (const r of ["superadmin", "finance", "camp_teacher", "camp_student", "hostel", "manager"] as const) expect(hasPermission(r, "finance.receipts.reverse")).toBe(false);
   });
 });

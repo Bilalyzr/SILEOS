@@ -132,8 +132,8 @@ describe("complaint lifecycle", () => {
 });
 
 describe("access by role", () => {
-  it("lets Hostel and Superadmin manage the mess and complaints; Admin manages complaints but only views the mess", () => {
-    for (const role of ["hostel", "superadmin"] as const) {
+  it("lets Hostel manage the mess and complaints; Admin manages complaints but only views the mess", () => {
+    for (const role of ["hostel"] as const) {
       expect(hasPermission(role, "hostel.mess.manage")).toBe(true);
       expect(hasPermission(role, "hostel.complaints.manage")).toBe(true);
     }

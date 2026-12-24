@@ -201,11 +201,11 @@ export const ALL_PERMISSIONS: readonly PermissionKey[] = (
 // Per-role key sets (the RBAC matrix)
 // ---------------------------------------------------------------------------
 
-/** Every key — the Superadmin blanket. */
-const SUPERADMIN: readonly PermissionKey[] = ALL_PERMISSIONS;
+/** The SILEOS platform owner: subscriptions and tenants, not daily campus work. */
+const SUPERADMIN: readonly PermissionKey[] = ALL_PERMISSIONS.filter((key) => key.startsWith('administration.'));
 
-/** Camp-Admin (Owner): operations across the campus, minus role assignment and
- *  the platform-only administration keys. Oversight (view/approve) on Finance,
+/** Camp-Admin (Owner): the top account of one institution. Runs People & Access for campus roles, integrations,
+ *  audit logs and overrides, and reads (never changes) the SILEOS subscription. Oversight (view/approve) on Finance,
  *  Hostel and Transport; Campus Settings view/edit in Administration. */
 const ADMIN: readonly PermissionKey[] = (
   [
@@ -261,7 +261,7 @@ const ADMIN: readonly PermissionKey[] = (
     'finance.fees.view', 'finance.fees.verify', 'finance.fees.collect',
     'finance.reports.view', 'finance.reports.export', 'finance.dues.context', 'finance.dues.view',
     'finance.scholarships.view', 'finance.scholarships.manage',
-    'finance.receipts.view', // reversal is Superadmin-only (Admin Blueprint)
+    'finance.receipts.view', 'finance.receipts.reverse',
     'finance.followups.view', 'finance.followups.manage',
     'finance.invoices.view', 'finance.invoices.manage',
     'finance.schemes.view', 'finance.schemes.manage',
@@ -288,8 +288,11 @@ const ADMIN: readonly PermissionKey[] = (
     'transport.boarding.view', 'transport.boarding.mark', 'transport.riderfees.badge',
     'transport.vehicles.view', 'transport.drivers.view', 'transport.trips.view', 'transport.maintenance.view',
     'transport.maintenance.manage',
-    // Administration — Campus Settings only
+    // Administration — everything for their own campus; the subscription is read-only
     'administration.campussettings.view', 'administration.campussettings.edit',
+    'administration.plan.view', 'administration.trust.view', 'administration.trust.manage',
+    'administration.rolematrix.view', 'administration.rolematrix.manage',
+    'administration.auditlogs.view', 'administration.impersonation.view',
   ] as PermissionKey[]
 ).sort();
 

@@ -1,4 +1,4 @@
-/** Campus Superadmin governance client. Every route answers 403 to any other account. */
+/** Campus governance client. /superadmin answers only the SILEOS Superadmin; /administration also the campus admin, for their own campus. */
 import { api } from "./axios";
 import type {
   AcademicPeriods, ActivityHistory, AuditFilters, DashboardRange, LookupHit, ActiveUserSession, ApiKeyRecord, PlatformInvoice, RolloverInput, BackupSnapshot, InstitutionProfile, IntegrationConfig, IntegrationInput,
@@ -18,12 +18,12 @@ const at = (institutionId?: number) => (institutionId ? { institutionId } : unde
 
 export const governanceApi = {
   dashboard: (range: DashboardRange = "30d") => get<SuperadminDashboard>(`${SUPER}/dashboard`, { range }),
-  overrides: () => get<OverrideActionLog[]>(`${SUPER}/overrides`),
-  executeOverride: (body: OverrideInput) => post<OverrideActionLog>(`${SUPER}/overrides`, body),
+  overrides: () => get<OverrideActionLog[]>(`${ADMIN}/overrides`),
+  executeOverride: (body: OverrideInput) => post<OverrideActionLog>(`${ADMIN}/overrides`, body),
   auditLogs: (params: AuditFilters & { limit?: number; offset?: number } = {}) =>
-    get<{ total: number; items: SystemAuditLog[] }>(`${SUPER}/audit-logs`, clean(params)),
-  auditExport: (params: AuditFilters, format: "csv" | "json" = "csv") => api.get<Blob>(`${SUPER}/audit-logs/export`, { params: { ...clean(params), format }, responseType: "blob" }).then((r) => r.data),
-  lookup: (kind: "receipts" | "sheets" | "students", q: string) => get<LookupHit[]>(`${SUPER}/lookup/${kind}`, { q }),
+    get<{ total: number; items: SystemAuditLog[] }>(`${ADMIN}/audit-logs`, clean(params)),
+  auditExport: (params: AuditFilters, format: "csv" | "json" = "csv") => api.get<Blob>(`${ADMIN}/audit-logs/export`, { params: { ...clean(params), format }, responseType: "blob" }).then((r) => r.data),
+  lookup: (kind: "receipts" | "sheets" | "students", q: string) => get<LookupHit[]>(`${ADMIN}/lookup/${kind}`, { q }),
   sessions: () => get<ActiveUserSession[]>(`${SUPER}/sessions`),
   revokeSession: (sessionId: string) => del<{ revokedUserId: number }>(`${SUPER}/sessions/${sessionId}`),
   setMaintenance: (body: { enabled: boolean; message: string; estimatedReturnAt?: string | null; reason: string }) =>
@@ -31,6 +31,7 @@ export const governanceApi = {
 
   plan: (id?: number) => get<SubscriptionPlan>(`${ADMIN}/plan`, at(id)),
   savePlan: (body: Omit<SubscriptionPlan, "institutionId">, id?: number) => put<SubscriptionPlan>(`${ADMIN}/plan`, body, at(id)),
+  seats: () => get<Record<string, { used: number; limit: number | null; pct: number | null; warning: boolean }>>(`${ADMIN}/seats`),
   usage: (id?: number) => get<UsageSnapshot>(`${ADMIN}/usage`, at(id)),
   featureFlags: (id?: number) => get<ModuleFeatureFlag[]>(`${ADMIN}/feature-flags`, at(id)),
   setFeatureFlag: (key: ModuleKey, enabled: boolean, id?: number) => put<ModuleFeatureFlag>(`${ADMIN}/feature-flags/${key}`, { enabled }, at(id)),

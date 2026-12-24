@@ -278,7 +278,7 @@ def test_settings_profile_policies_and_boundaries(client, db, world):
         assert client.get(_url(w, "/settings"), headers=hh).status_code == 403
         assert client.put(_url(w, "/settings/institution"), headers=hh, json=body).status_code == 403
     sup = _h(client, w["users"]["super"])
-    assert client.get(_url(w, "/settings"), headers=sup).status_code == 200  # Superadmin may open campus settings
+    assert client.get(_url(w, "/settings"), headers=sup).status_code == 403  # campus settings are the admin's
     assert client.get(_url(w, "/plan-usage"), headers=h).status_code == 403  # but the platform pages stay Superadmin-only for admins
     assert client.get(_url(w, "/role-matrix"), headers=h).status_code == 403
 

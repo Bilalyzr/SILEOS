@@ -59,7 +59,7 @@ RULES = [
     ("POST", "/hostel/allocations/999999/checkout", None, WARDEN),
     ("GET", "/transport/routes", None, TRANSPORT_STAFF),
     ("GET", "/available-courses", None, STAFF),
-    ("POST", "/plan-requests", {"plan": "campus", "note": "need more seats"}, ("superadmin",)),
+    ("POST", "/plan-requests", {"plan": "campus", "note": "need more seats"}, ("superadmin", "admin")),
     ("POST", "/staff/leave/999999/approve", {}, OPS),
     ("POST", "/exams/999999/publish", None, MGR),
     ("GET", "/exams/999999/results?batch_id=1", None, STAFF),

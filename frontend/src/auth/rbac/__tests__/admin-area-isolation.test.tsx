@@ -7,11 +7,13 @@ import type { PermissionKey } from "@/config/permissions";
 import { useAuthStore } from "@/store/auth";
 import { RbacProtectedRoute } from "../ProtectedRoute";
 
-const guarded = [...app.matchAll(/path="(\/administration\/[^"]+)" element=\{<CampusRoute><RbacProtectedRoute requiredPermission="([^"]+)"/g)]
+const guarded = [...app.matchAll(/path="(\/(?:administration|superadmin)\/[^"]+)" element=\{<CampusRoute><RbacProtectedRoute requiredPermission="([^"]+)"/g)]
   .map(([, path, permission]) => ({ path, permission: permission as PermissionKey }))
   .filter((r) => r.path !== "/administration/desk");
-const SUPERADMIN_ONLY = [...guarded, { path: "/superadmin/dashboard", permission: "administration.plan.manage" as PermissionKey }];
-const OTHERS = ["camp_admin", "camp_teacher", "camp_student", "camp_finance", "camp_warden", "camp_manager"];
+// Changing a subscription is the platform owner's alone; the rest of Administration is shared with the campus admin.
+const PLATFORM = [...guarded.filter((r) => r.permission === "administration.plan.manage"), { path: "/superadmin/dashboard", permission: "administration.plan.manage" as PermissionKey }];
+const CAMPUS_ADMIN_PAGES = guarded.filter((r) => r.permission !== "administration.plan.manage");
+const OTHERS = ["camp_teacher", "camp_student", "camp_finance", "camp_warden", "camp_manager"];
 
 const open = (role: string, permission: PermissionKey) => {
   cleanup();
@@ -20,20 +22,23 @@ const open = (role: string, permission: PermissionKey) => {
 };
 afterEach(() => { cleanup(); useAuthStore.setState({ user: null } as never); });
 
+async function expectRole(role: string, pages: typeof guarded, allowed: boolean) {
+  for (const r of pages) {
+    open(role, r.permission);
+    if (allowed) expect(await screen.findByText("secret"), `${role} ${r.path}`).toBeInTheDocument();
+    else expect(await screen.findByTestId("access-denied"), `${role} ${r.path}`).toBeInTheDocument();
+  }
+}
+
 describe("administration area isolation", () => {
-  it("found the routes in App.tsx", () => expect(SUPERADMIN_ONLY.length).toBeGreaterThanOrEqual(8));
-
-  it("opens every page for the Superadmin", async () => {
-    for (const r of SUPERADMIN_ONLY) {
-      open("camp_superadmin", r.permission);
-      expect(await screen.findByText("secret"), r.path).toBeInTheDocument();
-    }
+  it("found the routes in App.tsx", () => {
+    expect(PLATFORM.length).toBeGreaterThanOrEqual(4);
+    expect(CAMPUS_ADMIN_PAGES.length).toBeGreaterThanOrEqual(6);
   });
-
-  it.each(OTHERS)("shows %s the 403 panel on every one", async (role) => {
-    for (const r of SUPERADMIN_ONLY) {
-      open(role, r.permission);
-      expect(await screen.findByTestId("access-denied"), `${role} ${r.path}`).toBeInTheDocument();
-    }
+  it("opens every page for the Superadmin", () => expectRole("camp_superadmin", [...PLATFORM, ...CAMPUS_ADMIN_PAGES], true));
+  it("opens the campus pages for the campus admin, never the subscription ones", async () => {
+    await expectRole("camp_admin", CAMPUS_ADMIN_PAGES, true);
+    await expectRole("camp_admin", PLATFORM, false);
   });
+  it.each(OTHERS)("shows %s the 403 panel on every one", (role) => expectRole(role, [...PLATFORM, ...CAMPUS_ADMIN_PAGES], false));
 });

@@ -109,7 +109,7 @@ def test_receipts_register_filters(client, f2_world):
     assert rows[0]["collected_by_name"]
 
 
-def test_reversal_finance_and_admin_403_superadmin_200_with_reason(make_user, client, f2_world):
+def test_reversal_finance_403_campus_admin_200_with_reason(make_user, client, f2_world):
     w = f2_world
     invoice = _issue_invoice(client, w, amount="4000")
     receipt = client.post(
@@ -127,16 +127,15 @@ def test_reversal_finance_and_admin_403_superadmin_200_with_reason(make_user, cl
         headers=_headers(client, w["finance"]),
     )
     assert denied.status_code == 403, denied.text
-    # The admin approves and oversees but cannot reverse: Superadmin only
-    admin_try = client.post(
-        f"{ROOT}/{w['inst'].id}/finance/payments/{receipt['id']}/reverse?remarks=wrong entry",
-        headers=_headers(client, w["admin"]),
-    )
-    assert admin_try.status_code == 403, admin_try.text
-    assert "superadmin" in admin_try.json()["detail"].lower()
-    ok = client.post(
+    # Reversal is a campus override: the admin's, not finance's and not the SILEOS platform owner's
+    platform = client.post(
         f"{ROOT}/{w['inst'].id}/finance/payments/{receipt['id']}/reverse?remarks=wrong entry",
         headers=_headers(client, make_user(role="camp_superadmin", email="coll-super@example.com")),
+    )
+    assert platform.status_code == 403 and platform.json()["platformOwnerOnly"] is True, platform.text
+    ok = client.post(
+        f"{ROOT}/{w['inst'].id}/finance/payments/{receipt['id']}/reverse?remarks=wrong entry",
+        headers=_headers(client, w["admin"]),
     )
     assert ok.status_code == 200, ok.text
     assert ok.json()["status"] == "REVERSED"

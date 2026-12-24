@@ -8,6 +8,8 @@ import { apiError } from "./InstitutionDialog";
 
 export function CampusBilling({ id, owner }: { id: number; owner: boolean }) {
   const user = useAuthStore((s) => s.user);
+  // SILEOS sets a campus account's plan; an existing renewal can still be cancelled.
+  const canBuy = owner && user?.role !== "camp_admin";
   const q = useQuery({
     queryKey: ["campus-billing", user?.id, id],
     queryFn: () => campusApi.billing(id),
@@ -61,7 +63,7 @@ export function CampusBilling({ id, owner }: { id: number; owner: boolean }) {
       <div className="campus-actions">
         {q.data?.plans.map((p) => (
           <Button
-            disabled={!owner || busy}
+            disabled={!canBuy || busy}
             key={p}
             onClick={() =>
               run(async () => setPrice(await campusApi.price(id, p)))
@@ -88,7 +90,7 @@ export function CampusBilling({ id, owner }: { id: number; owner: boolean }) {
             )}
           </div>
           <div className="campus-actions">
-            {s.checkout_url && s.status === "created" && owner && (
+            {s.checkout_url && s.status === "created" && canBuy && (
               <a
                 className="sf-primary"
                 href={s.checkout_url}

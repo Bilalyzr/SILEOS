@@ -81,6 +81,7 @@ def save_plan(db, user, data, institution_id=None):
         row = GovSubscriptionPlan(institution_id=inst.id)
         db.add(row)
     row.plan_name, row.billing_cycle, row.status, row.renewal_date = data.planName, data.billingCycle, data.status, data.renewalDate
+    row.tier = data.tier
     row.max_students, row.max_staff = data.limits.maxStudents, data.limits.maxStaff
     row.max_storage_gb, row.max_monthly_sms, row.max_api_calls = data.limits.maxStorageGb, data.limits.maxMonthlySms, data.limits.maxApiCalls
     inst.plan = TIER_PLAN[data.tier]  # the enforced member, batch and course limits follow the tier
@@ -393,8 +394,23 @@ def override_dict(db, r):
             "executedBy": _name(db, r.executed_by), "executedAt": iso(r.executed_at), "status": r.status}
 
 
-def overrides(db, limit=100):
-    return [override_dict(db, r) for r in db.query(GovOverrideLog).order_by(GovOverrideLog.id.desc()).limit(limit)]
+def overrides(db, limit=100, institution_id=None):
+    query = db.query(GovOverrideLog)
+    if institution_id is not None:
+        query = query.filter(GovOverrideLog.institution_id == institution_id)
+    return [override_dict(db, r) for r in query.order_by(GovOverrideLog.id.desc()).limit(limit)]
+
+
+def _target_campus(db, data):
+    if data.overrideType == "RECEIPT_REVERSAL":
+        row = db.get(PaymentReceipt, data.targetId)
+        return row.institution_id if row else None
+    if data.overrideType == "EXAM_FORCE_UNLOCK":
+        row = (db.query(CampusExam.institution_id).join(CampusExamPaper, CampusExamPaper.exam_id == CampusExam.id)
+               .filter(CampusExamPaper.id == data.targetId).first())
+        return row[0] if row else None
+    row = db.get(InstitutionMember, data.targetId)
+    return row.institution_id if row else None
 
 
 def _run_override(db, user, data):
@@ -425,17 +441,22 @@ def _run_override(db, user, data):
     return "SYSTEM", None, "Maintenance mode"
 
 
-def execute_override(db, user, data):
+def execute_override(db, user, data, only_campus=None):
+    if only_campus is not None:
+        if data.overrideType == "MAINTENANCE_TOGGLE":
+            raise HTTPException(403, "Maintenance mode belongs to SILEOS.")
+        if _target_campus(db, data) != only_campus:
+            raise HTTPException(404, "Target not found.")  # another campus's record does not exist for this admin
     try:
         module, institution_id, label = _run_override(db, user, data)
     except HTTPException as exc:
         db.rollback()
-        db.add(GovOverrideLog(override_type=data.overrideType, target_id=str(data.targetId), reason=data.reason, executed_by=user.id, status="FAILED"))
+        db.add(GovOverrideLog(override_type=data.overrideType, target_id=str(data.targetId), reason=data.reason, executed_by=user.id, status="FAILED", institution_id=only_campus))
         record_audit_event(db, actor=user, module="SYSTEM", action="override.failed", severity="WARNING", target_type=data.overrideType,
-                           target_id=data.targetId, target_label=str(exc.detail), reason=data.reason)
+                           target_id=data.targetId, target_label=str(exc.detail), reason=data.reason, institution_id=only_campus)
         db.commit()
         raise
-    log = GovOverrideLog(override_type=data.overrideType, target_id=str(data.targetId), reason=data.reason, executed_by=user.id)
+    log = GovOverrideLog(override_type=data.overrideType, target_id=str(data.targetId), reason=data.reason, executed_by=user.id, institution_id=institution_id)
     db.add(log)
     record_audit_event(db, actor=user, module=module, action=f"override.{data.overrideType.lower()}", severity="CRITICAL",
                        target_type=data.overrideType, target_id=data.targetId, target_label=label, reason=data.reason, institution_id=institution_id)

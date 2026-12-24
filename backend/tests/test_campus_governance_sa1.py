@@ -1,4 +1,6 @@
 """Phase SA1: Superadmin-only governance, last-Superadmin lockout, audit redaction and immutability, maintenance mode."""
+import re
+
 import pytest
 from fastapi import HTTPException
 
@@ -37,9 +39,15 @@ def _routes():
 def test_every_governance_route_refuses_every_other_role(client, world):
     routes = _routes()
     assert len(routes) > 30
+    # The campus admin runs their own campus's /administration routes (scoping is covered in the SA7 tests).
+    from app.routers import governance_campus, governance_records
+
+    shared = [r.path for router in (governance_campus.campus, governance_records.campus) for r in router.routes]
     for who in OTHERS:
         headers = _h(client, world["users"][who])
         for method, url in routes:
+            if who in ("admin", "owner") and any(re.fullmatch(re.sub(r"\{[^}]+\}", "[^/]+", ADMIN + path), re.sub(r"\{[^}]+\}", "1", url)) for path in shared):
+                continue
             r = client.request(method, url, headers=headers, json={} if method in ("POST", "PUT") else None)
             # 422 would mean the body was looked at before the role: the guard must answer first
             assert r.status_code == 403, (who, method, url, r.status_code, r.text[:120])

@@ -35,9 +35,9 @@ describe("Phase 4 admin boundaries", () => {
       ["administration.campussettings.edit", true],
       ["staff.roles.manage", false],
       ["administration.plan.manage", false],
-      ["administration.trust.manage", false],
-      ["administration.rolematrix.manage", false],
-      ["administration.auditlogs.view", false],
+      ["administration.trust.manage", true],
+      ["administration.rolematrix.manage", true],
+      ["administration.auditlogs.view", true],
     ] as const) {
       cleanup();
       render(<Probe permission={key} />);
@@ -83,7 +83,7 @@ describe("resolveLandingRoute (login redirect)", () => {
   });
   it("lands the Superadmin on the command dashboard and the Admin on the Executive dashboard", () => {
     expect(resolveLandingRoute("camp_superadmin")).toBe("/superadmin/dashboard");
-    expect(resolveLandingRoute("camp_admin")).toBe("/executive/dashboard");
+    expect(resolveLandingRoute("camp_admin")).toBe("/admin/dashboard");
   });
   it("normalizes case and whitespace", () => {
     expect(resolveLandingRoute("  CAMP_FINANCE ")).toBe("/finance/dashboard");

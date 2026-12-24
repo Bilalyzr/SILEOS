@@ -7,10 +7,11 @@ from fastapi import HTTPException
 from app.core.governance_roles import is_superadmin_role, normalize_role
 from app.core.security import revoke_all_user_sessions
 from app.models.campus_governance import GovAuditLog, GovFeatureFlag, GovRolePermission, GovUserSession
+from app.models.campus_subscription import GovCampusRolePermission
 from app.models.institution import Institution, InstitutionInvite, InstitutionMember
 from app.models.user import User
 from app.schemas.institution import CampAccountCreate, InviteCreate
-from app.services import governance, institution_service as institution_svc
+from app.services import governance, institution_service as institution_svc, subscription
 from app.services.governance_audit import record_audit_event
 
 # canonical role key -> (account role, membership role)
@@ -273,4 +274,10 @@ def disabled_modules(db, user):
 def my_permissions(db, user):
     key = role_key(user.role)
     row = db.get(GovRolePermission, key) if key and key != "superadmin" else None
-    return {"role": key, "revoked": list(row.revoked) if row else [], "disabledModules": disabled_modules(db, user)}
+    revoked = set(row.revoked) if row else set()
+    member = None if key == "superadmin" else db.query(InstitutionMember).filter_by(user_id=user.id, status="active").order_by(InstitutionMember.id).first()
+    if key and member:
+        own = db.query(GovCampusRolePermission).filter_by(institution_id=member.institution_id, role_key=key).first()
+        revoked |= set(own.revoked or []) if own else set()
+    status = subscription.status_of(db, member.institution_id) if member else "ACTIVE"
+    return {"role": key, "revoked": sorted(revoked), "disabledModules": disabled_modules(db, user), "subscriptionStatus": status}

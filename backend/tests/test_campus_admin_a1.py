@@ -468,23 +468,20 @@ def test_admin_and_owner_get_403_on_superadmin_surfaces(client, world, who):
     for path in SUPERADMIN_ONLY:
         assert client.get(_url(w, path), headers=h).status_code == 403, path
     iid = w["inst"].id
-    assert client.get(f"{ROOT}/{iid}/audit", headers=h).status_code == 403
-    assert client.get(f"{ROOT}/{iid}/control-plane", headers=h).status_code == 403
-    assert client.put(f"{ROOT}/{iid}/control-plane/retention", headers=h, json=RETENTION).status_code == 403
-    assert client.post(f"{ROOT}/{iid}/control-plane/domains", headers=h, json={"hostname": "x.example.org"}).status_code == 403
+    # audit and integrations belong to their own campus
+    assert client.get(f"{ROOT}/{iid}/audit", headers=h).status_code == 200
+    assert client.get(f"{ROOT}/{iid}/control-plane", headers=h).status_code == 200
 
 
-def test_superadmin_opens_the_platform_surfaces_and_every_admin_page(client, world):
+def test_superadmin_reaches_the_campus_record_but_not_daily_admin_pages(client, world):
     w = world
     h = _h(client, w["users"]["super"])
     for path in SUPERADMIN_ONLY + ADMIN_ONLY_READS:
-        assert client.get(_url(w, path), headers=h).status_code == 200, path
+        r = client.get(_url(w, path), headers=h)
+        assert r.status_code == 403 and r.json()["platformOwnerOnly"] is True, path
     iid = w["inst"].id
     assert client.get(f"{ROOT}/{iid}/audit", headers=h).status_code == 200
     assert client.get(f"{ROOT}/{iid}/control-plane", headers=h).status_code == 200
-    matrix = client.get(_url(w, "/role-matrix"), headers=h).json()
-    assert matrix["editable"] is False and "MANAGERS" in matrix["audiences"]
-    assert "limits" in client.get(_url(w, "/plan-usage"), headers=h).json()
 
 
 def test_admin_cannot_edit_or_demote_a_superadmin_account(client, db, world):

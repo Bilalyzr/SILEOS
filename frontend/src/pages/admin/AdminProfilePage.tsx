@@ -31,7 +31,10 @@ function Body({ institutionId }: { institutionId: number }) {
         {p.superadmin ? <TwoFactorSection /> : null}
         {p.superadmin ? (
           <p className="text-sm text-ink-600 lg:col-span-2">
-            Session revocations and other security actions are recorded in <Link className="font-medium underline" to="/administration/audit-logs">System Audit Logs</Link>.
+            Platform-wide controls: <Link className="font-medium underline" to="/administration/trust-integrations?tab=maintenance">Maintenance mode</Link>,{" "}
+            <Link className="font-medium underline" to="/administration/trust-integrations?tab=security">Password and session rules</Link>,{" "}
+            <Link className="font-medium underline" to="/administration/overrides?tab=snapshots">Backups</Link>,{" "}
+            <Link className="font-medium underline" to="/administration/audit-logs">System Audit Logs</Link>.
           </p>
         ) : null}
       </div>

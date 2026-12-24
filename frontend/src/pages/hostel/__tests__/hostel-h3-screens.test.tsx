@@ -117,14 +117,14 @@ describe("gate pass controls", () => {
 });
 
 describe("access by role", () => {
-  it("opens roll call and gate passes to Hostel, Admin and Superadmin; only Hostel and Superadmin can mark", () => {
-    for (const role of ["hostel", "admin", "superadmin"] as const) {
+  it("opens roll call and gate passes to Hostel and Admin; only Hostel can mark", () => {
+    for (const role of ["hostel", "admin"] as const) {
       expect(hasPermission(role, "hostel.rollcall.view")).toBe(true);
       expect(hasPermission(role, "hostel.gatepass.view")).toBe(true);
       expect(hasPermission(role, "hostel.gatepass.approve")).toBe(true);
     }
     expect(hasPermission("hostel", "hostel.rollcall.mark")).toBe(true);
-    expect(hasPermission("superadmin", "hostel.rollcall.mark")).toBe(true);
+    expect(hasPermission("superadmin", "hostel.rollcall.mark")).toBe(false);
     expect(hasPermission("admin", "hostel.rollcall.mark")).toBe(false);
     expect(hasPermission("camp_student", "hostel.rollcall.view")).toBe(false);
   });

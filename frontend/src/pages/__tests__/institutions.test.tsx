@@ -32,9 +32,11 @@ const api = vi.hoisted(() => ({
   reviewRequest: vi.fn(),
 }));
 vi.mock("@/api/institutions", () => ({ institutionApi: api }));
+// The campus workspace is the campus admin's; the platform owner only creates campuses from here.
+const session = vi.hoisted(() => ({ role: "camp_admin" }));
 vi.mock("@/store/auth", () => ({
   useAuthStore: (selector: (s: unknown) => unknown) =>
-    selector({ user: { id: 1, role: "camp_superadmin" } }),
+    selector({ user: { id: 1, role: session.role } }),
 }));
 vi.mock("@/components/dashboard/DashboardWorkspace", () => ({
   DashboardWorkspace: ({ children }: { children: React.ReactNode }) => (
@@ -91,6 +93,8 @@ function mount(path: string) {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/institutions" element={<InstitutionsPage />} />
+          <Route path="/superadmin/campus-admins" element={<p>connect the campus admin</p>} />
+          <Route path="/superadmin/subscriptions" element={<p>subscription of the campus</p>} />
           <Route
             path="/institutions/:institutionId/*"
             element={<InstitutionsPage />}
@@ -101,6 +105,7 @@ function mount(path: string) {
   );
 }
 beforeEach(() => {
+  session.role = "camp_admin";
   vi.resetAllMocks();
   api.list.mockResolvedValue([fixture.institution]);
   api.invitations.mockResolvedValue([]);
@@ -110,7 +115,8 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Institution workspace", () => {
-  it("creates a school through a validated dialog and opens the persisted workspace", async () => {
+  it("creates a school through a validated dialog and goes on to connect its admin", async () => {
+    session.role = "camp_superadmin";
     api.create.mockResolvedValue(fixture.institution);
     mount("/institutions");
     fireEvent.click(
@@ -132,9 +138,12 @@ describe("Institution workspace", () => {
         }),
       ),
     );
-    expect(
-      await screen.findByRole("heading", { name: "Greenwood College" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("connect the campus admin")).toBeInTheDocument();
+  });
+  it("sends the platform owner from a campus workspace to its subscription", async () => {
+    session.role = "camp_superadmin";
+    mount("/institutions/1/people");
+    expect(await screen.findByText("subscription of the campus")).toBeInTheDocument();
   });
   it("shows account-inbox delivery before creating an invitation", async () => {
     api.invite.mockResolvedValue({});

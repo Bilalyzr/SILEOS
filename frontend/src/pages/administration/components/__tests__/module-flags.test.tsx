@@ -23,7 +23,7 @@ describe("module feature flags", () => {
 
   it("never limit the Superadmin", () => {
     act(() => setDisabledModules(["HOSTEL"]));
-    expect(hasPermission("superadmin", "hostel.blocks.view")).toBe(true);
+    expect(hasPermission("superadmin", "administration.plan.manage")).toBe(true);
   });
 });
 

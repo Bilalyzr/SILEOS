@@ -73,7 +73,7 @@ def test_control_plane_scoping_secret_redaction_and_privacy_workflow(
     institution_id = make_institution(client, as_user, owner)
     root = f"{ROOT}/{institution_id}"
 
-    # Trust & Integrations belongs to the Campus Superadmin: the owner is refused, the platform account is not.
+    # Integrations belong to the campus admin account: an LMS account that owns a campus is refused.
     assert client.post(root + "/control-plane/domains", json={"hostname": "x.example.edu"}).status_code == 403
     superadmin = make_user(role="camp_superadmin")
     as_user(superadmin)

@@ -130,6 +130,8 @@ def subscribe(
 ):
     svc.verified(user)
     svc.scope(db, institution_id, user, ("owner",), lock=True)
+    if user.role == "camp_admin":  # SILEOS sets a campus's plan; the admin only asks for an upgrade
+        raise HTTPException(403, "SILEOS sets your plan. Send an upgrade request from Plan & Usage.")
     plan_id = billing.configured_plans().get(data.plan)
     if not plan_id:
         raise HTTPException(

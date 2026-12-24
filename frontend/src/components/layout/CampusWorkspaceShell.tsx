@@ -20,6 +20,7 @@ import type { SidebarItem } from "@/components/dashboard/DashboardSidebar";
 import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import { BedDouble, Bus, Wallet, type LucideIcon } from "lucide-react";
 import { adminSidebar, superadminSidebar } from "./admin-sidebar";
+import { SeatWarning } from "./SeatWarning";
 import { CampusImpersonationBanner } from "@/components/campus/CampusImpersonationBanner";
 import { isImpersonating } from "@/store/auth";
 import { hasPermission, type PermissionKey } from "@/config/permissions";
@@ -188,6 +189,7 @@ export function CampusWorkspaceShell({
         ))}
       </nav>
       <DashboardWorkspace items={nav} role={wsRole as never} homeTo={effectiveRole === "superadmin" ? "/superadmin/dashboard" : "/institutions"}>
+        {role === "admin" && !preview ? <SeatWarning /> : null}
         {children}
       </DashboardWorkspace>
     </div>

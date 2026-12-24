@@ -30,7 +30,7 @@ import {
 export const CAMPUS_LANDING_ROUTE: Record<CampusRoleKey, string> = {
   ...DEFAULT_LANDING_ROUTE,
   superadmin: "/superadmin/dashboard",
-  admin: "/executive/dashboard",
+  admin: "/admin/dashboard",
 };
 
 export interface UsePermissionResult {

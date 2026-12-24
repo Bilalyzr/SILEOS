@@ -45,7 +45,7 @@ const ROLE_HOME: Record<string, string> = {
   // and is the only account that may create institutions.
   camp_superadmin: '/superadmin/dashboard',
   // Camp-Teacher, Camp-Parent and Camp-Student: Campus-only accounts, never the LMS dashboards.
-  camp_admin: '/executive/dashboard',
+  camp_admin: '/admin/dashboard',
   camp_teacher: '/teacher/dashboard',
   camp_parent: '/institutions',
   camp_student: '/student/dashboard',

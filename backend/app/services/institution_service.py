@@ -1089,7 +1089,7 @@ def overview(db, institution_id, user):
 
 
 def request_plan(db, institution_id, user, data):
-    scope(db, institution_id, user, ("owner",), lock=True)
+    scope(db, institution_id, user, MANAGERS, lock=True)  # the campus admin asks SILEOS for an upgrade
     pending = (
         db.query(InstitutionPlanRequest)
         .filter_by(institution_id=institution_id, status="pending")

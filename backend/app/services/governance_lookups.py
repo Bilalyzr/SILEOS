@@ -17,33 +17,37 @@ from app.services import governance
 LIMIT = 20
 
 
+def _only(column, institution_id):
+    return () if institution_id is None else (column == institution_id,)
+
+
 def _like(text):
     return "%" + text.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
-def receipts(db, q):
+def receipts(db, q, institution_id=None):
     rows = (db.query(PaymentReceipt, User.display_name, Institution.name)
             .join(InstitutionMember, InstitutionMember.id == PaymentReceipt.student_member_id)
             .join(User, User.id == InstitutionMember.user_id).join(Institution, Institution.id == PaymentReceipt.institution_id)
-            .filter(PaymentReceipt.status == "POSTED", PaymentReceipt.receipt_number.ilike(_like(q), escape="\\"))
+            .filter(PaymentReceipt.status == "POSTED", *_only(PaymentReceipt.institution_id, institution_id), PaymentReceipt.receipt_number.ilike(_like(q), escape="\\"))
             .order_by(PaymentReceipt.id.desc()).limit(LIMIT))
     return [{"id": r.id, "label": f"{r.receipt_number} · {student} · ₹{r.total_amount:,.2f}", "detail": campus} for r, student, campus in rows]
 
 
-def sheets(db, q):
+def sheets(db, q, institution_id=None):
     """Locked marks sheets only: an open sheet needs no override."""
     rows = (db.query(CampusExamPaper, CampusExam, Institution.name).join(CampusExam, CampusExam.id == CampusExamPaper.exam_id)
             .join(Institution, Institution.id == CampusExam.institution_id)
-            .filter(CampusExamPaper.locked_at.isnot(None), or_(CampusExam.name.ilike(_like(q), escape="\\"),
+            .filter(CampusExamPaper.locked_at.isnot(None), *_only(CampusExam.institution_id, institution_id), or_(CampusExam.name.ilike(_like(q), escape="\\"),
                                                              CampusExamPaper.subject.ilike(_like(q), escape="\\")))
             .order_by(CampusExamPaper.id.desc()).limit(LIMIT))
     return [{"id": p.id, "label": f"{exam.name} · {p.subject}", "detail": campus} for p, exam, campus in rows]
 
 
-def students(db, q):
+def students(db, q, institution_id=None):
     rows = (db.query(InstitutionMember, User, Institution.name).join(User, User.id == InstitutionMember.user_id)
             .join(Institution, Institution.id == InstitutionMember.institution_id)
-            .filter(InstitutionMember.role == "student", InstitutionMember.status == "active",
+            .filter(InstitutionMember.role == "student", *_only(InstitutionMember.institution_id, institution_id), InstitutionMember.status == "active",
                     or_(User.display_name.ilike(_like(q), escape="\\"), User.user_email.ilike(_like(q), escape="\\")))
             .order_by(User.display_name).limit(LIMIT))
     out = []
@@ -54,9 +58,8 @@ def students(db, q):
     return out
 
 
-# ------------------------------------------------------------ audit log search and export
-def audit_query(db, q="", module=None, severity=None, start: date | None = None, end: date | None = None):
-    query = db.query(GovAuditLog)
+def audit_query(db, q="", module=None, severity=None, start: date | None = None, end: date | None = None, institution_id: int | None = None):
+    query = db.query(GovAuditLog).filter(*_only(GovAuditLog.institution_id, institution_id))
     if module:
         query = query.filter(GovAuditLog.module == module.upper())
     if severity:

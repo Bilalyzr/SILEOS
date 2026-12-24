@@ -55,7 +55,7 @@ def test_lock_stops_edits_and_rollover_needs_typed_name(client, db, world):
     r = client.put(f"{A}/academic-periods/term/{old.id}/lock", headers=h, params=q)
     assert r.status_code == 200, r.text
     assert next(t for t in r.json()["terms"] if t["id"] == old.id)["locked"] is True
-    edit = client.put(f"/api/v1/institutions/{w['inst'].id}/admin/terms/{old.id}", headers=h,
+    edit = client.put(f"/api/v1/institutions/{w['inst'].id}/admin/terms/{old.id}", headers=_h(client, w["users"]["admin"]),
                       json={"name": "Renamed", "starts_on": str(old.starts_on), "ends_on": str(old.ends_on)})
     assert edit.status_code == 409, edit.text
     assert client.delete(f"{A}/academic-periods/term/{old.id}/lock", headers=h, params=q).status_code == 200
@@ -71,7 +71,8 @@ def test_invoices_are_empty_without_a_subscription(client, world):
     w, h = world, _boss(client, world)
     r = client.get(f"{A}/billing-history", headers=h, params={"institutionId": w["inst"].id})
     assert r.json() == {"available": True, "items": []}
-    assert client.get(f"{A}/billing-history", headers=_h(client, w["users"]["admin"])).status_code == 403
+    assert client.get(f"{A}/billing-history", headers=_h(client, w["users"]["admin"])).status_code == 200  # their own campus
+    assert client.get(f"{A}/billing-history", headers=_h(client, w["users"]["teacher"])).status_code == 403
 
 
 def test_locked_term_refuses_exams_and_attendance(client, db, world):

@@ -70,7 +70,7 @@ def test_role_limits_are_saved_protected_and_served_to_the_role(client, world):
     r = client.put(url, headers=h, json={"revoked": ["people.members.edit"]})
     assert r.status_code == 200, r.text
     mine = client.get("/api/v1/access/my-permissions", headers=_h(client, w["users"]["admin"])).json()
-    assert mine == {"role": "admin", "revoked": ["people.members.edit"], "disabledModules": []}
+    assert mine == {"role": "admin", "revoked": ["people.members.edit"], "disabledModules": [], "subscriptionStatus": "ACTIVE"}
     assert client.get("/api/v1/access/my-permissions", headers=_h(client, w["users"]["teacher"])).json()["revoked"] == []
     assert client.put(f"{PA}/permissions/superadmin", headers=h, json={"revoked": []}).status_code == 409
     assert client.put(url, headers=h, json={"revoked": ["not a key"]}).status_code == 422

@@ -37,7 +37,7 @@ RULES = [
     ("POST", "/batches/999999/members", {"member_ids": [1]}, MANAGERS),
     ("GET", "/available-courses", None, STAFF),
     # Plan
-    ("POST", "/plan-requests", {"plan": "campus", "note": "need more seats"}, OWNER),
+    ("POST", "/plan-requests", {"plan": "campus", "note": "need more seats"}, MANAGERS),
     # Transport
     ("GET", "/transport/routes", None, STAFF),
     ("GET", "/transport/routes/999999/roster", None, STAFF),

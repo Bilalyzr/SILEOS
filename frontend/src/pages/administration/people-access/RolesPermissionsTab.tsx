@@ -3,6 +3,7 @@ import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { peopleAccessApi } from "@/api/people-access";
+import { usePermission } from "@/auth/rbac/usePermission";
 import { ConfirmModal } from "@/components/shared/ConfirmModal";
 import { Button } from "@/components/ui/button";
 import { setRevokedPermissions } from "@/config/permissions";
@@ -14,7 +15,8 @@ import { errorText, PERMISSIONS_KEY, ROLE_OPTIONS, roleLabel } from "./shared";
 export function RolesPermissionsTab() {
   const client = useQueryClient();
   const saved = useQuery({ queryKey: PERMISSIONS_KEY, queryFn: peopleAccessApi.permissions });
-  const [role, setRole] = React.useState<CampusRoleKey>("admin");
+  const [role, setRole] = React.useState<CampusRoleKey>("camp_teacher");
+  const platform = usePermission().role === "superadmin";
   const [draft, setDraft] = React.useState<Set<string> | null>(null);
   const [resetting, setResetting] = React.useState(false);
   const [pending, setPending] = React.useState(false);
@@ -22,7 +24,7 @@ export function RolesPermissionsTab() {
   const stored = React.useMemo(() => new Set(saved.data?.[role] ?? []), [saved.data, role]);
   const off = draft ?? stored;
   const dirty = !!draft && (draft.size !== stored.size || [...draft].some((key) => !stored.has(key)));
-  const locked = role === "superadmin";
+  const locked = role === "superadmin" || (!platform && role === "admin");
 
   const commit = async (call: () => Promise<{ role: CampusRoleKey; revoked: string[] }>, done: string) => {
     setPending(true);
@@ -46,7 +48,7 @@ export function RolesPermissionsTab() {
   return (
     <div className="space-y-4">
       <div role="radiogroup" aria-label="Role" className="flex flex-wrap gap-2">
-        {ROLE_OPTIONS.map((o) => (
+        {ROLE_OPTIONS.filter((o) => platform || o.value !== "superadmin").map((o) => (
           <button key={o.value} type="button" role="radio" aria-checked={role === o.value} onClick={() => { setRole(o.value); setDraft(null); }}
             className={`rounded-full border px-3 py-1.5 text-sm ${role === o.value ? "border-orange-500 bg-orange-50 font-semibold" : "border-ink-900/10"}`}>
             {o.label}
@@ -55,7 +57,7 @@ export function RolesPermissionsTab() {
       </div>
       <p className="text-xs text-ink-600">
         {locked
-          ? "Super Admin permissions are protected and cannot be changed."
+          ? "Admin and Super Admin permissions are set by SILEOS and cannot be changed here."
           : "Switches remove or restore this role's default permissions. They control what the app shows and opens; the server's own access rules do not change."}
       </p>
       <PermissionMatrix groups={gridFor(role)} off={off} locked={locked} onChange={setDraft} />

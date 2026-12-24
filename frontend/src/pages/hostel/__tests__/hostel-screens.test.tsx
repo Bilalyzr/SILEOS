@@ -35,8 +35,8 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("access by role", () => {
-  it("opens the three pages to Hostel, Admin and Superadmin, and not to students or finance", () => {
-    for (const role of ["hostel", "admin", "superadmin"] as const) {
+  it("opens the three pages to Hostel and Admin, and not to students or finance", () => {
+    for (const role of ["hostel", "admin"] as const) {
       expect(hasPermission(role, "hostel.blocks.view")).toBe(true);
       expect(hasPermission(role, "hostel.rooms.allocate")).toBe(true);
       expect(hasPermission(role, "hostel.residents.view")).toBe(true);
@@ -47,8 +47,8 @@ describe("access by role", () => {
     }
   });
 
-  it("shows building, room and visitor actions to Hostel and Superadmin but not to Admin (oversight only)", () => {
-    for (const [role, shown] of [["camp_warden", true], ["camp_superadmin", true], ["camp_admin", false]] as const) {
+  it("shows building, room and visitor actions to Hostel but not to Admin (oversight only)", () => {
+    for (const [role, shown] of [["camp_warden", true], ["camp_admin", false]] as const) {
       as(role);
       const { unmount } = wrap(<RoomDrawer iid={1} block={block} room={room} occupants={{ 5: "Asha" }} onClose={() => undefined} onEdit={() => undefined} onChanged={() => undefined} />);
       expect(!!screen.queryByRole("button", { name: "Add bed" })).toBe(shown);

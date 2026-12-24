@@ -173,6 +173,8 @@ app = FastAPI(
 # Maintenance mode and session tracking. Registered first so it sits inside CORS and the security layers.
 from app.core.maintenance import governance_middleware, state as maintenance_state
 app.middleware("http")(governance_middleware)
+from app.core.subscription_gate import subscription_middleware
+app.middleware("http")(subscription_middleware)
 
 # A stable request id links browser, edge and backend diagnostics even when
 # verbose request logging is disabled.
@@ -1395,6 +1397,12 @@ app.include_router(superadmin.router, prefix="/api/v1/superadmin", tags=["SuperA
 from app.routers import governance as campus_governance
 app.include_router(campus_governance.superadmin, prefix="/api/v1/superadmin", tags=["Campus governance"])
 app.include_router(campus_governance.administration, prefix="/api/v1/administration", tags=["Campus governance"])
+from app.routers import governance_campus
+app.include_router(governance_campus.campus, prefix="/api/v1/administration", tags=["Campus administration"])
+from app.routers import governance_records
+app.include_router(governance_records.campus, prefix="/api/v1/administration", tags=["Campus administration"])
+from app.routers import platform_subscription
+app.include_router(platform_subscription.platform, prefix="/api/v1/superadmin", tags=["SILEOS subscription"])
 app.include_router(campus_governance.access, prefix="/api/v1/access", tags=["Campus access"])
 app.include_router(dashboard.router, prefix="/api/v1/dashboard", tags=["Dashboard"])
 app.include_router(

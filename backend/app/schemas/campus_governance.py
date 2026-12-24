@@ -29,7 +29,7 @@ class PlanIn(BaseModel):
     planName: str = Field(min_length=2, max_length=80)
     tier: Tier
     billingCycle: Literal["MONTHLY", "ANNUAL"]
-    status: Literal["ACTIVE", "TRIAL", "PAST_DUE"]
+    status: Literal["ACTIVE", "TRIAL", "PAST_DUE", "GRACE", "SUSPENDED"]
     renewalDate: Optional[date] = None
     limits: PlanLimitsIn = Field(default_factory=PlanLimitsIn)
 

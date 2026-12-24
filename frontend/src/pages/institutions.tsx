@@ -275,7 +275,8 @@ export default function InstitutionsPage() {
         queryKey: ["institution-invitations", user?.id],
       }),
     ]);
-    if (created) navigate(`/institutions/${created.id}`);
+    // The platform owner goes on to connect the campus admin; daily campus pages are the admin's.
+    if (created) navigate(user?.role === "camp_superadmin" ? `/superadmin/campus-admins?campus=${created.id}` : `/institutions/${created.id}`);
   }
   async function action(fn: () => Promise<unknown>, message: string) {
     setBusy(true);
@@ -312,6 +313,7 @@ export default function InstitutionsPage() {
   const content = () => {
     // /institutions/abc, /institutions/0 and /institutions/-3 are not campuses.
     // Say so, instead of quietly showing the campus list.
+    if (id && user?.role === "camp_superadmin") return <Navigate to={`/superadmin/subscriptions?campus=${id}`} replace />;
     if (institutionId !== undefined && !isValidCampusId(institutionId))
       return (
         <Empty

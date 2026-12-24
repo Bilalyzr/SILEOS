@@ -18,6 +18,13 @@ def admin_scope(db, institution_id, user, lock=False):
     return institution_svc.scope(db, institution_id, user, MANAGERS, lock=lock)
 
 
+def campus_admin_only(db, institution_id, user):
+    """The campus admin of this institution (or the platform Superadmin). An LMS account that owns a campus is not enough."""
+    if not is_superadmin(user) and getattr(user, "role", None) != "camp_admin":
+        raise HTTPException(403, "Only the campus admin can open this.")
+    return admin_scope(db, institution_id, user)
+
+
 def is_superadmin(user) -> bool:
     return getattr(user, "role", None) in PLATFORM_ADMIN_ROLES
 

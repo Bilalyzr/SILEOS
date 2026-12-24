@@ -146,6 +146,12 @@ def ensure_schema():
         "UPDATE users SET role = 'camp_superadmin' WHERE role = 'campus_admin'",
         # the Superadmin can raise a hostel complaint without being campus staff (migration 0063)
         "ALTER TABLE campus_hostel_complaints ALTER COLUMN raised_by_member_id DROP NOT NULL",
+        # SILEOS subscription control (migration 0064)
+        "ALTER TABLE gov_subscription_plans ADD COLUMN IF NOT EXISTS tier VARCHAR(12)",
+        "ALTER TABLE gov_subscription_plans ADD COLUMN IF NOT EXISTS price NUMERIC(13,2)",
+        "ALTER TABLE gov_subscription_plans ADD COLUMN IF NOT EXISTS grace_ends_on DATE",
+        "ALTER TABLE gov_subscription_plans ADD COLUMN IF NOT EXISTS primary_admin_id INTEGER",
+        "ALTER TABLE gov_override_logs ADD COLUMN IF NOT EXISTS institution_id INTEGER",
         # Campus hostel domain (migration 0057): new columns on existing tables. The new tables come
         # from create_all; beds are backfilled lazily by services.campus_hostel.sync_room_beds.
         "ALTER TABLE campus_hostel_mess_rebates ADD COLUMN IF NOT EXISTS amount NUMERIC(13,2)",

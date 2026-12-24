@@ -4,6 +4,8 @@ import { useAuth } from "@/hooks/use-auth"
 import { roleHomePath, normalizeRole } from "@/utils/role-routing"
 import { isCampOnlyRole } from "@/utils/camp-roles"
 import { InfinityTrace } from "@/components/loading/InfinityTrace"
+import { SubscriptionSuspended } from "@/components/routing/SubscriptionSuspended"
+import { useSubscriptionLock } from "@/store/subscription-lock"
 import { prefetchCampusWorkspaces } from "@/components/routing/prefetch-campus"
 
 /**
@@ -18,6 +20,7 @@ export const CampusRoute: React.FC<{ children: React.ReactNode }> = ({ children 
   const { isAuthenticated, isLoading, hasResolvedAuth, user } = useAuth()
   const location = useLocation()
   const isCampUser = isAuthenticated && isCampOnlyRole(user?.role)
+  const suspended = useSubscriptionLock((s) => s.suspended)
 
   // Signed-in campus session: warm every workspace chunk during idle so page
   // switches never wait on a cold chunk fetch (perceived-speed phase).
@@ -36,6 +39,9 @@ export const CampusRoute: React.FC<{ children: React.ReactNode }> = ({ children 
   const role = normalizeRole(user?.role)
   if (!isCampOnlyRole(user?.role)) {
     return <Navigate to={roleHomePath(role)} replace />
+  }
+  if (suspended && user?.role !== "camp_superadmin") {
+    return <SubscriptionSuspended />
   }
   return <>{children}</>
 }

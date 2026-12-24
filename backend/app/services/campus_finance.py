@@ -220,11 +220,9 @@ def list_invoices(db: Session, institution_id: int, user, status: str | None = N
 
 
 def void_invoice(db: Session, institution_id: int, user, invoice_id: int) -> dict:
-    """Superadmin-only hard stop: a voided invoice stops accepting money. The
+    """Campus admin hard stop: a voided invoice stops accepting money. The
     ledger rows remain (append-only); a REVERSAL credit zeroes the balance."""
-    if getattr(user, "role", "") not in institution_svc.PLATFORM_ADMIN_ROLES:
-        raise HTTPException(403, "Only the Campus superadmin can void invoices.")
-    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.FEE_OPS)
+    institution, _ = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS)
     invoice = db.query(StudentInvoice).filter_by(id=invoice_id, institution_id=institution.id).first()
     if not invoice:
         raise HTTPException(404, "Invoice not found.")
@@ -361,12 +359,9 @@ def bounce_cheque(db: Session, institution_id: int, user, receipt_id: int, bounc
 
 
 def reverse_receipt(db: Session, institution_id: int, user, receipt_id: int, remarks: str) -> dict:
-    """Immutable reversal (Admin Blueprint: Campus Superadmin only; the admin
-    approves and oversees but cannot reverse): append REVERSAL debits for the posted allocations
-    instead of touching the original rows. A reason is mandatory."""
-    institution, member = institution_svc.scope(db, institution_id, user, institution_svc.FEE_OPS)
-    if getattr(user, "role", "") not in institution_svc.PLATFORM_ADMIN_ROLES:
-        raise HTTPException(403, "Only the Campus superadmin can reverse a receipt.")
+    """Immutable reversal, by the campus admin or owner (finance staff cannot): append REVERSAL debits
+    for the posted allocations instead of touching the original rows. A reason is mandatory."""
+    institution, member = institution_svc.scope(db, institution_id, user, institution_svc.MANAGERS)
     if not (remarks or "").strip():
         raise HTTPException(422, "A reversal reason is mandatory.")
     receipt = db.query(PaymentReceipt).filter_by(id=receipt_id, institution_id=institution.id).first()

@@ -1,6 +1,6 @@
 """Campus Superadmin governance tables (Phase SA1), the append-only audit guard and the last-Superadmin guard."""
 from fastapi import HTTPException
-from sqlalchemy import (JSON, Boolean, Column, Date, DateTime, Integer, String, Text, UniqueConstraint, event, func, select)
+from sqlalchemy import (JSON, Boolean, Column, Date, DateTime, Integer, String, Text, UniqueConstraint, Numeric, event, func, select)
 from sqlalchemy.orm import Session
 
 from app.core.database import Base
@@ -23,6 +23,10 @@ class GovSubscriptionPlan(Base):
     max_storage_gb = Column(Integer, nullable=True)
     max_monthly_sms = Column(Integer, nullable=True)
     max_api_calls = Column(Integer, nullable=True)
+    tier = Column(String(12), nullable=True)  # set by the platform owner; overrides self-serve billing
+    price = Column(Numeric(13, 2), nullable=True)  # recurring value per billing cycle
+    grace_ends_on = Column(Date, nullable=True)
+    primary_admin_id = Column(Integer, nullable=True)
 
 
 class GovFeatureFlag(Base):
@@ -132,6 +136,7 @@ class GovOverrideLog(Base):
     executed_by = Column(Integer, nullable=False)
     executed_at = Column(DateTime(timezone=True), nullable=False, server_default=_now())
     status = Column(String(10), nullable=False, default="EXECUTED")
+    institution_id = Column(Integer, nullable=True, index=True)
 
 
 class GovInstitutionExtra(Base):
@@ -265,7 +270,7 @@ def _keep_locked_periods(session, _context, _instances):
             else:
                 locked = _term_of(session, obj) in terms
             if locked:
-                raise HTTPException(409, "This academic period is locked. The Superadmin must unlock it first.")
+                raise HTTPException(409, "This academic period is locked. A campus admin must unlock it first.")
 
 
 def _attendance_locked(session, row, terms):

@@ -74,12 +74,17 @@ describe("every link the sidebar shows opens for that role", () => {
       });
       expect(shown.length, `${role} has no sidebar links`).toBeGreaterThan(0);
       for (const link of shown) {
-        // The executive dashboard is guarded by Campus Settings view (see App.tsx).
-        const item = link.to === "/superadmin/dashboard"
-          ? { permission: "administration.plan.manage" as const }
-          : link.to === "/executive/dashboard" || link.to === "/profile"
-          ? { permission: "administration.campussettings.view" as const }
-          : ALL_ITEMS.find((i) => resolve(i.route) === link.to);
+        // Pages outside the workspace branches, as App.tsx guards them.
+        const PAGES: Record<string, PermissionKey> = {
+          "/superadmin/dashboard": "administration.plan.manage", "/superadmin/subscriptions": "administration.plan.manage",
+          "/superadmin/campus-admins": "administration.plan.manage", "/superadmin/billing": "administration.plan.manage",
+          "/admin/dashboard": "administration.campussettings.view", "/executive/dashboard": "administration.campussettings.view",
+          "/profile": "administration.campussettings.view", "/administration/people-access": "administration.rolematrix.manage",
+          "/administration/institution": "administration.campussettings.edit", "/administration/trust-integrations": "administration.trust.manage",
+          "/administration/overrides": "administration.trust.manage", "/administration/audit-logs": "administration.auditlogs.view",
+          "/administration/plan-usage": "administration.plan.view",
+        };
+        const item = PAGES[link.to] ? { permission: PAGES[link.to] } : ALL_ITEMS.find((i) => resolve(i.route) === link.to);
         expect(item, `no permission found for ${link.to}`).toBeDefined();
         cleanup();
         setSession(SESSION[role]);
@@ -111,28 +116,24 @@ describe("cross-role URLs from each dedicated workspace", () => {
   }
 });
 
-describe("Camp-Admin and the superadmin-only Administration keys", () => {
-  const superOnly: PermissionKey[] = [
-    "administration.plan.view",
-    "administration.trust.view",
-    "administration.rolematrix.view",
-    "administration.auditlogs.view",
+describe("Camp-Admin and the Administration keys", () => {
+  const shared: PermissionKey[] = [
+    "administration.plan.view", "administration.trust.view", "administration.rolematrix.view",
+    "administration.auditlogs.view", "administration.campussettings.view",
   ];
-  for (const key of superOnly) {
-    it(`admin is refused ${key}`, async () => {
-      setSession(SESSION.admin);
-      renderGuard("/administration", key);
-      expect(await screen.findByTestId("access-denied")).toBeInTheDocument();
-    });
-    it(`superadmin opens ${key}`, async () => {
-      setSession(SESSION.superadmin);
-      renderGuard("/administration", key);
-      expect(await screen.findByText("secret workspace")).toBeInTheDocument();
+  for (const key of shared) {
+    it(`admin and superadmin open ${key}`, async () => {
+      for (const who of [SESSION.admin, SESSION.superadmin]) {
+        cleanup();
+        setSession(who);
+        renderGuard("/administration", key);
+        expect(await screen.findByText("secret workspace")).toBeInTheDocument();
+      }
     });
   }
-  it("admin opens Campus Settings", async () => {
+  it("admin can never change the subscription", async () => {
     setSession(SESSION.admin);
-    renderGuard("/administration", "administration.campussettings.view");
-    expect(await screen.findByText("secret workspace")).toBeInTheDocument();
+    renderGuard("/administration", "administration.plan.manage");
+    expect(await screen.findByTestId("access-denied")).toBeInTheDocument();
   });
 });

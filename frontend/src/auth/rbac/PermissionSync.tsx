@@ -3,6 +3,7 @@ import * as React from "react";
 import { peopleAccessApi } from "@/api/people-access";
 import { setDisabledModules, setRevokedPermissions } from "@/config/permissions";
 import { useAuthStore } from "@/store/auth";
+import { useSubscriptionLock } from "@/store/subscription-lock";
 
 export function PermissionSync() {
   const userId = useAuthStore((s) => s.user?.id);
@@ -10,6 +11,7 @@ export function PermissionSync() {
 
   React.useEffect(() => {
     setDisabledModules([]); // never carry one account's campus into the next
+    useSubscriptionLock.getState().setSuspended(false);
     const raw = (role ?? "").toLowerCase();
     if (!userId || !raw.startsWith("camp_")) return;
     let live = true;
@@ -18,6 +20,7 @@ export function PermissionSync() {
       .then((mine) => {
         if (!live) return;
         setDisabledModules(mine.disabledModules ?? []);
+        useSubscriptionLock.getState().setSuspended(mine.subscriptionStatus === "SUSPENDED");
         if (mine.role) setRevokedPermissions(mine.role, mine.revoked);
       })
       .catch(() => undefined);

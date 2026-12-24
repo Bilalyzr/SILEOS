@@ -49,4 +49,6 @@ def test_every_other_role_gets_403(client, world, make_user, who):
                                        email=f"sa5-{who}@example.com")
     h = _h(client, user)
     for path in GOVERNANCE:
-        assert client.get(path, headers=h).status_code == 403, f"{who} {path}"
+        # the campus admin reads their own campus's plan and integrations, nothing platform-wide
+        want = 200 if who == "admin" and path.rsplit("/", 1)[1] in ("plan", "integrations") else 403
+        assert client.get(path, headers=h).status_code == want, f"{who} {path}"

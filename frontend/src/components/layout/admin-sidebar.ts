@@ -1,7 +1,6 @@
 /**
- * The campus admin and Superadmin sidebar: a Dashboard link, then four named groups.
- * The Administration group (People & Access, Plan & Usage, Trust & Integrations, Audit Logs) is built only from the
- * permission keys the Superadmin alone holds, so an admin never sees it and the same keys refuse a direct URL (403).
+ * The campus admin and SILEOS Superadmin sidebars. The admin runs the institution; the Superadmin only the subscription.
+ * Every entry is filtered by permission, and the same keys refuse a direct URL.
  */
 import {
   BedDouble, Briefcase, Bus, CalendarDays, ClipboardCheck, CreditCard, FolderOpen, GraduationCap, Layers, LayoutDashboard, ScrollText,
@@ -30,39 +29,16 @@ const GROUPS: readonly Group[] = [
     { label: "Hostel", to: "/hostel/dashboard", icon: BedDouble, permission: "hostel.blocks.view" },
     { label: "Transport", to: "/transport/dashboard", icon: Bus, permission: "transport.routes.view" },
   ] },
-  { label: "Settings", icon: Settings, entries: [
-    { label: "Campus Settings", to: "/administration/desk", icon: Settings, permission: "administration.campussettings.view" },
-    { label: "My Profile", to: "/profile", icon: UserCog, permission: "administration.campussettings.view" },
-  ] },
-  { label: "Administration", icon: ShieldCheck, entries: [
+  { label: "Campus Administration", icon: ShieldCheck, entries: [
     { label: "People & Access", to: "/administration/people-access", icon: Users, permission: "administration.rolematrix.manage" },
-    { label: "Plan & Usage", to: "/administration/plan-usage", icon: CreditCard, permission: "administration.plan.manage" },
-    { label: "Institution", to: "/administration/institution", icon: Building2, permission: "administration.plan.manage" },
-    { label: "Trust & Integrations", to: "/administration/trust-integrations", icon: ShieldCheck, permission: "administration.trust.manage" },
+    { label: "Campus Settings", to: "/administration/desk", icon: Settings, permission: "administration.campussettings.view" },
+    { label: "Institution", to: "/administration/institution", icon: Building2, permission: "administration.campussettings.edit" },
+    { label: "Integrations", to: "/administration/trust-integrations", icon: ShieldCheck, permission: "administration.trust.manage" },
     { label: "Critical Overrides", to: "/administration/overrides", icon: ShieldAlert, permission: "administration.trust.manage" },
     { label: "Audit Logs", to: "/administration/audit-logs", icon: ScrollText, permission: "administration.auditlogs.view" },
+    { label: "Plan & Usage", to: "/administration/plan-usage", icon: CreditCard, permission: "administration.plan.view" },
+    { label: "My Profile", to: "/profile", icon: UserCog, permission: "administration.campussettings.view" },
   ] },
-];
-
-const pick = (label: string): Entry => GROUPS.flatMap((g) => g.entries).find((e) => e.label === label)!;
-const as = (label: string, from: string): Entry => ({ ...pick(from), label });
-
-/** The Superadmin's menu: command first, then governance, then every operational workspace in one collapsible group. */
-const SUPERADMIN_GROUPS: readonly Group[] = [
-  { label: "Command", icon: LayoutDashboard, entries: [
-    { label: "Command Dashboard", to: "/superadmin/dashboard", icon: LayoutDashboard, permission: "administration.plan.manage" },
-    { label: "Executive Campus View", to: "/executive/dashboard", icon: GraduationCap, permission: "administration.campussettings.view" },
-  ] },
-  { label: "Administration", icon: ShieldCheck, entries: [
-    pick("People & Access"), pick("Plan & Usage"), pick("Trust & Integrations"), as("System Audit Logs", "Audit Logs"),
-    pick("Critical Overrides"), as("Institution Master", "Institution"),
-  ] },
-  { label: "Operational Workspaces", icon: Layers, entries: [
-    as("Approvals", "Approvals Hub"), pick("Admissions"), as("People", "People & Certificates"), as("Batches", "Batches & Programs"),
-    as("Staff", "Staff & HR"), as("Academics", "Academics & Timetable"), as("Exams", "Exams & Results"), pick("Finance"), pick("Hostel"),
-    pick("Transport"), as("Resources", "Resources & Notices"), pick("Campus Settings"),
-  ] },
-  { label: "Account", icon: UserCog, entries: [pick("My Profile")] },
 ];
 
 const toItems = (groups: readonly Group[], can: (p: PermissionKey) => boolean): SidebarItem[] => groups.flatMap((g) => {
@@ -70,8 +46,18 @@ const toItems = (groups: readonly Group[], can: (p: PermissionKey) => boolean): 
   return children.length ? [{ kind: "group" as const, label: g.label, icon: g.icon, children }] : [];
 });
 
-export const superadminSidebar = (can: (p: PermissionKey) => boolean): SidebarItem[] => toItems(SUPERADMIN_GROUPS, can);
+/** The SILEOS platform owner: four subscription pages and their own profile. */
+const SUPERADMIN_PAGES: readonly Entry[] = [
+  { label: "Subscription Dashboard", to: "/superadmin/dashboard", icon: LayoutDashboard, permission: "administration.plan.manage" },
+  { label: "Plans & Entitlements", to: "/superadmin/subscriptions", icon: Layers, permission: "administration.plan.manage" },
+  { label: "Connected Campus Admin", to: "/superadmin/campus-admins", icon: Users, permission: "administration.plan.manage" },
+  { label: "Billing & Logs", to: "/superadmin/billing", icon: CreditCard, permission: "administration.plan.manage" },
+  { label: "My Profile", to: "/profile", icon: UserCog, permission: "administration.campussettings.view" },
+];
+
+export const superadminSidebar = (can: (p: PermissionKey) => boolean): SidebarItem[] =>
+  SUPERADMIN_PAGES.filter((e) => can(e.permission)).map((e) => ({ to: e.to, label: e.label, icon: e.icon }));
 
 export function adminSidebar(can: (p: PermissionKey) => boolean): SidebarItem[] {
-  return [{ to: "/executive/dashboard", label: "Dashboard", icon: LayoutDashboard }, ...toItems(GROUPS, can)];
+  return [{ to: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard }, ...toItems(GROUPS, can)];
 }

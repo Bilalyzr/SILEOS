@@ -111,7 +111,11 @@ const ResourcesBookingsPage = lazyPage(() => import("@/pages/campus/ResourcesAdm
 const ResourcesInventory = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.ResourcesInventory })));
 const ResourcesIssueReturn = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.ResourcesIssueReturn })));
 const ResourcesProcurement = lazyPage(() => import("@/pages/campus/ResourcesAdministrationWorkspaces").then((m) => ({ default: m.ResourcesProcurement })));
-const PlanUsageWorkspace = lazyPage(() => import("@/pages/administration/PlanUsageWorkspace").then((m) => ({ default: m.PlanUsageWorkspace })));
+const PlanUsageRoute = lazyPage(() => import("@/pages/administration/subscription/PlanUsageRoute").then((m) => ({ default: m.PlanUsageRoute })));
+const SubscriptionsPage = lazyPage(() => import("@/pages/superadmin/subscription/SubscriptionsPage").then((m) => ({ default: m.SubscriptionsPage })));
+const CampusAdminsPage = lazyPage(() => import("@/pages/superadmin/subscription/CampusAdminsPage").then((m) => ({ default: m.CampusAdminsPage })));
+const BillingPage = lazyPage(() => import("@/pages/superadmin/subscription/BillingPage").then((m) => ({ default: m.BillingPage })));
+const AdminHome = lazyPage(() => import("@/pages/superadmin/subscription/AdminHome").then((m) => ({ default: m.AdminHome })));
 const InstitutionWorkspace = lazyPage(() => import("@/pages/administration/InstitutionWorkspace").then((m) => ({ default: m.InstitutionWorkspace })));
 const TrustIntegrationsWorkspace = lazyPage(() => import("@/pages/administration/TrustIntegrationsWorkspace").then((m) => ({ default: m.TrustIntegrationsWorkspace })));
 const PeopleAccessWorkspace = lazyPage(() => import("@/pages/administration/people-access/PeopleAccessWorkspace").then((m) => ({ default: m.PeopleAccessWorkspace })));
@@ -1511,8 +1515,11 @@ function App() {
                         <Route path="/resources/procurement" element={<CampusRoute><RbacProtectedRoute requiredPermission="resources.procurement.view"><ResourcesProcurement /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration" element={<Navigate to="/administration/desk" replace />} />
                         <Route path="/administration/settings" element={<Navigate to="/administration/desk" replace />} />
-                        <Route path="/administration/plan-usage" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.plan.manage"><PlanUsageWorkspace /></RbacProtectedRoute></CampusRoute>} />
-                        <Route path="/administration/institution" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.plan.manage"><InstitutionWorkspace /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration/plan-usage" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.plan.view"><PlanUsageRoute /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/superadmin/subscriptions" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.plan.manage"><SubscriptionsPage /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/superadmin/campus-admins" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.plan.manage"><CampusAdminsPage /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/superadmin/billing" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.plan.manage"><BillingPage /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/administration/institution" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.campussettings.edit"><InstitutionWorkspace /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/trust-integrations" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.trust.manage"><TrustIntegrationsWorkspace /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/people-access" element={<CampusRoute><RbacProtectedRoute requiredPermission="administration.rolematrix.manage"><PeopleAccessWorkspace /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/administration/role-matrix" element={<Navigate to="/administration/people-access?tab=roles" replace />} />
@@ -2300,13 +2307,13 @@ function App() {
                         />
                         <Route
                           path="/admin/dashboard"
-                          element={
+                          element={<AdminHome campus={<CampusRoute><RbacProtectedRoute requiredPermission="administration.campussettings.view"><ExecutiveDashboard /></RbacProtectedRoute></CampusRoute>} lms={
                             <ProtectedRoute requiredRole="admin">
                               <AdminLayout>
                                 <AdminDashboard />
                               </AdminLayout>
                             </ProtectedRoute>
-                          }
+                          } />}
                         />
                         <Route
                           path="/admin/courses"

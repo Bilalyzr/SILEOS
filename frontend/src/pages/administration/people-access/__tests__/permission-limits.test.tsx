@@ -19,8 +19,8 @@ describe("saved role limits", () => {
   });
 
   it("never touch the Superadmin", () => {
-    act(() => setRevokedPermissions("superadmin", ["admissions.applications.view"]));
-    expect(hasPermission("superadmin", "admissions.applications.view")).toBe(true);
+    act(() => setRevokedPermissions("superadmin", ["administration.plan.manage"]));
+    expect(hasPermission("superadmin", "administration.plan.manage")).toBe(true);
   });
 
   it("switching view off switches the page off, and switching back on restores view", () => {

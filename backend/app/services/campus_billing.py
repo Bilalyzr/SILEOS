@@ -46,6 +46,10 @@ def effective_plan(db, institution_id):
     from app.services.growth_fulfillment import institution_plan
     institution = db.get(Institution, institution_id)
     commercial = institution_plan(db, institution.tenant_id) if institution else 'starter'
+    from app.models.campus_governance import GovSubscriptionPlan
+    owner = db.query(GovSubscriptionPlan.tier).filter_by(institution_id=institution_id).first()
+    if owner and owner[0]:  # the platform owner's choice is the source of truth
+        return {'STARTER': 'starter', 'GROWTH': 'campus', 'ENTERPRISE': 'enterprise'}[owner[0]]
     plans = {commercial, row.plan if row else 'starter'}
     return 'enterprise' if 'enterprise' in plans else 'campus' if 'campus' in plans else 'starter'
 

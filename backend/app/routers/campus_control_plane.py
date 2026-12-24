@@ -12,7 +12,7 @@ from app.services import institution_service
 from app.services.auth_service import AuthService
 
 
-from app.services.campus_admin_common import superadmin_only
+from app.services.campus_admin_common import campus_admin_only
 
 router = APIRouter()
 Current = Depends(AuthService.get_current_active_user)
@@ -68,7 +68,7 @@ class ConsentUpdate(BaseModel):
 
 @router.get("/{institution_id}/control-plane")
 def overview(institution_id: int, db: Session = Depends(get_db), user=Current):
-    superadmin_only(user)  # Trust & Integrations belongs to the Campus Superadmin, not the campus admin
+    campus_admin_only(db, institution_id, user)
     return service.overview(db, institution_id, user)
 
 
@@ -79,7 +79,7 @@ def add_domain(
     db: Session = Depends(get_db),
     user=Current,
 ):
-    superadmin_only(user)
+    campus_admin_only(db, institution_id, user)
     return service.serialize_domain(
         service.add_domain(db, institution_id, user, data.hostname)
     )
@@ -93,7 +93,7 @@ def save_integration(
     db: Session = Depends(get_db),
     user=Current,
 ):
-    superadmin_only(user)
+    campus_admin_only(db, institution_id, user)
     if kind != data.kind:
         from fastapi import HTTPException
 
@@ -110,7 +110,7 @@ def save_retention(
     db: Session = Depends(get_db),
     user=Current,
 ):
-    superadmin_only(user)
+    campus_admin_only(db, institution_id, user)
     row = service.set_retention(db, institution_id, user, data)
     return {
         "inactive_account_days": row.inactive_account_days,
