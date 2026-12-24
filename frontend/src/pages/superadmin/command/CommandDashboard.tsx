@@ -1,7 +1,8 @@
 /** /superadmin/dashboard for the Campus Superadmin: header and KPIs, charts, then two short lists. */
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
+import { Plus } from "lucide-react";
 import { governanceApi } from "@/api/governance";
 import { usePermission } from "@/auth/rbac/usePermission";
 import { AnalyticsGrid, CanvasHeader, ColSpan, DashboardError, KpiStrip } from "@/components/analytics/DashboardCanvas";
@@ -29,6 +30,11 @@ export function CommandDashboard() {
       <div className="space-y-6 px-5 py-5">
         <CanvasHeader title="Superadmin Command" subtitle="Institution Governance • Live Platform Telemetry" range={range} onRangeChange={setRange}
           rangeOptions={RANGE_OPTIONS} cta={{ label: "People & Access", to: "/administration/people-access" }} />
+        <div className="flex justify-end">
+          <Link to="/institutions?new=1" className="inline-flex items-center gap-2 rounded-lg border border-ink-900/15 bg-white px-4 py-2 text-sm font-medium text-ink-900">
+            <Plus size={16} aria-hidden="true" /> New campus (school or college)
+          </Link>
+        </div>
         {query.isError ? <DashboardError what="the command dashboard" error={query.error} onRetry={() => void query.refetch()} /> : (
           <>
             <KpiStrip items={buildKpis(data, range)} loading={query.isLoading} />

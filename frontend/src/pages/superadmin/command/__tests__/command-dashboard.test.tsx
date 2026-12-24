@@ -54,6 +54,11 @@ describe("command dashboard", () => {
     expect(document.body.textContent).not.toMatch(bad);
   });
 
+  it("offers to create a new campus", async () => {
+    page("camp_superadmin");
+    expect((await screen.findByRole("link", { name: /New campus/ })).getAttribute("href")).toBe("/institutions?new=1");
+  });
+
   it("renders zeros and empty states, never blanks", async () => {
     vi.mocked(governanceApi.dashboard).mockResolvedValue(ZERO);
     page("camp_superadmin");

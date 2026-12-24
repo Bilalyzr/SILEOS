@@ -25,14 +25,13 @@ import { CampusStaff } from "@/components/institutions/CampusStaff";
 import { CampusTransport } from "@/components/institutions/CampusTransport";
 import { CampusHostel } from "@/components/institutions/CampusHostel";
 import { CampusControlPlane } from "@/components/institutions/CampusControlPlane";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Link,
   NavLink,
   Navigate,
   useNavigate,
-  useParams,
-} from "react-router-dom";
+  useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
@@ -231,6 +230,14 @@ export default function InstitutionsPage() {
   const cache = useQueryClient();
   const [dialog, setDialog] = useState<InstitutionDialogState | null>(null);
   const [campDialog, setCampDialog] = useState(false);
+  // "New Campus" elsewhere links to `?new=1`: open the form straight away, then drop the flag so a reload does not reopen it.
+  const [params, setParams] = useSearchParams();
+  const wantsNew = params.get("new") === "1" && user?.role === "camp_superadmin";
+  useEffect(() => {
+    if (!wantsNew) return;
+    setDialog({ kind: "create" });
+    setParams({}, { replace: true });
+  }, [wantsNew, setParams]);
   const [reportBatch, setReportBatch] = useState("");
   const [attendanceDays, setAttendanceDays] = useState<number>(30);
   const [busy, setBusy] = useState(false);

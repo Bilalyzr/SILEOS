@@ -256,6 +256,9 @@ api.interceptors.request.use(
         // Hyphenated resource patterns: /chunked-upload/init
         config.url?.match(/^\/\w+-\w+\/\w+/)
 
+      // Campus governance, role limits and platform growth: no route under these declares a trailing slash.
+      const isCampusNoSlashEndpoint = /^\/(administration|access|campus-growth)(\/|\?|$)/.test(config.url)
+
       // Explicit check for admin endpoints that should never have trailing slashes
       const isAdminNoSlashEndpoint = [
         '/admin/stats',
@@ -282,7 +285,7 @@ api.interceptors.request.use(
           // Simply add trailing slash
           config.url = config.url + '/'
         }
-      } else if (!isStaticNoSlashEndpoint && !isDynamicNoSlashEndpoint && !isAdminNoSlashEndpoint) {
+      } else if (!isCampusNoSlashEndpoint && !isStaticNoSlashEndpoint && !isDynamicNoSlashEndpoint && !isAdminNoSlashEndpoint) {
         // Check if URL has query parameters
         const hasQueryParams = config.url.includes('?')
         if (hasQueryParams) {
