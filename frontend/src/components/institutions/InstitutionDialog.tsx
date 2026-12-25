@@ -7,12 +7,10 @@ import {
   type InstitutionOverview,
   type InstitutionBatch,
   type InstitutionMember,
-  type Institution,
 } from "@/api/institutions";
 
 export type InstitutionDialogState = {
   kind:
-    | "create"
     | "invite"
     | "batch"
     | "connect"
@@ -25,7 +23,6 @@ export type InstitutionDialogState = {
   plan?: string;
 };
 const titles = {
-  create: "Create your institution",
   invite: "Invite a member",
   batch: "Create a batch",
   connect: "Connect a course",
@@ -35,7 +32,6 @@ const titles = {
   plan: "Request a plan",
 };
 const labels = {
-  create: "Create institution",
   invite: "Create invitation",
   batch: "Create batch",
   connect: "Connect course",
@@ -63,7 +59,7 @@ export function InstitutionDialog({
   data?: InstitutionOverview;
   accountId?: number;
   close: () => void;
-  changed: (created?: Institution) => Promise<void>;
+  changed: () => Promise<void>;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -95,17 +91,7 @@ export function InstitutionDialog({
     setError("");
     setPending(true);
     try {
-      let created: Institution | undefined;
       switch (state.kind) {
-        case "create":
-          created = await institutionApi.create({
-            name: text("name"),
-            kind: text("kind") as "school" | "college",
-            academic_year: text("academic_year"),
-            timezone: text("timezone"),
-            description: text("description"),
-          });
-          break;
         case "invite":
           await institutionApi.invite(id, {
             email: text("email"),
@@ -149,7 +135,7 @@ export function InstitutionDialog({
           );
           break;
       }
-      await changed(created);
+      await changed();
       close();
     } catch (err) {
       setError(apiError(err));
@@ -181,62 +167,6 @@ export function InstitutionDialog({
           <p role="alert" className="campus-error">
             {error}
           </p>
-        )}
-        {state.kind === "create" && (
-          <>
-            <label>
-              Institution name
-              <input
-                name="name"
-                required
-                minLength={2}
-                maxLength={160}
-                placeholder="e.g. Greenwood College"
-                autoFocus
-              />
-            </label>
-            <div className="campus-form-grid">
-              <label>
-                Institution type
-                <select name="kind">
-                  <option value="school">School</option>
-                  <option value="college">College</option>
-                </select>
-              </label>
-              <label>
-                Academic year
-                <input
-                  name="academic_year"
-                  required
-                  minLength={4}
-                  maxLength={32}
-                  defaultValue={year}
-                />
-              </label>
-            </div>
-            <label>
-              Timezone
-              <select name="timezone">
-                <option value="Asia/Kolkata">India · Asia/Kolkata</option>
-                <option value="UTC">UTC</option>
-                <option value="Europe/London">Europe/London</option>
-                <option value="America/New_York">America/New_York</option>
-                <option value="Asia/Dubai">Asia/Dubai</option>
-              </select>
-            </label>
-            <label>
-              About your institution
-              <textarea
-                name="description"
-                maxLength={1000}
-                placeholder="What makes your learning community special?"
-              />
-            </label>
-            <p className="campus-notice">
-              Start with space for 100 members, 10 batches and 20 connected
-              courses. You’ll become this institution’s owner.
-            </p>
-          </>
         )}
         {state.kind === "invite" && (
           <>

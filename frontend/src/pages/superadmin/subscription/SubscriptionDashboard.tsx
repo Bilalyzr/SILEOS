@@ -19,7 +19,7 @@ export const kpis = (s: Subscription) => {
   return [
     { label: "Subscription", value: `${words(s.status)} · ${words(s.tier)}` },
     { label: "Seats used", value: `${students.used + staff.used} / ${limit}`, detail: students.warning || staff.warning ? "Close to the limit" : undefined },
-    { label: s.billingCycle === "MONTHLY" ? "Monthly value" : "Annual value", value: rupees(s.price) },
+    { label: s.billingCycle === "MONTHLY" ? "Monthly value" : s.billingCycle === "LIFETIME" ? "One-time value" : "Annual value", value: rupees(s.price) },
     { label: "Days to renewal", value: s.daysToRenewal ?? "Not set", detail: s.renewalDate ? day(s.renewalDate) : undefined },
   ];
 };

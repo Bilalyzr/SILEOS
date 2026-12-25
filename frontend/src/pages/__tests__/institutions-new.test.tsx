@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const session = vi.hoisted(() => ({ role: "camp_superadmin" }));
 vi.mock("@/api/institutions", () => ({ institutionApi: { list: vi.fn().mockResolvedValue([]), invitations: vi.fn().mockResolvedValue([]), overview: vi.fn() } }));
+vi.mock("@/api/provisioning", () => ({ provisioningApi: { config: () => new Promise(() => {}) } }));
 vi.mock("@/api/axios", () => { const http = { get: vi.fn().mockResolvedValue({ data: [] }), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() }; return { api: http, default: http }; });
 vi.mock("@/store/auth", () => ({ useAuthStore: (selector: (s: unknown) => unknown) => selector({ user: { id: 1, role: session.role } }) }));
 vi.mock("@/components/dashboard/DashboardWorkspace", () => ({ DashboardWorkspace: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));

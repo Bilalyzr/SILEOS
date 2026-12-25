@@ -1,5 +1,6 @@
 import { usePermission, usePermissionsVersion } from "@/auth/rbac/usePermission";
 import { isModuleEnabled } from "@/config/permissions";
+import { CreateInstitutionModal } from "@/components/institutions/create/CreateInstitutionModal";
 import { CampusExportMenu } from "@/components/institutions/CampusExportMenu";
 import { attendanceCsv } from "@/api/campus-os";
 import { CampusLearning } from "@/components/institutions/CampusLearning";
@@ -65,6 +66,7 @@ import {
   institutionApi,
   type Institution,
   type InstitutionOverview,
+  type InstitutionKind,
 } from "@/api/institutions";
 import {
   InstitutionDialog,
@@ -219,6 +221,8 @@ export function isValidCampusId(value: string | undefined): boolean {
   return value !== undefined && /^[1-9]\d*$/.test(value);
 }
 
+const KIND_LABELS: Record<InstitutionKind, string> = { school: "School", college: "College", university: "University", coaching: "Coaching", multi_campus: "Multi-campus" };
+
 export default function InstitutionsPage() {
   const { role: campusRole } = usePermission();
   usePermissionsVersion();
@@ -230,12 +234,13 @@ export default function InstitutionsPage() {
   const cache = useQueryClient();
   const [dialog, setDialog] = useState<InstitutionDialogState | null>(null);
   const [campDialog, setCampDialog] = useState(false);
+  const [creating, setCreating] = useState(false);
   // "New Campus" elsewhere links to `?new=1`: open the form straight away, then drop the flag so a reload does not reopen it.
   const [params, setParams] = useSearchParams();
   const wantsNew = params.get("new") === "1" && user?.role === "camp_superadmin";
   useEffect(() => {
     if (!wantsNew) return;
-    setDialog({ kind: "create" });
+    setCreating(true);
     setParams({}, { replace: true });
   }, [wantsNew, setParams]);
   const [reportBatch, setReportBatch] = useState("");
@@ -342,7 +347,7 @@ export default function InstitutionsPage() {
                 (2026-12-03 role structure). */}
             {user?.role === "camp_superadmin" && (
               <Button
-                onClick={() => setDialog({ kind: "create" })}
+                onClick={() => setCreating(true)}
                 leftIcon={<Plus size={16} />}
               >
                 Create institution
@@ -353,7 +358,7 @@ export default function InstitutionsPage() {
             <Hero
               action={
                 <Button
-                  onClick={() => setDialog({ kind: "create" })}
+                  onClick={() => setCreating(true)}
                   rightIcon={<ArrowRight size={16} />}
                 >
                   Set up your campus
@@ -520,9 +525,7 @@ export default function InstitutionsPage() {
           <div>
             <span className="campus-eyebrow">
               <Building2 size={14} />{" "}
-              {inst.kind === "school"
-                ? "School workspace"
-                : "College workspace"}{" "}
+              {KIND_LABELS[inst.kind] ?? "College"} workspace{" "}
               <span> / </span> {inst.academic_year}
             </span>
             <h1>{inst.name}</h1>
@@ -1176,6 +1179,9 @@ export default function InstitutionsPage() {
             changed={() => refresh()}
           />
         )}
+        {creating && user?.role === "camp_superadmin" && (
+          <CreateInstitutionModal close={() => setCreating(false)} created={(institution) => refresh(institution as Institution)} />
+        )}
         {dialog && (
           <InstitutionDialog
             key={`${id}-${dialog.kind}-${dialog.batch?.id || dialog.member?.id || "new"}`}
@@ -1359,7 +1365,7 @@ function SettingsForm({
             try {
               await institutionApi.update(inst.id, {
                 name: text("name"),
-                kind: text("kind") as "school" | "college",
+                kind: text("kind") as InstitutionKind,
                 academic_year: text("academic_year"),
                 timezone: text("timezone"),
                 description: text("description"),
@@ -1392,8 +1398,7 @@ function SettingsForm({
             <label>
               Type
               <select name="kind" defaultValue={inst.kind}>
-                <option value="school">School</option>
-                <option value="college">College</option>
+                {Object.entries(KIND_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
             <label>

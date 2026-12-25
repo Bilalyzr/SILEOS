@@ -32,6 +32,7 @@ const api = vi.hoisted(() => ({
   reviewRequest: vi.fn(),
 }));
 vi.mock("@/api/institutions", () => ({ institutionApi: api }));
+vi.mock("@/api/provisioning", () => ({ provisioningApi: { config: () => new Promise(() => {}) } }));
 // The campus workspace is the campus admin's; the platform owner only creates campuses from here.
 const session = vi.hoisted(() => ({ role: "camp_admin" }));
 vi.mock("@/store/auth", () => ({
@@ -115,30 +116,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Institution workspace", () => {
-  it("creates a school through a validated dialog and goes on to connect its admin", async () => {
+  it("opens the creation wizard for the platform owner and nobody else", async () => {
     session.role = "camp_superadmin";
-    api.create.mockResolvedValue(fixture.institution);
     mount("/institutions");
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Create institution" }),
-    );
-    fireEvent.change(screen.getByLabelText("Institution name"), {
-      target: { value: "Greenwood College" },
-    });
-    fireEvent.change(screen.getByLabelText("Institution type"), {
-      target: { value: "college" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Create institution" }));
-    await waitFor(() =>
-      expect(api.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          name: "Greenwood College",
-          kind: "college",
-          timezone: "Asia/Kolkata",
-        }),
-      ),
-    );
-    expect(await screen.findByText("connect the campus admin")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Create institution" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(api.create).not.toHaveBeenCalled();
   });
   it("sends the platform owner from a campus workspace to its subscription", async () => {
     session.role = "camp_superadmin";

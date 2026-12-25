@@ -6,6 +6,7 @@ import type {
   SuperadminDashboard, SystemAuditLog, UsageSnapshot, WebhookSubscription,
 } from "@/types/governance";
 import type { SaasInvoice } from "@/types/subscription";
+import type { CampusProfileSummary } from "@/types/campus-profile";
 
 const SUPER = "/superadmin";
 const ADMIN = "/administration";
@@ -32,6 +33,7 @@ export const governanceApi = {
 
   plan: (id?: number) => get<SubscriptionPlan>(`${ADMIN}/plan`, at(id)),
   savePlan: (body: Omit<SubscriptionPlan, "institutionId">, id?: number) => put<SubscriptionPlan>(`${ADMIN}/plan`, body, at(id)),
+  campusProfile: () => get<CampusProfileSummary>(`${ADMIN}/campus-profile`),
   subscriptionInvoices: () => get<SaasInvoice[]>(`${ADMIN}/subscription-invoices`),
   subscriptionInvoice: (invoiceId: number) => api.get<Blob>(`${ADMIN}/subscription-invoices/${invoiceId}/download`, { responseType: "blob" }).then((r) => r.data),
   seats: () => get<Record<string, { used: number; limit: number | null; pct: number | null; warning: boolean }>>(`${ADMIN}/seats`),

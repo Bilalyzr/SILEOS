@@ -13,11 +13,16 @@ class QuotaIn(BaseModel):
     maxStaff: Optional[int] = Field(default=None, ge=0, le=100_000)
     maxStorageGb: Optional[int] = Field(default=None, ge=0, le=100_000)
     maxMonthlySms: Optional[int] = Field(default=None, ge=0, le=10_000_000)
+    # Omitted keeps what is saved; null goes back to the tier's default.
+    maxMembers: Optional[int] = Field(default=None, ge=1, le=1_000_000)
+    maxBatches: Optional[int] = Field(default=None, ge=1, le=100_000)
+    maxCourses: Optional[int] = Field(default=None, ge=1, le=100_000)
+    maxCampuses: Optional[int] = Field(default=None, ge=1, le=1_000)
 
 
 class SubscriptionIn(BaseModel):
     tier: Tier
-    billingCycle: Literal["MONTHLY", "ANNUAL"]
+    billingCycle: Literal["MONTHLY", "ANNUAL", "LIFETIME"]
     status: Literal["ACTIVE", "TRIAL", "GRACE", "SUSPENDED"]
     renewalDate: Optional[date] = None
     graceEndsOn: Optional[date] = None

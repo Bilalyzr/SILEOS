@@ -6,10 +6,13 @@ import { card, field, words } from "./format";
 
 const QUOTAS = [["maxStudents", "Max students"], ["maxStaff", "Max staff"], ["maxStorageGb", "Max storage (GB)"], ["maxMonthlySms", "Max monthly SMS"]] as const;
 
+const OVERRIDES = [["maxMembers", "Max members"], ["maxBatches", "Max batches"], ["maxCourses", "Max connected courses"], ["maxCampuses", "Max campuses"]] as const;
+
 const initial = (s: Subscription): SubscriptionInput => ({
   tier: s.tier, billingCycle: s.billingCycle, status: s.status === "PAST_DUE" ? "GRACE" : s.status, renewalDate: s.renewalDate,
   graceEndsOn: s.graceEndsOn, price: s.price,
-  limits: { maxStudents: s.limits.maxStudents, maxStaff: s.limits.maxStaff, maxStorageGb: s.limits.maxStorageGb, maxMonthlySms: s.limits.maxMonthlySms },
+  limits: { maxStudents: s.limits.maxStudents, maxStaff: s.limits.maxStaff, maxStorageGb: s.limits.maxStorageGb, maxMonthlySms: s.limits.maxMonthlySms,
+    ...s.overrides },
 });
 const number = (value: string) => (value === "" ? null : Number(value));
 
@@ -33,7 +36,7 @@ export function PlanForm({ tenant, saving, onSave }: { tenant: Subscription; sav
     <form className={card} onSubmit={submit} aria-label="Plan">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {choose("Plan tier", "tier", ["STARTER", "GROWTH", "ENTERPRISE"])}
-        {choose("Billing cycle", "billingCycle", ["MONTHLY", "ANNUAL"])}
+        {choose("Billing cycle", "billingCycle", ["MONTHLY", "ANNUAL", "LIFETIME"])}
         {choose("Status", "status", ["ACTIVE", "TRIAL", "GRACE", "SUSPENDED"])}
         <label className="text-sm">Renewal date<input type="date" className={field} value={form.renewalDate ?? ""} onChange={(e) => set({ renewalDate: e.target.value || null })} /></label>
         <label className="text-sm">Grace period ends<input type="date" className={field} value={form.graceEndsOn ?? ""} onChange={(e) => set({ graceEndsOn: e.target.value || null })} /></label>
@@ -41,6 +44,12 @@ export function PlanForm({ tenant, saving, onSave }: { tenant: Subscription; sav
         {QUOTAS.map(([key, label]) => (
           <label key={key} className="text-sm">{label}
             <input type="number" min={0} className={field} value={form.limits[key] ?? ""} onChange={(e) => set({ limits: { ...form.limits, [key]: number(e.target.value) } })} />
+          </label>
+        ))}
+        {OVERRIDES.map(([key, label]) => (
+          <label key={key} className="text-sm">{label}
+            <input type="number" min={1} placeholder="Plan default" className={field} value={form.limits[key] ?? ""}
+              onChange={(e) => set({ limits: { ...form.limits, [key]: number(e.target.value) } })} />
           </label>
         ))}
       </div>

@@ -61,6 +61,18 @@ def ensure_schema():
            BEGIN RAISE EXCEPTION 'gov_audit_logs is append only'; END $$ LANGUAGE plpgsql""",
         "DROP TRIGGER IF EXISTS gov_audit_no_change ON gov_audit_logs",
         "CREATE TRIGGER gov_audit_no_change BEFORE UPDATE OR DELETE ON gov_audit_logs FOR EACH ROW EXECUTE FUNCTION gov_audit_is_append_only()",
+        # Institution provisioning wizard: per-campus quotas, billing terms and onboarding fields
+        "ALTER TABLE gov_subscription_plans ADD COLUMN IF NOT EXISTS max_members INTEGER",
+        "ALTER TABLE gov_subscription_plans ADD COLUMN IF NOT EXISTS max_batches INTEGER",
+        "ALTER TABLE gov_subscription_plans ADD COLUMN IF NOT EXISTS max_courses INTEGER",
+        "ALTER TABLE gov_subscription_plans ADD COLUMN IF NOT EXISTS max_campuses INTEGER",
+        "ALTER TABLE gov_subscription_plans ADD COLUMN IF NOT EXISTS plan_preset VARCHAR(12)",
+        "ALTER TABLE gov_subscription_plans ADD COLUMN IF NOT EXISTS is_customized BOOLEAN",
+        "ALTER TABLE gov_subscription_plans ADD COLUMN IF NOT EXISTS currency VARCHAR(3)",
+        "ALTER TABLE gov_subscription_plans ADD COLUMN IF NOT EXISTS start_date DATE",
+        "ALTER TABLE gov_subscription_plans ADD COLUMN IF NOT EXISTS notes VARCHAR(500)",
+        "ALTER TABLE gov_institution_extras ADD COLUMN IF NOT EXISTS profile JSON",
+        "ALTER TABLE gov_institution_extras ADD COLUMN IF NOT EXISTS custom_attributes JSON",
         # Phase T1 — transport fleet domain columns on the operational tables
         "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS route_code VARCHAR(40) DEFAULT ''",
         "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS shift VARCHAR(10) DEFAULT 'BOTH'",

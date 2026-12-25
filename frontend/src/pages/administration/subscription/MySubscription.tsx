@@ -7,6 +7,7 @@ import { institutionApi } from "@/api/institutions";
 import { usePermission } from "@/auth/rbac/usePermission";
 import { useWorkspace, WorkspaceFrame } from "@/pages/campus/workspace-helpers";
 import { card, day, errorText, field, words } from "@/pages/superadmin/subscription/format";
+import { CampusProfileCard } from "./CampusProfileCard";
 import { SubscriptionInvoices } from "./SubscriptionInvoices";
 
 function UpgradeRequest({ institutionId }: { institutionId: number }) {
@@ -47,6 +48,9 @@ function Details({ institutionId }: { institutionId: number }) {
           {Object.entries(seats.data ?? {}).map(([kind, s]) => (
             <div key={kind}><dt className="text-xs text-ink-500">{words(kind)} seats</dt><dd className="text-lg font-semibold tabular-nums">{s.used} / {s.limit ?? "no limit"}</dd></div>
           ))}
+          {([["Members", p.limits.maxMembers], ["Batches", p.limits.maxBatches], ["Connected courses", p.limits.maxCourses], ["Campuses", p.limits.maxCampuses]] as const).map(([label, limit]) => (
+            <div key={label}><dt className="text-xs text-ink-500">{label} limit</dt><dd className="text-lg font-semibold tabular-nums">{limit?.toLocaleString("en-IN") ?? "no limit"}</dd></div>
+          ))}
           <div><dt className="text-xs text-ink-500">Storage quota</dt><dd className="text-lg font-semibold tabular-nums">{p.limits.maxStorageGb == null ? "no limit" : `${p.limits.maxStorageGb} GB`}</dd><dd className="text-xs text-ink-500">Usage not measured yet</dd></div>
           <div><dt className="text-xs text-ink-500">Monthly SMS quota</dt><dd className="text-lg font-semibold tabular-nums">{p.limits.maxMonthlySms?.toLocaleString("en-IN") ?? "no limit"}</dd><dd className="text-xs text-ink-500">Usage not measured yet</dd></div>
         </dl>
@@ -66,7 +70,7 @@ export function MySubscription() {
   const { ws, loading } = useWorkspace();
   return (
     <WorkspaceFrame role={role} ws={ws} loading={loading} permission="administration.plan.view" title="Plan & Usage" subtitle="Your SILEOS subscription (read only)">
-      {ws ? <div className="min-w-0 space-y-4"><Details institutionId={ws.institutionId} /><SubscriptionInvoices /><UpgradeRequest institutionId={ws.institutionId} /></div> : null}
+      {ws ? <div className="min-w-0 space-y-4"><CampusProfileCard /><Details institutionId={ws.institutionId} /><SubscriptionInvoices /><UpgradeRequest institutionId={ws.institutionId} /></div> : null}
     </WorkspaceFrame>
   );
 }

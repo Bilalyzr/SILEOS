@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { subscriptionApi } from "@/api/subscription";
 import type { Subscription, SubscriptionInput } from "@/types/subscription";
+import { AttributesCard } from "./AttributesCard";
 import { card, errorText, words } from "./format";
 import { PlanForm } from "./PlanForm";
 import { SubscriptionFrame } from "./SubscriptionFrame";
@@ -30,6 +31,7 @@ function Body({ tenant }: { tenant: Subscription }) {
           ))}
         </div>
       </section>
+      <AttributesCard institutionId={tenant.institutionId} />
     </>
   );
 }

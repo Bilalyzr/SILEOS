@@ -7,10 +7,11 @@ from app.models.campus_governance import GovAuditLog, GovFeatureFlag, GovSubscri
 from app.models.campus_subscription import GovSaasInvoice
 from app.models.institution import Institution
 from app.schemas.campus_governance import MODULE_KEYS
-from app.services import governance, subscription
+from app.services import governance, institution_service, provisioning_config, subscription
 from app.services.governance_audit import record_audit_event
 
-EVENT_ACTIONS = ("subscription.", "plan.", "feature_flag.", "invoice.", "campus_admin.")
+EVENT_ACTIONS = ("subscription.", "plan.", "feature_flag.", "invoice.", "campus_admin.", "INSTITUTION_CREATED")
+TIER_QUOTAS = (("maxMembers", "max_members"), ("maxBatches", "max_batches"), ("maxCourses", "max_courses"), ("maxCampuses", "max_campuses"))
 
 
 def _row(db, institution_id):
@@ -41,11 +42,25 @@ def save(db, user, institution_id, data):
     if not row:
         row = GovSubscriptionPlan(institution_id=inst.id)
         db.add(row)
-    row.plan_name, row.tier, row.billing_cycle, row.status = data.tier.title(), data.tier, data.billingCycle, data.status
+    if row.tier != data.tier:
+        row.plan_name, row.plan_preset = data.tier.title(), data.tier
+    row.tier, row.billing_cycle, row.status = data.tier, data.billingCycle, data.status
+    for key, column in TIER_QUOTAS:
+        if key in data.limits.model_fields_set:
+            setattr(row, column, getattr(data.limits, key))
     row.renewal_date, row.grace_ends_on, row.price = data.renewalDate, data.graceEndsOn, data.price
     row.max_students, row.max_staff = data.limits.maxStudents, data.limits.maxStaff
     row.max_storage_gb, row.max_monthly_sms = data.limits.maxStorageGb, data.limits.maxMonthlySms
     inst.plan = governance.TIER_PLAN[data.tier]  # the tier's member, batch and course limits follow
+    db.flush()
+    members = institution_service.limits_for(db, inst)["members"]
+    # Only a change that makes them disagree is refused, so an older campus can still be edited or suspended.
+    moved = members != before["limits"]["maxMembers"]
+    if any(q is not None and q > members and (moved or q != before["limits"][key])
+           for key, q in (("maxStudents", row.max_students), ("maxStaff", row.max_staff))):
+        db.rollback()
+        raise HTTPException(422, f"Students and staff cannot exceed the member limit ({members}). Raise Max members first.")
+    row.is_customized = provisioning_config.is_customized(row)
     db.flush()
     after = snapshot(db, inst.id)
     keys = ("tier", "status", "billingCycle", "renewalDate", "graceEndsOn", "price", "limits")

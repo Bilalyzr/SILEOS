@@ -1403,6 +1403,8 @@ from app.routers import governance_records
 app.include_router(governance_records.campus, prefix="/api/v1/administration", tags=["Campus administration"])
 from app.routers import platform_subscription
 app.include_router(platform_subscription.platform, prefix="/api/v1/superadmin", tags=["SILEOS subscription"])
+from app.routers import platform_provisioning
+app.include_router(platform_provisioning.router, prefix="/api/v1/superadmin", tags=["Institution provisioning"])
 app.include_router(campus_governance.access, prefix="/api/v1/access", tags=["Campus access"])
 app.include_router(dashboard.router, prefix="/api/v1/dashboard", tags=["Dashboard"])
 app.include_router(

@@ -10,7 +10,6 @@ from app.models.campus_governance import GovFeatureFlag, GovSubscriptionPlan
 from app.models.institution import InstitutionMember
 
 SEAT_WARNING_PCT = 85
-SEAT_MESSAGE = "Seat limit reached — contact SILEOS to upgrade."
 LOCKED_STATUSES = ("SUSPENDED",)
 
 
@@ -73,4 +72,4 @@ def _hold_seat_limits(session, _context, _instances):
         with session.no_autoflush:
             quota = seats(session, institution_id)[kind]
         if quota["limit"] is not None and quota["used"] + count > quota["limit"]:
-            raise HTTPException(409, SEAT_MESSAGE)
+            raise HTTPException(409, f"Seat limit reached ({quota['limit']} {kind}) — contact SILEOS to upgrade.")

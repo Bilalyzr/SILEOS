@@ -48,6 +48,7 @@ def save_course(db, institution_id, user, data, course_id=None):
         if dup.first():
             raise HTTPException(409, "A course with this code already exists.")
     if row is None:
+        institution_svc.capacity(db, inst, "courses")
         row = CampusLearningCourse(institution_id=inst.id, title=data.title, summary="", created_by=user.id)
         db.add(row)
     row.code, row.title, row.credits, row.department_id, row.total_units = data.code.strip().upper(), data.title.strip(), data.credits, data.department_id, data.total_units

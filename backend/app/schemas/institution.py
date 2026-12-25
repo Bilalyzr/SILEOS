@@ -11,7 +11,7 @@ class Command(BaseModel):
 
 class InstitutionCreate(Command):
     name: str = Field(min_length=2, max_length=160)
-    kind: Literal["school", "college"] = "school"
+    kind: Literal["school", "college", "university", "coaching", "multi_campus"] = "school"
     academic_year: str = Field(min_length=4, max_length=32)
     timezone: str = "Asia/Kolkata"
     description: str = Field(default="", max_length=1000)

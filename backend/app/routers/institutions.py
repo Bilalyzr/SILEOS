@@ -151,7 +151,7 @@ def platform_rollup(db: Session = Depends(get_db), user=CurrentUser):
     per_campus = dict(db.query(InstitutionMember.institution_id, func.count(InstitutionMember.id)).filter(active).group_by(InstitutionMember.institution_id).all())
     near_limit = []
     for campus in db.query(Institution).all():
-        limit = svc.LIMITS.get(campus.plan, svc.LIMITS["starter"])["members"]
+        limit = svc.limits_for(db, campus)["members"]
         used = per_campus.get(campus.id, 0)
         if limit and used * 100 >= limit * 90:
             near_limit.append({"id": campus.id, "name": campus.name, "plan": campus.plan, "members": used, "limit": limit, "rate": round(100 * used / limit)})

@@ -224,7 +224,7 @@ def pending_leave(db, institution_id, member_id=None):
 
 
 def plan_usage(db, institution):
-    limits = svc.LIMITS.get(institution.plan, svc.LIMITS["starter"])
+    limits = svc.limits_for(db, institution)
     members = db.query(func.count(InstitutionMember.id)).filter_by(institution_id=institution.id, status="active").scalar() or 0
     return {"members": members, "limit": limits["members"], "plan": institution.plan, "rate": _pct(members, limits["members"])}
 

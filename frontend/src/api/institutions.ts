@@ -1,12 +1,13 @@
 import { formatParam, type ReportFormat } from "./report-format";
 import { api } from "./axios";
 
+export type InstitutionKind = "school" | "college" | "university" | "coaching" | "multi_campus";
 export type InstitutionRole = "owner" | "admin" | "manager" | "teacher" | "parent" | "student" | "finance" | "warden" | "transport";
 export interface Institution {
   id: number;
   name: string;
   slug: string;
-  kind: "school" | "college";
+  kind: InstitutionKind;
   academic_year: string;
   timezone: string;
   description: string;
@@ -15,7 +16,7 @@ export interface Institution {
 }
 export interface InstitutionInput {
   name: string;
-  kind: "school" | "college";
+  kind: InstitutionKind;
   academic_year: string;
   timezone: string;
   description: string;

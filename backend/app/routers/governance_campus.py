@@ -12,6 +12,7 @@ from app.core.governance_scope import Campus, campus_scope
 from app.routers.governance import _sid
 from app.schemas.campus_governance import (AccountStatusIn, ApiKeyIn, InstitutionProfileIn, IntegrationIn, ProvisionIn,
                                            RevokedPermissionsIn, RoleChangeIn, WebhookIn)
+from app.services import campus_profile
 from app.services import governance, governance_outbound, governance_periods, platform_invoices
 from app.services import people_access_campus as pac, subscription
 
@@ -212,3 +213,8 @@ def subscription_invoices(c: Campus = Scope, db: Session = Db):
 def download_subscription_invoice(invoice_id: int, c: Campus = Scope, db: Session = Db):
     number, html = platform_invoices.document(db, governance.institution(db, c.institution_id).id, invoice_id)
     return Response(html, media_type="text/html", headers={"Content-Disposition": f'attachment; filename="{number}.html"'})
+
+
+@campus.get("/campus-profile")
+def profile_summary(c: Campus = Scope, db: Session = Db):
+    return campus_profile.read(db, governance.institution(db, c.institution_id).id)

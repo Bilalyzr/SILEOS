@@ -4,16 +4,20 @@ export type TenantStatus = "ACTIVE" | "TRIAL" | "GRACE" | "PAST_DUE" | "SUSPENDE
 
 export interface Seat { used: number; limit: number | null; pct: number | null; warning: boolean }
 export interface Quotas { maxStudents: number | null; maxStaff: number | null; maxStorageGb: number | null; maxMonthlySms: number | null }
+/** Per-campus limits on top of the tier; null follows the tier. */
+export interface TierOverrides { maxMembers: number | null; maxBatches: number | null; maxCourses: number | null; maxCampuses: number | null }
+export type BillingCycle = "MONTHLY" | "ANNUAL" | "LIFETIME";
 
 export interface Subscription {
-  institutionId: number; name: string; planName: string; tier: Tier; billingCycle: "MONTHLY" | "ANNUAL"; status: TenantStatus;
+  institutionId: number; name: string; planName: string; tier: Tier; billingCycle: BillingCycle; status: TenantStatus;
+  overrides?: TierOverrides; preset?: string | null; isCustomized?: boolean; currency?: string; startDate?: string | null;
   renewalDate: string | null; graceEndsOn: string | null; daysToRenewal: number | null; price: number | null;
-  limits: Quotas; seats: { students: Seat; staff: Seat }; modules: { key: string; enabled: boolean }[];
+  limits: Quotas & Partial<TierOverrides>; seats: { students: Seat; staff: Seat }; modules: { key: string; enabled: boolean }[];
 }
 
 export interface SubscriptionInput {
-  tier: Tier; billingCycle: "MONTHLY" | "ANNUAL"; status: TenantStatus; renewalDate: string | null; graceEndsOn: string | null;
-  price: number | null; limits: Quotas;
+  tier: Tier; billingCycle: BillingCycle; status: TenantStatus; renewalDate: string | null; graceEndsOn: string | null;
+  price: number | null; limits: Quotas & Partial<TierOverrides>;
 }
 
 export interface CampusAdminAccount {

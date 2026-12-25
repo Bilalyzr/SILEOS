@@ -17,7 +17,7 @@ from app.services.auth_service import AuthService
 
 DENIED = "Only the campus admin can open this."
 # What a suspended campus may still read: its own subscription.
-OPEN_WHEN_SUSPENDED = ("/plan", "/usage", "/seats", "/feature-flags", "/billing-history", "/subscription-invoices")
+OPEN_WHEN_SUSPENDED = ("/plan", "/usage", "/seats", "/feature-flags", "/billing-history", "/subscription-invoices", "/campus-profile")
 
 
 @dataclass

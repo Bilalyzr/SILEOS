@@ -27,6 +27,16 @@ class GovSubscriptionPlan(Base):
     price = Column(Numeric(13, 2), nullable=True)  # recurring value per billing cycle
     grace_ends_on = Column(Date, nullable=True)
     primary_admin_id = Column(Integer, nullable=True)
+    # Institution provisioning: per-campus quotas (NULL means the tier's default) and billing terms.
+    max_members = Column(Integer, nullable=True)
+    max_batches = Column(Integer, nullable=True)
+    max_courses = Column(Integer, nullable=True)
+    max_campuses = Column(Integer, nullable=True)
+    plan_preset = Column(String(12), nullable=True)
+    is_customized = Column(Boolean, nullable=True, default=False)
+    currency = Column(String(3), nullable=True)
+    start_date = Column(Date, nullable=True)
+    notes = Column(String(500), nullable=True)
 
 
 class GovFeatureFlag(Base):
@@ -146,6 +156,23 @@ class GovInstitutionExtra(Base):
     affiliation_no = Column(String(80), nullable=False, default="")
     official_seal_url = Column(String(500), nullable=False, default="")
     campuses = Column(JSON, nullable=False, default=list)
+    profile = Column(JSON, nullable=True)  # website, accent colour, address parts and regional settings
+    custom_attributes = Column(JSON, nullable=True)
+
+
+class GovCustomField(Base):
+    """An onboarding field the SILEOS Superadmin defined for new institutions."""
+    __tablename__ = "gov_custom_fields"
+    id = Column(Integer, primary_key=True)
+    key = Column(String(40), nullable=False, unique=True)
+    label = Column(String(80), nullable=False)
+    field_type = Column(String(8), nullable=False)
+    options = Column(JSON, nullable=False, default=list)
+    required = Column(Boolean, nullable=False, default=False)
+    default_value = Column(String(500), nullable=True)
+    applies_to = Column(JSON, nullable=False, default=list)  # institution types; empty means all
+    position = Column(Integer, nullable=False, default=0)
+    archived = Column(Boolean, nullable=False, default=False)
 
 
 class GovBackupSnapshot(Base):

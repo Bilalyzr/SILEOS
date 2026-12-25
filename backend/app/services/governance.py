@@ -55,7 +55,8 @@ def plan(db, institution_id=None):
     inst = institution(db, institution_id)
     row = db.query(GovSubscriptionPlan).filter_by(institution_id=inst.id).first()
     tier = PLAN_TIER.get(inst.plan, "STARTER")
-    members = institution_svc.usage(db, inst)["limits"]["members"]
+    limits = institution_svc.limits_for(db, inst)
+    members = limits["members"]
     storage, sms, calls = QUOTAS[tier]
 
     def pick(value, default):
@@ -69,7 +70,14 @@ def plan(db, institution_id=None):
             "maxStudents": pick(row and row.max_students, members), "maxStaff": pick(row and row.max_staff, members),
             "maxStorageGb": pick(row and row.max_storage_gb, storage), "maxMonthlySms": pick(row and row.max_monthly_sms, sms),
             "maxApiCalls": pick(row and row.max_api_calls, calls),
+            "maxMembers": limits["members"], "maxBatches": limits["batches"], "maxCourses": limits["courses"],
+            "maxCampuses": row.max_campuses if row else None,
         },
+        # What SILEOS set for this campus on top of the tier; None follows the tier.
+        "overrides": {key: getattr(row, column, None) for key, column in
+                      (("maxMembers", "max_members"), ("maxBatches", "max_batches"), ("maxCourses", "max_courses"), ("maxCampuses", "max_campuses"))},
+        "preset": row.plan_preset if row else None, "isCustomized": bool(row and row.is_customized),
+        "currency": (row.currency if row else None) or "INR", "startDate": row.start_date.isoformat() if row and row.start_date else None,
     }
 
 
@@ -129,7 +137,16 @@ def set_flag(db, user, module_key, enabled, institution_id=None):
     if not row:
         row = GovFeatureFlag(institution_id=inst.id, module_key=module_key)
         db.add(row)
+    if module_key == "ONLINE_PAYMENTS" and enabled and db.query(GovFeatureFlag.id).filter_by(
+            institution_id=inst.id, module_key="FINANCE", enabled=False).first():
+        raise HTTPException(422, "Online Payments needs the Finance module. Switch Finance on first.")
     row.enabled, row.updated_by, row.updated_at = enabled, user.id, now()
+    if module_key == "FINANCE" and not enabled:  # online payments cannot run without it
+        online = db.query(GovFeatureFlag).filter_by(institution_id=inst.id, module_key="ONLINE_PAYMENTS").first()
+        if not online:
+            online = GovFeatureFlag(institution_id=inst.id, module_key="ONLINE_PAYMENTS")
+            db.add(online)
+        online.enabled, online.updated_by, online.updated_at = False, user.id, now()
     record_audit_event(db, actor=user, module="SETTINGS", action="feature_flag.changed", severity="WARNING", target_type="feature_flag",
                        target_id=module_key, target_label=module_key, before={"enabled": before}, after={"enabled": enabled}, institution_id=inst.id)
     db.commit()
@@ -367,6 +384,11 @@ def save_profile(db, user, data, institution_id=None):
     codes = [c.code.strip().upper() for c in data.campuses]
     if len(codes) != len(set(codes)):
         raise HTTPException(422, "Two campuses have the same code.")
+    covered = db.query(GovSubscriptionPlan.max_campuses).filter_by(institution_id=inst.id).scalar()
+    current = db.get(GovInstitutionExtra, inst.id)
+    # Only adding one is refused, so a lowered limit never blocks ordinary profile edits.
+    if covered is not None and len(data.campuses) > max(covered, len((current and current.campuses) or [])):
+        raise HTTPException(409, f"Your subscription covers {covered} campus(es) — contact SILEOS to add more.")
     inst.name, inst.code, inst.logo_url, inst.address = data.name.strip(), data.code.strip() or None, data.logoUrl or None, data.address or None
     inst.contact_email, inst.contact_phone = data.supportEmail or None, data.supportPhone or None
     extra = db.get(GovInstitutionExtra, inst.id)

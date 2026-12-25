@@ -6,9 +6,12 @@ export type AuditModule = "AUTH" | "RBAC" | "FINANCE" | "EXAMS" | "HOSTEL" | "TR
 export type Severity = "INFO" | "WARNING" | "CRITICAL";
 export type OverrideType = "RECEIPT_REVERSAL" | "EXAM_FORCE_UNLOCK" | "CLEARANCE_OVERRIDE" | "MAINTENANCE_TOGGLE";
 
-export interface PlanLimits { maxStudents: number; maxStaff: number; maxStorageGb: number; maxMonthlySms: number; maxApiCalls: number }
+export interface PlanLimits { maxStudents: number; maxStaff: number; maxStorageGb: number; maxMonthlySms: number; maxApiCalls: number;
+  /** Present on reads: per-campus limits, not part of the plan editor. */
+  maxMembers?: number | null; maxBatches?: number | null; maxCourses?: number | null; maxCampuses?: number | null;
+}
 export interface SubscriptionPlan {
-  institutionId: number; planName: string; tier: PlanTier; billingCycle: "MONTHLY" | "ANNUAL";
+  institutionId: number; planName: string; tier: PlanTier; billingCycle: "MONTHLY" | "ANNUAL" | "LIFETIME";
   status: "ACTIVE" | "TRIAL" | "PAST_DUE"; renewalDate: string | null; limits: PlanLimits;
 }
 export interface UsageSnapshot {

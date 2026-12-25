@@ -24,6 +24,8 @@ export const ResetPasswordPage = () => {
   const navigate = useNavigate()
 
   const token = searchParams.get('token')
+  // Campus setup links come back to the Campus sign-in. Only that one destination is honoured.
+  const signIn = searchParams.get('next') === 'campus' ? '/campus/login' : '/login'
 
   const {
     register,
@@ -46,7 +48,7 @@ export const ResetPasswordPage = () => {
     try {
       await authAPI.resetPassword(token, data.password)
       toast.success("Password reset successfully! You can now sign in with your new password.")
-      navigate('/login')
+      navigate(signIn)
     } catch (error: any) {
       toast.error(error.message || "Failed to reset password")
     }
@@ -87,7 +89,7 @@ export const ResetPasswordPage = () => {
         </MagneticButton>
       </form>
       <div className="ag-foot">
-        <Link to="/login" className="ag-link gap-1.5">
+        <Link to={signIn} className="ag-link gap-1.5">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Back to sign in
         </Link>

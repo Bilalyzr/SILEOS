@@ -176,6 +176,19 @@ def save(db):
         ) from None
 
 
+def limits_for(db, inst):
+    """The plan tier's limits, with whatever SILEOS set for this campus on top."""
+    from app.models.campus_governance import GovSubscriptionPlan
+
+    limits = dict(LIMITS.get(inst.plan, LIMITS["starter"]))
+    row = db.query(GovSubscriptionPlan).filter_by(institution_id=inst.id).first()
+    for key in limits:
+        custom = getattr(row, f"max_{key}", None) if row else None
+        if custom is not None:
+            limits[key] = custom
+    return limits
+
+
 def usage(db, inst):
     from app.models.campus_operations import CampusLearningCourse
 
@@ -200,7 +213,7 @@ def usage(db, inst):
         "batches": db.query(InstitutionBatch).filter_by(institution_id=inst.id).count(),
         "courses": db.query(InstitutionCourse).filter_by(institution_id=inst.id).count()
         + db.query(CampusLearningCourse).filter_by(institution_id=inst.id).count(),
-        "limits": LIMITS.get(inst.plan, LIMITS["starter"]),
+        "limits": limits_for(db, inst),
     }
 
 
@@ -208,7 +221,7 @@ def capacity(db, inst, resource):
     u = usage(db, inst)
     total = u[resource] + (u["reserved_seats"] if resource == "members" else 0)
     if total >= u["limits"][resource]:
-        raise HTTPException(409, f"The current plan's {resource} limit is reached.")
+        raise HTTPException(409, f"The current plan's {resource} limit is reached ({u['limits'][resource]}). Contact SILEOS to upgrade.")
 
 
 def serialize(inst, role):
@@ -671,11 +684,9 @@ def accept_invite(db, invite_id, user):
     )
     if existing:
         raise HTTPException(409, "You already belong to this institution.")
-    if (
-        usage(db, inst)["members"]
-        >= LIMITS.get(inst.plan, LIMITS["starter"])["members"]
-    ):
-        raise HTTPException(409, "The institution has no available seats.")
+    current = usage(db, inst)
+    if current["members"] >= current["limits"]["members"]:
+        raise HTTPException(409, f"The institution has no available seats ({current['limits']['members']} members).")
     db.add(
         InstitutionMember(
             institution_id=inst.id,
