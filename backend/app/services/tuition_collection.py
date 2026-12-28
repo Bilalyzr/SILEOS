@@ -27,6 +27,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.governance_roles import is_superadmin_role
 from app.models.campus_governance import GovFeatureFlag
+from app.models.campus_operations import ParentStudent
 from app.models.institution import Institution, InstitutionMember
 from app.models.tuition import (
     TuitionAdjustment,
@@ -41,6 +42,7 @@ from app.models.tuition_collection import TuitionInvoice, TuitionOnlineOrder
 from app.models.user import User
 from app.services import institution_service as institution_svc
 from app.services import tuition_service
+from app.services.campus_guardian import is_guardian
 from app.services.tuition_service import CASH_METHODS, money, number
 
 
@@ -490,6 +492,15 @@ def payments_switched_off(db, institution_id, user):
     return db.query(GovFeatureFlag).filter_by(institution_id=institution_id, module_key="ONLINE_PAYMENTS", enabled=False).first() is not None
 
 
+def _guardian_may_pay(db, assignment, user):
+    if not is_guardian(user):
+        return
+    member = db.get(InstitutionMember, assignment.student_member_id)
+    link = db.query(ParentStudent).filter_by(parent_user_id=user.id, student_user_id=member.user_id).first()
+    if link and not link.can_pay_fees:
+        raise HTTPException(403, "The campus has not allowed you to pay this student's fees.")
+
+
 def create_online_order(db, institution_id, assignment_id, user, installment_id, amount):
     if payments_switched_off(db, institution_id, user):
         raise HTTPException(403, "Online payments are switched off for this campus.")
@@ -497,6 +508,7 @@ def create_online_order(db, institution_id, assignment_id, user, installment_id,
         raise HTTPException(503, NOT_READY)
     institution = _institution(db, institution_id)
     assignment = _viewable_assignment(db, institution_id, assignment_id, user)
+    _guardian_may_pay(db, assignment, user)
     if assignment.status == "cancelled":
         raise HTTPException(409, "A cancelled tuition fee account cannot receive payments.")
     if assignment.currency != "INR":

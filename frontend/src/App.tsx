@@ -164,6 +164,7 @@ import {
 } from "@/components/routing/protected-route";
 import { CampusRoute } from "@/components/routing/campus-route";
 import { RbacProtectedRoute } from "@/auth/rbac/ProtectedRoute"
+import { ParentEntry } from "@/components/routing/ParentEntry"
 // Phase 6 perf: the five role dashboards are lazy — non-active role
 // dashboards never bloat the initial bundle.
 const ExecutiveDashboard = lazyPage(() => import("@/pages/admin/ExecutiveDashboard"));
@@ -404,6 +405,7 @@ const CourseCoveragePage = lazyPage(
 );
 const InsightsPage = lazyPage(() => import("@/pages/instructor/insights"));
 const ParentDashboard = lazyPage(() => import("@/pages/parent/dashboard"));
+const ParentPortalHome = lazyPage(() => import("@/pages/parent/portal/ParentPortalHome"));
 const EditCourse = lazyPage(() =>
   import("@/pages/instructor/edit-course").then((m) => ({
     default: m.EditCourse,
@@ -1466,6 +1468,7 @@ function App() {
                         <Route path="/student/progress" element={<CampusRoute><RbacProtectedRoute requiredPermission="progress.growth.view"><StudentProgress /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/student/fees" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.fees.view"><StudentFees /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/student/requests" element={<CampusRoute><RbacProtectedRoute requiredPermission="services.requests.view"><StudentRequests /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/parent/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="parent.portal.view"><ParentPortalHome /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/student/profile" element={<CampusRoute><RbacProtectedRoute requiredPermission="profile.view.view"><StudentProfile /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/student/services" element={<CampusRoute><RbacProtectedRoute requiredPermission="hostel.gatepass.view"><StudentServices /></RbacProtectedRoute></CampusRoute>} />
                         {/* Phase 4: admin core workspaces. */}
@@ -1855,7 +1858,9 @@ function App() {
                           path="/parent"
                           element={
                             <ProtectedRoute>
-                              <ParentDashboard />
+                              <ParentEntry>
+                                <ParentDashboard />
+                              </ParentEntry>
                             </ProtectedRoute>
                           }
                         />

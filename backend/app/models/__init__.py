@@ -476,6 +476,7 @@ from .campus_admin import (  # noqa: F401  (Phase A1 admin domain)
     CampusLibraryTxn,
 )
 
+from app.models import campus_parent  # noqa: E402,F401  (parent portal tables)
 from app.models import campus_governance  # noqa: E402,F401  (registers the governance tables and guards)
 from app.models import campus_subscription  # noqa: E402,F401
 from app.services import subscription as _seat_guard  # noqa: E402,F401  (registers the seat limit guard)

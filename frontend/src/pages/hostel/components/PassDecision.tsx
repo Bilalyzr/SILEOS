@@ -32,9 +32,12 @@ export function PassDecision({ iid, pass, onChanged }: { iid: number; pass: Host
     <PermissionGate permission="hostel.gatepass.approve">
       {open && (
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={pass.guardian_verified} disabled={pass.guardian_verified || verify.isPending} onChange={() => verify.mutate()} />
+          <input type="checkbox" checked={pass.guardian_verified} disabled={pass.guardian_verified || pass.guardian_decision === "DECLINED" || verify.isPending} onChange={() => verify.mutate()} />
           Guardian contacted / verified{NEEDS_GUARDIAN.includes(pass.kind) ? " (required before this student leaves)" : ""}
         </label>
+      )}
+      {pass.guardian_decision === "DECLINED" && (
+        <p role="alert" className="text-sm font-medium text-red-600">Declined by the guardian: {pass.guardian_decision_reason}</p>
       )}
       {pass.status === "pending" && (
         <div className="flex gap-2">

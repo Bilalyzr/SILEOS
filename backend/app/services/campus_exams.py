@@ -178,7 +178,7 @@ def list_exams(db, institution_id, user, term_id=None, student_user_id=None):
         query = query.filter_by(term_id=term_id)
     staff = member is not None and member.role in institution_svc.STAFF
     if not staff:
-        learner = member if member is not None else _learner_member(db, institution, user, student_user_id)
+        learner = member if member is not None and member.role == "student" else _learner_member(db, institution, user, student_user_id)
         batch_ids = [b for b, in db.query(InstitutionBatchMember.batch_id).filter_by(member_id=learner.id)]
         query = query.filter(CampusExam.status.in_(VISIBLE_TO_LEARNERS))
         exams = query.order_by(CampusExam.id.desc()).all()
@@ -565,7 +565,8 @@ def my_results(db, institution_id, user, exam_id, student_user_id=None):
     institution, member = _reader(db, institution_id, user)
     if member is not None and member.role in institution_svc.STAFF:
         raise HTTPException(404, "Staff read results per batch.")
-    learner = member if member is not None else _learner_member(db, institution, user, student_user_id)
+    # A Camp-Parent is a campus member too, so only a student membership means "read my own".
+    learner = member if member is not None and member.role == "student" else _learner_member(db, institution, user, student_user_id)
     exam = _exam(db, institution, exam_id)
     if exam.status != "published":
         raise HTTPException(404, "Results are not published yet.")
@@ -582,7 +583,7 @@ def _authorized_learner(db, institution, user, member, member_id, student_user_i
         if member_id is None:
             raise HTTPException(404, "Staff read tickets per student.")
         return pilot_svc.member_scope(db, institution.id, member_id, students_only=True)
-    learner = member if member is not None else _learner_member(db, institution, user, student_user_id)
+    learner = member if member is not None and member.role == "student" else _learner_member(db, institution, user, student_user_id)
     if member_id is not None and learner.id != member_id:
         raise HTTPException(404, "Campus member not found.")
     return learner

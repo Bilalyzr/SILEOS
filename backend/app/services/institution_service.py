@@ -498,7 +498,7 @@ def list_students(db, institution_id, actor):
         linked = {
             row.student_user_id
             for row in db.query(ParentStudent)
-            .filter(ParentStudent.parent_user_id == actor.id)
+            .filter(ParentStudent.parent_user_id == actor.id, ParentStudent.status == "ACTIVE")
             .all()
         }
         rows = [(m, u) for (m, u) in rows if u.id in linked]
@@ -539,7 +539,7 @@ def reset_student_password(db, institution_id, actor, member_id):
 
         linked = (
             db.query(ParentStudent)
-            .filter_by(parent_user_id=actor.id, student_user_id=student.id)
+            .filter_by(parent_user_id=actor.id, student_user_id=student.id, status="ACTIVE")
             .first()
         )
         if not linked:
@@ -576,21 +576,25 @@ def link_parent_child(db, institution_id, actor, parent_member_id, student_membe
     )
     if not parent_member or not student_member:
         raise HTTPException(404, "Parent or student not found.")
-    if (
+    existing = (
         db.query(ParentStudent)
         .filter_by(
             parent_user_id=parent_member.user_id,
             student_user_id=student_member.user_id,
         )
         .first()
-    ):
-        return {"linked": True, "already": True}
-    db.add(
-        ParentStudent(
-            parent_user_id=parent_member.user_id,
-            student_user_id=student_member.user_id,
-        )
     )
+    if existing and existing.status == "ACTIVE":
+        return {"linked": True, "already": True}
+    if existing:
+        existing.status = "ACTIVE"
+    else:
+        db.add(
+            ParentStudent(
+                parent_user_id=parent_member.user_id,
+                student_user_id=student_member.user_id,
+            )
+        )
     audit(
         db,
         inst.id,
@@ -628,8 +632,8 @@ def unlink_parent_child(db, institution_id, actor, parent_member_id, student_mem
         )
         .first()
     )
-    if row:
-        db.delete(row)
+    if row and row.status == "ACTIVE":
+        row.status, row.can_approve_gate_pass, row.is_primary_contact = "REVOKED", False, False
         audit(
             db,
             inst.id,

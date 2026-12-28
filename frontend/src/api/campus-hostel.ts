@@ -119,6 +119,8 @@ export interface HostelPass {
   is_overdue: boolean;
   guardian_verified: boolean;
   guardian_verified_at: string | null;
+  guardian_decision?: "" | "VERIFIED" | "DECLINED";
+  guardian_decision_reason?: string;
   actual_out_at: string | null;
   actual_in_at: string | null;
   approved_by: number | null;

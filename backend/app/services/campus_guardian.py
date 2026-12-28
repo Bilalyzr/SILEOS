@@ -52,16 +52,12 @@ def is_linked_in_campus(db, guardian, student_user_id, institution_id) -> bool:
         )
         if not parent_member:
             return False
+    link = db.query(ParentStudent).filter_by(parent_user_id=guardian.id, student_user_id=student_user_id).first()
+    if link and link.status != "ACTIVE":
+        return False  # a revoked link beats an older approval
     approved_lms = (
         db.query(ParentLinkRequest)
         .filter_by(parent_user_id=guardian.id, student_user_id=student_user_id, status="approved")
         .first()
     )
-    if approved_lms:
-        return True
-    return (
-        db.query(ParentStudent)
-        .filter_by(parent_user_id=guardian.id, student_user_id=student_user_id)
-        .first()
-        is not None
-    )
+    return bool(approved_lms) or link is not None

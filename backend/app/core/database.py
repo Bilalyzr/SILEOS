@@ -73,6 +73,14 @@ def ensure_schema():
         "ALTER TABLE gov_subscription_plans ADD COLUMN IF NOT EXISTS notes VARCHAR(500)",
         "ALTER TABLE gov_institution_extras ADD COLUMN IF NOT EXISTS profile JSON",
         "ALTER TABLE gov_institution_extras ADD COLUMN IF NOT EXISTS custom_attributes JSON",
+        # Parent portal (migration 0066): guardian rights on the link, and the guardian's gate pass decision
+        "ALTER TABLE parent_students ADD COLUMN IF NOT EXISTS relation VARCHAR(8) NOT NULL DEFAULT 'GUARDIAN'",
+        "ALTER TABLE parent_students ADD COLUMN IF NOT EXISTS is_primary_contact BOOLEAN NOT NULL DEFAULT false",
+        "ALTER TABLE parent_students ADD COLUMN IF NOT EXISTS can_approve_gate_pass BOOLEAN NOT NULL DEFAULT false",
+        "ALTER TABLE parent_students ADD COLUMN IF NOT EXISTS can_pay_fees BOOLEAN NOT NULL DEFAULT true",
+        "ALTER TABLE parent_students ADD COLUMN IF NOT EXISTS status VARCHAR(8) NOT NULL DEFAULT 'ACTIVE'",
+        "ALTER TABLE campus_hostel_passes ADD COLUMN IF NOT EXISTS guardian_decision VARCHAR(10) NOT NULL DEFAULT ''",
+        "ALTER TABLE campus_hostel_passes ADD COLUMN IF NOT EXISTS guardian_decision_reason VARCHAR(500) NOT NULL DEFAULT ''",
         # Phase T1 — transport fleet domain columns on the operational tables
         "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS route_code VARCHAR(40) DEFAULT ''",
         "ALTER TABLE campus_transport_routes ADD COLUMN IF NOT EXISTS shift VARCHAR(10) DEFAULT 'BOTH'",

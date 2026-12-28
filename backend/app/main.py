@@ -1603,10 +1603,14 @@ app.include_router(brand_sharing.router, prefix="/api/v1/share", tags=["Public s
 @app.middleware("http")
 async def private_campus_responses(request, call_next):
     response = await call_next(request)
-    if request.url.path.startswith(("/api/v1/institutions", "/api/v1/parents")):
+    if request.url.path.startswith(("/api/v1/institutions", "/api/v1/parent")):
         response.headers["Cache-Control"] = "private, no-store"
         response.headers["Vary"] = "Authorization, Cookie"
     return response
+
+from app.routers import parent, campus_parent_staff
+app.include_router(parent.router, prefix="/api/v1/parent", tags=["Parent portal"])
+app.include_router(campus_parent_staff.router, prefix="/api/v1/institutions", tags=["Campus parent desk"])
 
 from app.routers import campus_learning
 app.include_router(campus_learning.router, prefix="/api/v1/institutions", tags=["Private campus learning"])

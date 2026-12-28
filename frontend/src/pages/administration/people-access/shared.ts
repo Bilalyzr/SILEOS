@@ -1,7 +1,8 @@
 /** Shared labels and helpers for the People & Access tabs. */
 import { CAMPUS_ROLE_LABELS, CAMPUS_ROLES, type CampusRoleKey } from "@/config/roles";
 
-export const ROLE_OPTIONS = CAMPUS_ROLES.map((value) => ({ value, label: CAMPUS_ROLE_LABELS[value] }));
+// Parents are linked to students rather than assigned a staff role, so they are not offered here.
+export const ROLE_OPTIONS = CAMPUS_ROLES.filter((r) => r !== "parent").map((value) => ({ value, label: CAMPUS_ROLE_LABELS[value] }));
 /** Takes any string: stored records may name a role that no longer exists. */
 export const roleLabel = (role: string) => CAMPUS_ROLE_LABELS[role as CampusRoleKey] ?? role;
 

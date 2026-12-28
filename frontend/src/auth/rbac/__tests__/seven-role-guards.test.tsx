@@ -16,7 +16,7 @@ import { itemsForRole } from "@/components/layout/CampusWorkspaceShell";
 import type { CampusRoleKey } from "@/config/roles";
 import type { PermissionKey } from "@/config/permissions";
 
-/** The session strings the backend sends for each of the seven accounts. */
+/** The session strings the backend sends for each of the eight accounts. */
 const SESSION: Record<CampusRoleKey, string> = {
   superadmin: "camp_superadmin",
   admin: "camp_admin",
@@ -25,6 +25,7 @@ const SESSION: Record<CampusRoleKey, string> = {
   finance: "camp_finance",
   hostel: "camp_warden",
   manager: "camp_manager",
+  parent: "camp_parent",
 };
 
 const setSession = (role?: string) =>
@@ -76,6 +77,7 @@ describe("every link the sidebar shows opens for that role", () => {
       for (const link of shown) {
         // Pages outside the workspace branches, as App.tsx guards them.
         const PAGES: Record<string, PermissionKey> = {
+          "/parent/dashboard": "parent.portal.view",
           "/superadmin/dashboard": "administration.plan.manage", "/superadmin/subscriptions": "administration.plan.manage",
           "/superadmin/campus-admins": "administration.plan.manage", "/superadmin/billing": "administration.plan.manage",
           "/admin/dashboard": "administration.campussettings.view", "/executive/dashboard": "administration.campussettings.view",
@@ -84,6 +86,7 @@ describe("every link the sidebar shows opens for that role", () => {
           "/administration/overrides": "administration.trust.manage", "/administration/audit-logs": "administration.auditlogs.view",
           "/administration/plan-usage": "administration.plan.view",
         };
+        if (role === "parent" && link.to === "/profile") continue; // signed-in only, no permission key
         const item = PAGES[link.to] ? { permission: PAGES[link.to] } : ALL_ITEMS.find((i) => resolve(i.route) === link.to);
         expect(item, `no permission found for ${link.to}`).toBeDefined();
         cleanup();

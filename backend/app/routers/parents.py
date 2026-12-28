@@ -27,7 +27,7 @@ def _linked_students(db: Session, parent: User):
     return (db.query(User)
             .join(ParentStudent, ParentStudent.student_user_id == User.id)
             .join(ParentLinkRequest, (ParentLinkRequest.student_user_id == User.id) & (ParentLinkRequest.parent_user_id == parent.id) & (ParentLinkRequest.status == "approved"))
-            .filter(ParentStudent.parent_user_id == parent.id)
+            .filter(ParentStudent.parent_user_id == parent.id, ParentStudent.status == "ACTIVE")
             .all())
 
 
@@ -197,6 +197,6 @@ def decide_access(request_id:int, data:LinkDecision, db:Session=Depends(get_db),
     row.status=data.status
     link=db.query(ParentStudent).filter_by(parent_user_id=row.parent_user_id,student_user_id=current_user.id).first()
     if data.status=="approved" and not link:db.add(ParentStudent(parent_user_id=row.parent_user_id,student_user_id=current_user.id))
-    if data.status!="approved" and link:db.delete(link)
+    if data.status!="approved" and link and link.status=="ACTIVE":db.delete(link)  # a campus revocation stays on record
     db.commit()
     return {"status":row.status}

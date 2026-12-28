@@ -171,7 +171,7 @@ export interface DashboardSidebarProps {
 }
 
 const DEFAULT_HOME: Record<Role, string> = {
-  parent: '/parent/dashboard',
+  parent: '/parent',
   student: '/dashboard',
   instructor: '/instructor/dashboard',
   admin: '/admin/dashboard',
@@ -182,7 +182,7 @@ const DEFAULT_HOME: Record<Role, string> = {
   camp_superadmin: '/institutions',
   camp_admin: '/institutions',
   camp_teacher: '/institutions',
-  camp_parent: '/institutions',
+  camp_parent: '/parent/dashboard',
   camp_student: '/institutions',
   camp_finance: '/institutions',
   camp_warden: '/institutions',

@@ -1,7 +1,7 @@
 /**
  * Centralized Campus OS role configuration (Phase 1 — RBAC matrix foundation).
  *
- * The seven login accounts and their canonical keys. Backend role strings vary
+ * The eight login accounts and their canonical keys. Backend role strings vary
  * slightly across endpoints and history (camp_ prefixes, the legacy
  * `campus_admin`, and the hostel duty role being called `warden`), so
  * `normalizeCampusRole()` maps anything the API returns onto exactly one of
@@ -15,7 +15,7 @@
  * the workspace routes.
  */
 
-/** The seven login accounts, by canonical key. */
+/** The eight login accounts, by canonical key. */
 export type CampusRoleKey =
   | 'superadmin'
   | 'admin'
@@ -23,7 +23,8 @@ export type CampusRoleKey =
   | 'camp_student'
   | 'finance'
   | 'hostel'
-  | 'manager';
+  | 'manager'
+  | 'parent';
 
 export const CAMPUS_ROLES: readonly CampusRoleKey[] = [
   'superadmin',
@@ -33,6 +34,7 @@ export const CAMPUS_ROLES: readonly CampusRoleKey[] = [
   'finance',
   'hostel',
   'manager',
+  'parent',
 ] as const;
 
 /** Display labels for headers, chips and the account switcher. */
@@ -44,6 +46,7 @@ export const CAMPUS_ROLE_LABELS: Record<CampusRoleKey, string> = {
   finance: 'Finance Manager',
   hostel: 'Hostel Warden',
   manager: 'Transport Manager',
+  parent: 'Camp-Parent',
 };
 
 /**
@@ -59,6 +62,7 @@ export const DEFAULT_LANDING_ROUTE: Record<CampusRoleKey, string> = {
   finance: '/finance/dashboard',
   hostel: '/hostel/dashboard',
   manager: '/transport/dashboard',
+  parent: '/parent/dashboard',
 };
 
 const ALIAS_TO_ROLE: Record<string, CampusRoleKey> = {
@@ -74,6 +78,10 @@ const ALIAS_TO_ROLE: Record<string, CampusRoleKey> = {
   camp_admin: 'admin',
   admin: 'admin',
   owner: 'admin',
+  camp_parent: 'parent',
+  parent: 'parent',
+  guardian: 'parent',
+  camp_guardian: 'parent',
   camp_teacher: 'camp_teacher',
   teacher: 'camp_teacher',
   camp_student: 'camp_student',
@@ -94,7 +102,7 @@ const ALIAS_TO_ROLE: Record<string, CampusRoleKey> = {
 };
 
 /**
- * Normalize any backend/auth role string onto one of the seven canonical keys.
+ * Normalize any backend/auth role string onto one of the eight canonical keys.
  * Case- and whitespace-tolerant. Falls back to `camp_student` — the app's
  * existing convention for unknown roles (see utils/role-routing.ts).
  */

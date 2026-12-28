@@ -11,6 +11,7 @@ from sqlalchemy import (
     LargeBinary,
     Float,
     Boolean,
+    text,
 )
 from sqlalchemy.sql import func
 from app.core.database import Base
@@ -149,6 +150,12 @@ class ParentStudent(Base):
     parent_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     student_user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     linked_at = Column(DateTime(timezone=True), server_default=func.now())
+    # Guardian rights. Giving gate pass consent is off until the campus grants it; unlinking sets REVOKED.
+    relation = Column(String(8), nullable=False, default="GUARDIAN", server_default="GUARDIAN")  # FATHER | MOTHER | GUARDIAN
+    is_primary_contact = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    can_approve_gate_pass = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    can_pay_fees = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    status = Column(String(8), nullable=False, default="ACTIVE", server_default="ACTIVE")  # ACTIVE | REVOKED
     __table_args__ = (
         UniqueConstraint("parent_user_id", "student_user_id", name="uq_parent_student"),
     )

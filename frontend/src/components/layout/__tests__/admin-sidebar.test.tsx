@@ -8,7 +8,7 @@ import type { CampusRoleKey } from "@/config/roles";
 import { useAuthStore } from "@/store/auth";
 
 const SESSION: Record<CampusRoleKey, string> = {
-  superadmin: "camp_superadmin", admin: "camp_admin", camp_teacher: "camp_teacher", camp_student: "camp_student", finance: "camp_finance", hostel: "camp_warden", manager: "camp_manager",
+  superadmin: "camp_superadmin", admin: "camp_admin", camp_teacher: "camp_teacher", camp_student: "camp_student", finance: "camp_finance", hostel: "camp_warden", manager: "camp_manager", parent: "camp_parent",
 };
 const ROLES = Object.keys(SESSION) as CampusRoleKey[];
 const nav = (role: CampusRoleKey) => itemsForRole(role, 5, (p) => hasPermission(role, p)) as { label: string; to?: string; children?: { label: string; to: string }[] }[];
@@ -45,12 +45,12 @@ describe("admin sidebar", () => {
   });
 });
 
-describe("7-role isolation", () => {
+describe("role isolation", () => {
   const sidebars: Record<CampusRoleKey, string[]> = {
-    superadmin: [], admin: [], camp_teacher: ["Dashboard"], camp_student: ["Dashboard"], finance: ["Finance"], hostel: ["Hostel"], manager: ["Transport"],
+    superadmin: [], admin: [], camp_teacher: ["Dashboard"], camp_student: ["Dashboard"], finance: ["Finance"], hostel: ["Hostel"], manager: ["Transport"], parent: ["Dashboard", "Profile"],
   };
-  it("the five non-admin roles never see an admin entry", () => {
-    for (const role of ["camp_teacher", "camp_student", "finance", "hostel", "manager"] as const) {
+  it("the six non-admin roles never see an admin entry", () => {
+    for (const role of ["camp_teacher", "camp_student", "finance", "hostel", "manager", "parent"] as const) {
       const text = flat(role).join("|");
       for (const admin of ["Approvals Hub", "Admissions", "Staff & HR", "Campus Settings", "Plan & Usage", "People & Access", "Audit Logs"]) expect(text, `${role} sees ${admin}`).not.toContain(admin);
       expect(flat(role).length).toBeGreaterThan(0);

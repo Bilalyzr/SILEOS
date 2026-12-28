@@ -33,6 +33,7 @@ export const CAMPUS_MODULES = [
   'administration',
   'services',
   'profile',
+  'parent',
 ] as const;
 
 export type CampusModule = (typeof CAMPUS_MODULES)[number];
@@ -164,6 +165,9 @@ const MODULE_PAGES: Record<CampusModule, PermissionSpec> = {
   },
   services: {
     requests: ['view', 'manage'],
+  },
+  parent: {
+    portal: ['view'],
   },
   profile: {
     view: ['view', 'edit'],
@@ -404,6 +408,9 @@ const MANAGER: readonly PermissionKey[] = (
   ] as PermissionKey[]
 ).sort();
 
+/** Parent: their own portal and nothing else. `/profile` needs no key, and `profile.view.view` would open /student/profile. */
+const PARENT: readonly PermissionKey[] = ['parent.portal.view'];
+
 /** The RBAC matrix: role → its exact permission keys. */
 export const ROLE_PERMISSIONS: Record<CampusRoleKey, readonly PermissionKey[]> = {
   superadmin: SUPERADMIN,
@@ -413,6 +420,7 @@ export const ROLE_PERMISSIONS: Record<CampusRoleKey, readonly PermissionKey[]> =
   finance: FINANCE,
   hostel: HOSTEL,
   manager: MANAGER,
+  parent: PARENT,
 };
 
 // ---------------------------------------------------------------------------

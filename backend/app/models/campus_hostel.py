@@ -118,6 +118,8 @@ class CampusHostelPass(Base):
     guardian_verified = Column(Boolean, nullable=False, default=False, server_default="false")
     guardian_verified_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     guardian_verified_at = Column(DateTime(timezone=True), nullable=True)
+    guardian_decision = Column(String(10), nullable=False, default="", server_default="")  # "" | VERIFIED | DECLINED, set by the guardian
+    guardian_decision_reason = Column(String(500), nullable=False, default="", server_default="")
     actual_out_at = Column(DateTime(timezone=True), nullable=True)
     actual_in_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

@@ -746,6 +746,8 @@ def pass_dict(db, row):
         "is_overdue": is_overdue(row, now),
         "guardian_verified": bool(row.guardian_verified),
         "guardian_verified_at": _iso(row.guardian_verified_at),
+        "guardian_decision": row.guardian_decision or "",
+        "guardian_decision_reason": row.guardian_decision_reason or "",
         "actual_out_at": _iso(row.actual_out_at),
         "actual_in_at": _iso(row.actual_in_at),
         "decided_by": row.decided_by,
@@ -877,6 +879,8 @@ def verify_guardian(db, institution_id, user, pass_id):
     _require_pass_decider(db, actor, row)
     if row.status not in ("pending", "approved"):
         raise HTTPException(409, "Guardian verification applies to a pending or approved pass.")
+    if row.guardian_decision == "DECLINED":
+        raise HTTPException(409, "The guardian declined this pass. Only the guardian can change that.")
     row.guardian_verified = True
     row.guardian_verified_by = user.id
     row.guardian_verified_at = _now()
@@ -895,6 +899,8 @@ def gate_out(db, institution_id, user, pass_id):
     _require_pass_decider(db, actor, row)
     if row.status != "approved":
         raise HTTPException(409, "Only an approved pass can be checked out.")
+    if row.guardian_decision == "DECLINED":
+        raise HTTPException(409, "The guardian declined this pass.")
     if row.kind in GUARDIAN_REQUIRED and not row.guardian_verified:
         raise HTTPException(409, "Verify the guardian before this student leaves.")
     row.status = "checked_out"

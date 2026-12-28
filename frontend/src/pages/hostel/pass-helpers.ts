@@ -41,7 +41,9 @@ export const isOut = (status: PassStatus): boolean => status === "checked_out" |
 
 /** Home leave and vacation cannot leave until the guardian has been contacted. */
 export const gateBlockedReason = (pass: HostelPass): string | null =>
-  NEEDS_GUARDIAN.includes(pass.kind) && !pass.guardian_verified ? "Verify the guardian before this student leaves." : null;
+  pass.guardian_decision === "DECLINED"
+    ? `The guardian declined this pass: ${pass.guardian_decision_reason}`
+    : NEEDS_GUARDIAN.includes(pass.kind) && !pass.guardian_verified ? "Verify the guardian before this student leaves." : null;
 
 /** datetime-local inputs hold local wall time; the API wants an instant with an offset. */
 export const toInstant = (local: string): string => new Date(local).toISOString();

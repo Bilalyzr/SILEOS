@@ -18,7 +18,7 @@ from app.core.governance_roles import is_superadmin_role
 logger = logging.getLogger(__name__)
 ONLINE_CONFIRM = re.compile(r"/fees/online-orders/\d+/verify/?$")  # a student confirming money the gateway already took
 CAMPUS_PATH = re.compile(r"^/api/v1/institutions/(\d+)(/.*)?$")
-PARENT_PATH = re.compile(r"^/api/v1/parents(/|$)")
+PARENT_PATH = re.compile(r"^/api/v1/parents?(/|$)")
 # What the platform owner may touch inside a campus: its record, its people's accounts and its billing.
 OWNER_OPEN = re.compile(r"^/?$|^/(accounts|members|invitations|impersonate|audit|billing|plan-requests|control-plane|branding)(/|$)|^/admin/profile(/|$)")
 MODULES = {

@@ -15,7 +15,7 @@
 import { usePermissionsVersion } from "@/auth/rbac/usePermission";
 import * as React from "react";
 import { useLocation } from "react-router-dom";
-import { LayoutDashboard } from "lucide-react";
+import { LayoutDashboard, Settings } from "lucide-react";
 import type { SidebarItem } from "@/components/dashboard/DashboardSidebar";
 import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import { BedDouble, Bus, Wallet, type LucideIcon } from "lucide-react";
@@ -94,6 +94,12 @@ export function itemsForRole(
     // Finance, Hostel and Transport accounts: their own workspace group only.
     // There is no top-level "Overview" any more; it pointed at the legacy page.
     return branchGroup(branchKey);
+  }
+  if (role === "parent") {
+    return [
+      { kind: "link", to: "/parent/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      { kind: "link", to: "/profile", label: "Profile", icon: Settings },
+    ];
   }
   // The Superadmin has their own grouping; the Admin's menu never holds the Administration keys.
   return role === "superadmin" ? superadminSidebar(can) : adminSidebar(can);

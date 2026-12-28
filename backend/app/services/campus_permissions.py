@@ -83,9 +83,19 @@ AUDIENCES = {
     "ANY_MEMBER": ALL_ROLES,
     "PARTICIPANT": ALL_ROLES,
     "PLATFORM": (),
+    "PARENT_DESK": ("owner", "admin", "teacher", "warden", "transport"),
 }
 
 ENDPOINT_AUDIENCE = {
+    # ---- Parent portal, campus side ----
+    ("GET", "/parent-links"): "OPERATIONS",
+    ("PUT", "/parent-links/{parent_member_id}/{student_member_id}"): "OPERATIONS",
+    ("GET", "/ptm-slots"): "STAFF",
+    ("POST", "/ptm-slots"): "STAFF",
+    ("PATCH", "/ptm-slots/{slot_id}"): "STAFF",
+    ("GET", "/parent-threads"): "PARENT_DESK",
+    ("GET", "/parent-threads/{thread_id}"): "PARENT_DESK",
+    ("POST", "/parent-threads/{thread_id}/messages"): "PARENT_DESK",
     # ---- Phase A3 academics and exam desks ----
     ("GET", "/admin/timetable/rooms"): "MANAGERS",
     ("POST", "/admin/timetable/check"): "MANAGERS",
