@@ -77,7 +77,7 @@ describe("every link the sidebar shows opens for that role", () => {
       for (const link of shown) {
         // Pages outside the workspace branches, as App.tsx guards them.
         const PAGES: Record<string, PermissionKey> = {
-          "/parent/dashboard": "parent.portal.view",
+          "/parent/dashboard": "parent.portal.view", "/parent/academics": "parent.portal.view", "/parent/exams": "parent.portal.view",
           "/superadmin/dashboard": "administration.plan.manage", "/superadmin/subscriptions": "administration.plan.manage",
           "/superadmin/campus-admins": "administration.plan.manage", "/superadmin/billing": "administration.plan.manage",
           "/admin/dashboard": "administration.campussettings.view", "/executive/dashboard": "administration.campussettings.view",

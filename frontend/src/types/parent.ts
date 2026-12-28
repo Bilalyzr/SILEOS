@@ -13,6 +13,8 @@ export interface ParentChild {
   suspended: boolean;
   modules: Record<"finance" | "hostel" | "transport" | "exams" | "notices", boolean>;
   batches: string[];
+  program?: string;
+  roll_no?: string;
 }
 
 export interface SubjectAttendance {
@@ -22,6 +24,95 @@ export interface SubjectAttendance {
   total_sessions: number;
   attended_sessions: number;
   percentage: number;
+  od_excused_sessions?: number;
+  classes_needed?: number;
+}
+
+export interface AttendanceView {
+  percent: number;
+  recorded: boolean;
+  present: number;
+  total: number;
+  absences_this_month: number;
+  below_75: number;
+  subjects: SubjectAttendance[];
+  records: { day: string; status: string }[];
+}
+
+export interface TimetableSlot {
+  id: number;
+  day_of_week: number;
+  period_no: number;
+  start_time: string;
+  end_time: string;
+  course_name: string;
+  faculty_name: string | null;
+  room_no: string | null;
+  status: string;
+}
+
+export interface EnrolledCourse {
+  id: number;
+  course_id: number;
+  course_code: string;
+  title: string;
+  faculty_name: string | null;
+  syllabus_total_units: number;
+  syllabus_completed_units: number;
+  syllabus_pct: number;
+}
+
+export interface ChildAssignment {
+  id: number;
+  title: string;
+  due_at: string;
+  max_marks: number;
+  submission: { status: string; marks_obtained: number | null; faculty_feedback: string | null; needs_revision: boolean } | null;
+}
+
+export interface LeaveEntry {
+  id: number;
+  leave_type: "MEDICAL" | "PERSONAL" | "ON_DUTY_EVENT";
+  from_date: string;
+  to_date: string;
+  reason: string;
+  attachment_url: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  review_remark: string;
+}
+export type LeaveBody = Pick<LeaveEntry, "leave_type" | "from_date" | "to_date" | "reason" | "attachment_url">;
+
+export interface ChildExam {
+  id: number;
+  name: string;
+  papers: { subject: string; starts_at: string; ends_at: string; room: string | null; max_marks: number }[];
+}
+
+export interface TermResult {
+  id: number;
+  term_label: string;
+  sgpa: number;
+  cgpa: number;
+  result_status: string;
+  published_at: string | null;
+  subjects: { subject: string; marks: number | null; max_marks: number; percentage: number; grade?: string; passed: boolean; absent?: boolean; credits?: number }[];
+}
+
+export interface ExamReadiness {
+  cycle: string | null;
+  attendance_pct: number;
+  attendance_cleared: boolean;
+  finance_cleared: boolean;
+  balance_due: number;
+  total_owed: number;
+  eligible: boolean;
+  reasons: string[];
+}
+
+export interface Mentoring {
+  at_risk: boolean;
+  plan: string;
+  entries: { id: number; date: string | null; mentor: string; reason: string; notes: string; action_plan: string; follow_up_on: string | null; status: string }[];
 }
 
 export interface TermPerformance { term: string; sgpa: number; cgpa: number; percent: number }

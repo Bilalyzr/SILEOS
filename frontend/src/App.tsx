@@ -406,6 +406,8 @@ const CourseCoveragePage = lazyPage(
 const InsightsPage = lazyPage(() => import("@/pages/instructor/insights"));
 const ParentDashboard = lazyPage(() => import("@/pages/parent/dashboard"));
 const ParentPortalHome = lazyPage(() => import("@/pages/parent/portal/ParentPortalHome"));
+const ParentAcademics = lazyPage(() => import("@/pages/parent/ParentAcademics"));
+const ParentExams = lazyPage(() => import("@/pages/parent/ParentExams"));
 const EditCourse = lazyPage(() =>
   import("@/pages/instructor/edit-course").then((m) => ({
     default: m.EditCourse,
@@ -1469,6 +1471,8 @@ function App() {
                         <Route path="/student/fees" element={<CampusRoute><RbacProtectedRoute requiredPermission="finance.fees.view"><StudentFees /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/student/requests" element={<CampusRoute><RbacProtectedRoute requiredPermission="services.requests.view"><StudentRequests /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/parent/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="parent.portal.view"><ParentPortalHome /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/parent/academics" element={<CampusRoute><RbacProtectedRoute requiredPermission="parent.portal.view"><ParentAcademics /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/parent/exams" element={<CampusRoute><RbacProtectedRoute requiredPermission="parent.portal.view"><ParentExams /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/student/profile" element={<CampusRoute><RbacProtectedRoute requiredPermission="profile.view.view"><StudentProfile /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/student/services" element={<CampusRoute><RbacProtectedRoute requiredPermission="hostel.gatepass.view"><StudentServices /></RbacProtectedRoute></CampusRoute>} />
                         {/* Phase 4: admin core workspaces. */}

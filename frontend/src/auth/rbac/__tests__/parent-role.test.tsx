@@ -25,9 +25,9 @@ describe("Camp-Parent role", () => {
     expect(ALL_PERMISSIONS.filter((p) => hasPermission("parent", p))).toEqual(["parent.portal.view"]);
   });
 
-  it("sees only its dashboard and profile in the sidebar", () => {
+  it("sees only its own pages and profile in the sidebar", () => {
     const nav = itemsForRole("parent", 1, (p) => hasPermission("parent", p));
-    expect(nav.map((n) => ("to" in n ? n.to : ""))).toEqual(["/parent/dashboard", "/profile"]);
+    expect(nav.map((n) => ("to" in n ? n.to : ""))).toEqual(["/parent/dashboard", "/parent/academics", "/parent/exams", "/profile"]);
   });
 
   const at = (role: string) => {

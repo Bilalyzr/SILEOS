@@ -1,21 +1,22 @@
 /** Camp-Parent home (/parent/dashboard): child switcher, four numbers, pending actions and today. */
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CampusWorkspaceShell } from "@/components/layout/CampusWorkspaceShell";
 import { parentService } from "@/api/parent";
+import { childKey, ParentChildProvider, useParentChild } from "../context/ParentChildContext";
+import { ChildSwitcherBar } from "../context/ChildSwitcherBar";
 import { ParentLists } from "./ParentLists";
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
 
-export default function ParentPortalHome() {
-  const [pick, setPick] = useState<{ student: number; institution: number }>();
+function Home() {
+  const { child, isLoading: finding } = useParentChild();
   const home = useQuery({
-    queryKey: ["parent-dashboard", pick?.student, pick?.institution],
-    queryFn: () => parentService.dashboard(pick?.student, pick?.institution),
+    queryKey: ["parent-child", child ? childKey(child) : "none", "dashboard"],
+    queryFn: () => parentService.dashboard(child?.student_id, child?.institution_id),
+    enabled: !finding && !child?.suspended,
   });
   const data = home.data;
-  const selected = data?.children.find((c) => c.student_id === data.selected_student_id && c.institution_id === data.institution_id);
   const score = data?.kpis.latest_score;
   const kpis = data
     ? [
@@ -27,28 +28,12 @@ export default function ParentPortalHome() {
     : [];
 
   return (
-    <CampusWorkspaceShell role="parent" institutionId={data?.institution_id ?? 0} institutionName={selected?.institution_name ?? "Campus"}>
+    <CampusWorkspaceShell role="parent" institutionId={child?.institution_id ?? 0} institutionName={child?.institution_name ?? "Campus"}>
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold text-[#0F172A]">{selected ? selected.name : "My children"}</h1>
-          {data && data.children.length > 1 && (
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Choose a child">
-              {data.children.map((c) => (
-                <button
-                  key={`${c.student_id}-${c.institution_id}`}
-                  type="button"
-                  disabled={c.suspended}
-                  aria-pressed={c === selected}
-                  onClick={() => setPick({ student: c.student_id, institution: c.institution_id })}
-                  className="rounded-full border border-slate-200 px-4 py-1.5 text-sm aria-pressed:border-[#EA580C] aria-pressed:bg-orange-50 disabled:opacity-50"
-                >
-                  {c.name}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        {home.isLoading && <p className="text-sm text-slate-500">Loading your dashboard…</p>}
+        <h1 className="text-2xl font-bold text-[#0F172A]">{child ? child.name : "My children"}</h1>
+        <ChildSwitcherBar />
+        {child?.suspended && <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">{child.institution_name} is suspended, so its records are not available right now.</p>}
+        {(finding || home.isLoading) && <p className="text-sm text-slate-500">Loading your dashboard…</p>}
         {home.isError && (
           <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             Your dashboard could not be loaded.{" "}
@@ -79,5 +64,13 @@ export default function ParentPortalHome() {
         </p>
       </div>
     </CampusWorkspaceShell>
+  );
+}
+
+export default function ParentPortalHome() {
+  return (
+    <ParentChildProvider>
+      <Home />
+    </ParentChildProvider>
   );
 }

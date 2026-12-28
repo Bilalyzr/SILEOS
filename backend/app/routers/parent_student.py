@@ -5,9 +5,9 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.schemas.parent import CheckoutIn, ConsentIn, PickupIn, PtmBookIn, ThreadIn
-from app.services import (parent_academics, parent_family, parent_fees, parent_gatepass, parent_messages, parent_ptm,
-                          parent_services)
+from app.schemas.parent import CheckoutIn, ConsentIn, LeaveIn, PickupIn, PtmBookIn, ThreadIn
+from app.services import (parent_academics, parent_family, parent_fees, parent_gatepass, parent_leave, parent_messages,
+                          parent_progress, parent_ptm, parent_services)
 from app.services.parent_guard import child_of, current_parent
 
 router = APIRouter()
@@ -37,6 +37,31 @@ def timetable(child=ANY, db: Session = Depends(get_db)):
 @router.get("/assignments")
 def assignments(child=ANY, db: Session = Depends(get_db)):
     return parent_academics.assignments(db, child)
+
+
+@router.get("/courses")
+def courses(child=ANY, db: Session = Depends(get_db)):
+    return parent_academics.courses(db, child)
+
+
+@router.get("/leaves")
+def leaves(child=ANY, db: Session = Depends(get_db)):
+    return parent_leave.listing(db, child)
+
+
+@router.post("/leaves", status_code=201)
+def apply_leave(data: LeaveIn, child=ANY, db: Session = Depends(get_db)):
+    return parent_leave.apply(db, child, data)
+
+
+@router.get("/exam-readiness")
+def exam_readiness(child=EXAMS, db: Session = Depends(get_db)):
+    return parent_progress.readiness(db, child)
+
+
+@router.get("/mentoring")
+def mentoring(child=ANY, db: Session = Depends(get_db)):
+    return parent_progress.mentoring(db, child)
 
 
 @router.get("/exams")

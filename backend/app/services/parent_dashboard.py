@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 
 from app.models.campus_hostel import CampusHostelPass
 from app.models.campus_parent import PtmSlot
+from app.models.institution import InstitutionBatchMember
 from app.services import institution_service as institution_svc, parent_academics as academics, parent_family, parent_fees, parent_services
 from app.services.parent_guard import child_of, linked_children
 
@@ -17,7 +18,8 @@ def children(db, parent):
                     "institution_name": c.institution.name, "relation": c.link.relation, "is_primary_contact": bool(c.link.is_primary_contact),
                     "can_approve_gate_pass": bool(c.link.can_approve_gate_pass), "can_pay_fees": bool(c.link.can_pay_fees), "suspended": c.suspended,
                     "modules": {m.lower(): c.enabled(m) for m in ("FINANCE", "HOSTEL", "TRANSPORT", "EXAMS", "NOTICES")},
-                    "batches": [b.name for b in academics.batches(db, c)]})
+                    "batches": [b.name for b in academics.batches(db, c)], "program": c.member.department or "",
+                    "roll_no": next((r for (r,) in db.query(InstitutionBatchMember.roll_no).filter_by(member_id=c.member.id) if r), "")})
     return out
 
 

@@ -90,6 +90,22 @@ class CheckoutIn(_In):
     amount: Optional[float] = Field(default=None, gt=0)
 
 
+class LeaveIn(_In):
+    leave_type: Literal["MEDICAL", "PERSONAL", "ON_DUTY_EVENT"]  # shown to parents as Medical, Family, Event
+    from_date: date
+    to_date: date
+    reason: str = Field(min_length=5, max_length=500)
+    attachment_url: Optional[str] = Field(default=None, max_length=500, pattern=r"^https://")
+
+    @model_validator(mode="after")
+    def sensible(self):
+        if self.to_date < self.from_date:
+            raise ValueError("The end date is before the start date.")
+        if (self.to_date - self.from_date).days >= 30:
+            raise ValueError("Ask the campus office for leave longer than 30 days.")
+        return self
+
+
 class LinkFlagsIn(_In):
     """What the campus grants a guardian over one child."""
     relation: Literal["FATHER", "MOTHER", "GUARDIAN"] = "GUARDIAN"

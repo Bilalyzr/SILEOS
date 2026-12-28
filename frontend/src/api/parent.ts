@@ -2,7 +2,8 @@
 import { api } from "./axios";
 import type {
   FeeSummary, GatePass, ParentChild, ParentContact, ParentDashboardData, ParentNotice, ParentPrefs, ParentThread, PickupPerson, PtmSlot,
-  RecipientRole, SubjectAttendance,
+  RecipientRole, AttendanceView, ChildAssignment, ChildExam, EnrolledCourse, ExamReadiness, LeaveBody, LeaveEntry, Mentoring,
+  TermResult, TimetableSlot,
 } from "@/types/parent";
 
 const ROOT = "/parent";
@@ -17,11 +18,17 @@ export const parentService = {
     data(api.get<ParentDashboardData>(`${ROOT}/dashboard`, { params: { studentId, institutionId } })),
   feeSummary: () => data(api.get<FeeSummary>(`${ROOT}/fees/summary`)),
 
-  attendance: read<{ percent: number; recorded: boolean; subjects: SubjectAttendance[] }>("attendance"),
-  timetable: read<Record<string, unknown>[]>("timetable"),
-  assignments: read<Record<string, unknown>[]>("assignments"),
-  exams: read<Record<string, unknown>[]>("exams"),
-  results: read<Record<string, unknown>[]>("results"),
+  attendance: read<AttendanceView>("attendance"),
+  timetable: read<TimetableSlot[]>("timetable"),
+  assignments: read<ChildAssignment[]>("assignments"),
+  courses: read<EnrolledCourse[]>("courses"),
+  leaves: read<LeaveEntry[]>("leaves"),
+  applyLeave: (studentId: number, institutionId: number, body: LeaveBody) =>
+    data(api.post<LeaveEntry>(`${child(studentId)}/leaves`, body, at(institutionId))),
+  exams: read<ChildExam[]>("exams"),
+  results: read<TermResult[]>("results"),
+  examReadiness: read<ExamReadiness>("exam-readiness"),
+  mentoring: read<Mentoring>("mentoring"),
   fees: read<Record<string, unknown>>("fees"),
   hostel: read<Record<string, unknown>>("hostel"),
   transport: read<Record<string, unknown>>("transport"),

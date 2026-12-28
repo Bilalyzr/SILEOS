@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from app.models.institution import InstitutionBatch
 from app.models.campus_exams import CampusExam, CampusExamMark, CampusExamPaper
 from app.models.campus_finance import StudentInvoice
 from app.models.campus_governance import GovFeatureFlag
@@ -327,6 +328,14 @@ def test_the_connectors_report_the_childs_real_records(client, db, family):
     assert [i["number"] for i in fees["invoices"]] == ["INV-1"] and fees["totals"] == {"billed": 5000, "paid": 1000, "balance": 4000, "overdue": 4000}
     exams = client.get(f"{base}/exams", headers=head).json()
     assert exams[0]["result"]["percent"] == 82, exams
+    other = InstitutionBatch(institution_id=family["inst"].id, name="ECE-A", academic_year="2026-27")
+    db.add(other)
+    db.flush()
+    db.add(CampusExamPaper(exam_id=exam.id, batch_id=other.id, subject="Circuits", max_marks=100, pass_marks=40, created_by=family["users"]["admin"].id,
+                           starts_at=datetime.now(timezone.utc), duration_minutes=60))
+    db.commit()
+    papers = client.get(f"{base}/exams", headers=head).json()[0]["papers"]
+    assert [(p["subject"], p["room"]) for p in papers] == [("Physics", "H1")] and papers[0]["ends_at"], "only the child's batch papers"
     ticket = client.get(f"{base}/exams/{exam.id}/hall-ticket", headers=head)
     assert ticket.status_code == 200 and ticket.json()["student_name"] == family["users"]["student"].display_name, ticket.text
     assert [n["title"] for n in client.get(f"{base}/notices", headers=head).json()] == ["School closed Friday"]

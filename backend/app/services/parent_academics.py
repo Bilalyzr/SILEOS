@@ -1,13 +1,15 @@
 """Read-only academics for one linked child. Each function takes a `Child` that the guard has already authorised."""
-from datetime import datetime, timedelta, timezone
+import re
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 
+from app.models.campus_admin import CampusAcademicYear
+from app.models.campus_operations import CampusAttendance
+from app.models.campus_student import ExamCycle
 from app.models.institution import InstitutionBatch, InstitutionBatchMember
-from app.services import campus_exams, campus_student, parent_portal
-
-WINDOW_DAYS = 30
+from app.services import campus_exams, campus_metrics, campus_student
 
 
 def zone(institution):
@@ -26,16 +28,40 @@ def batches(db, child):
             .filter(InstitutionBatchMember.member_id == child.member.id).order_by(InstitutionBatch.id).all())
 
 
+def register(db, child):
+    """The daily class register since the academic year began (else 90 days): one mark a day, the same rows the
+    hall ticket gate counts. It is not kept per subject."""
+    year = db.query(CampusAcademicYear).filter_by(institution_id=child.institution.id, is_active=True).first()
+    today = local_now(child).date()
+    since = year.start_date if year and year.start_date <= today else today - timedelta(days=90)
+    rows = (db.query(CampusAttendance.day, CampusAttendance.status)
+            .filter(CampusAttendance.member_id == child.member.id, CampusAttendance.day >= since, CampusAttendance.day <= today)
+            .order_by(CampusAttendance.day.desc()).all())
+    return [{"day": day.isoformat(), "status": (status or "").lower()} for day, status in rows]
+
+
+def _subjects(db, child):
+    rows = campus_student.get_attendance_summary(db, child.institution.id, child.member.id)
+    out = [r for r in rows if r["course_id"] and r["total_sessions"]]  # course 0 is the old whole-register roll-up
+    for r in out:
+        held, attended = r["total_sessions"], (r["attended_sessions"] or 0) + (r["od_excused_sessions"] or 0)
+        r["percentage"] = round(min(attended, held) * 100 / held, 1)  # OD counts as attended, here and below
+        r["classes_needed"] = max(0, 3 * held - 4 * attended)  # consecutive classes to get back to 75%
+    return out
+
+
 def attendance(db, child):
-    subjects = campus_student.get_attendance_summary(db, child.institution.id, child.member.id)
-    daily = parent_portal._attendance(db, child.member, [b.id for b in batches(db, child)], local_now(child).date())
-    held = sum(s["total_sessions"] or 0 for s in subjects)
-    if held:
-        attended = sum((s["attended_sessions"] or 0) + (s["od_excused_sessions"] or 0) for s in subjects)
-        percent = round(min(attended, held) * 100 / held, 1)
-    else:
-        percent = daily["percent"] if daily else 0
-    return {"percent": percent, "recorded": bool(held or daily), "subjects": subjects, "daily": daily}
+    subjects, records = _subjects(db, child), register(db, child)
+    marked = [r for r in records if r["status"] != "excused"]
+    present = sum(r["status"] in campus_metrics.ATTENDED for r in marked)
+    total = len(marked)
+    if not total:  # no register yet: fall back to the uploaded subject totals
+        total = sum(s["total_sessions"] for s in subjects)
+        present = min(total, sum((s["attended_sessions"] or 0) + (s["od_excused_sessions"] or 0) for s in subjects))
+    month = local_now(child).date().isoformat()[:7]
+    return {"percent": round(present * 100 / total, 1) if total else 0, "recorded": bool(total), "present": present, "total": total,
+            "absences_this_month": sum(r["status"] == "absent" and r["day"].startswith(month) for r in records),
+            "below_75": sum(s["percentage"] < 75 for s in subjects), "subjects": subjects, "records": records}
 
 
 def timetable(db, child, day_of_week=None):
@@ -60,12 +86,30 @@ def exams(db, child):
                 result = {k: found[k] for k in ("total", "max_total", "percent", "passed", "rank", "students")}
             except HTTPException:
                 result = None
-        out.append({"id": exam["id"], "name": exam["name"], "status": exam["status"], "published_at": exam["published_at"], "result": result})
+        papers = [{k: p[k] for k in ("subject", "starts_at", "ends_at", "room", "max_marks")} for p in exam["papers"]]
+        out.append({"id": exam["id"], "name": exam["name"], "kind": exam["kind"], "status": exam["status"], "published_at": exam["published_at"],
+                    "papers": papers, "result": result})
     return out
 
 
 def term_results(db, child):
-    return campus_student.get_student_results(db, child.institution.id, child.member.id)
+    """Published term results, newest term first: by the exam cycle's dates, else by the numbers in the label.
+    Publish time is no guide, because a re-evaluation publishes an old term again."""
+    rows = [r for r in campus_student.get_student_results(db, child.institution.id, child.member.id) if r["published_at"]]
+    starts = {}
+    for c in db.query(ExamCycle).filter_by(institution_id=child.institution.id):
+        label = c.term_label or c.name
+        starts[label] = max(starts.get(label, c.starts_on), c.starts_on)
+
+    def when(r):
+        label = r["term_label"]
+        return starts.get(label, date.min), [int(n) for n in re.findall(r"\d+", label)], label
+
+    return sorted(rows, key=when, reverse=True)
+
+
+def courses(db, child):
+    return campus_student.list_enrolled_courses(db, child.institution.id, child.member.id)
 
 
 def hall_ticket(db, child, exam_id):

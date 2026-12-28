@@ -1,0 +1,14 @@
+.parent-report-print {
+  display: none;
+}
+
+@media print {
+  body:has(> .parent-report-print) > * {
+    display: none !important;
+  }
+  body:has(> .parent-report-print) > .parent-report-print {
+    display: block !important;
+    padding: 24px;
+    background: #fff;
+  }
+}

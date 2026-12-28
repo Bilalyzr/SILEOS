@@ -15,7 +15,7 @@
 import { usePermissionsVersion } from "@/auth/rbac/usePermission";
 import * as React from "react";
 import { useLocation } from "react-router-dom";
-import { LayoutDashboard, Settings } from "lucide-react";
+import { BookOpen, GraduationCap, LayoutDashboard, Settings } from "lucide-react";
 import type { SidebarItem } from "@/components/dashboard/DashboardSidebar";
 import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import { BedDouble, Bus, Wallet, type LucideIcon } from "lucide-react";
@@ -98,6 +98,8 @@ export function itemsForRole(
   if (role === "parent") {
     return [
       { kind: "link", to: "/parent/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      { kind: "link", to: "/parent/academics", label: "Academics", icon: BookOpen },
+      { kind: "link", to: "/parent/exams", label: "Exams", icon: GraduationCap },
       { kind: "link", to: "/profile", label: "Profile", icon: Settings },
     ];
   }
