@@ -47,7 +47,7 @@ describe("admin sidebar", () => {
 
 describe("role isolation", () => {
   const sidebars: Record<CampusRoleKey, string[]> = {
-    superadmin: [], admin: [], camp_teacher: ["Dashboard"], camp_student: ["Dashboard"], finance: ["Finance"], hostel: ["Hostel"], manager: ["Transport"], parent: ["Dashboard", "Academics", "Exams", "Profile"],
+    superadmin: [], admin: [], camp_teacher: ["Dashboard"], camp_student: ["Dashboard"], finance: ["Finance"], hostel: ["Hostel"], manager: ["Transport"], parent: ["Dashboard", "Academics", "Exams", "Fees", "Safety", "Communication", "Profile"],
   };
   it("the six non-admin roles never see an admin entry", () => {
     for (const role of ["camp_teacher", "camp_student", "finance", "hostel", "manager", "parent"] as const) {

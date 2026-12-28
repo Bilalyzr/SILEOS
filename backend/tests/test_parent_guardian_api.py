@@ -154,6 +154,14 @@ def test_the_campus_grants_guardian_rights(client, db, family):
     assert client.get(url, headers=family["h"]).status_code == 403
 
 
+def _teaches(db, f):
+    """Both teachers belong to the batch of both families' first children, so they may be met and messaged."""
+    for member in [f["members"][w].id for w in ("student", "teacher", "teacher2")] + [f["stranger_member"].id]:
+        if not db.query(InstitutionBatchMember.id).filter_by(batch_id=f["batch"].id, member_id=member).first():
+            db.add(InstitutionBatchMember(batch_id=f["batch"].id, member_id=member))
+    db.commit()
+
+
 def _slot(client, f, start="10:00", end="10:30", who="teacher"):
     day = (datetime.now(timezone.utc) + timedelta(days=3)).date().isoformat()
     return client.post(f"/api/v1/institutions/{f['inst'].id}/ptm-slots", headers=_h(client, f["users"][who]),
@@ -161,6 +169,7 @@ def _slot(client, f, start="10:00", end="10:30", who="teacher"):
 
 
 def test_a_meeting_slot_is_booked_once_and_never_twice_at_one_time(client, db, family):
+    _teaches(db, family)
     first = _slot(client, family)
     assert first.status_code == 201, first.text
     assert _slot(client, family, "10:15", "10:45").status_code == 409
@@ -172,14 +181,15 @@ def test_a_meeting_slot_is_booked_once_and_never_twice_at_one_time(client, db, f
     assert r.status_code == 201 and r.json()["room_or_link"].startswith("https://"), r.text
     other = _h(client, family["other"])
     assert client.post(f"{P}/students/{family['stranger'].id}/ptm-slots/{slot}/book", headers=other, json={}).status_code == 409
-    r = client.post(f"{P}/students/{family['b']}/ptm-slots/{clash['id']}/book", headers=family["h"], json={})
+    r = client.post(f"{P}/students/{family['a']}/ptm-slots/{clash['id']}/book", headers=family["h"], json={})
     assert r.status_code == 409, "the same parent cannot be in two meetings at once"
     assert client.delete(f"{P}/ptm-bookings/{slot}", headers=other).status_code == 404
     assert client.delete(f"{P}/ptm-bookings/{slot}", headers=family["h"]).status_code == 200
     assert db.get(PtmSlot, slot).status == "AVAILABLE"
 
 
-def test_messages_stay_between_the_parent_and_the_chosen_contact(client, family):
+def test_messages_stay_between_the_parent_and_the_chosen_contact(client, db, family):
+    _teaches(db, family)
     teacher = family["users"]["teacher"]
     body = {"recipient_user_id": teacher.id, "recipient_role": "TEACHER", "subject": "Homework", "body": "Could we talk?"}
     bad = client.post(f"{P}/students/{family['a']}/threads", headers=family["h"], json={**body, "recipient_user_id": family["stranger"].id})

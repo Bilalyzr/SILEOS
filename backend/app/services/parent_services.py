@@ -1,7 +1,8 @@
 """Hostel and transport reads for one linked child."""
 from app.models.campus_hostel import CampusHostelRollCall, CampusHostelRollCallEntry
-from app.models.campus_transport_fleet import CampusTransportTripIncident
-from app.services import campus_hostel, campus_hostel_mess, campus_transport
+from app.models.campus_transport_fleet import CampusTransportTripIncident, CampusTransportTripLog
+from app.services import campus_hostel, campus_hostel_mess, campus_transport, parent_commute
+from app.services.parent_academics import local_now
 
 DELAY_TYPES = ("TRAFFIC_DELAY", "BREAKDOWN", "ACCIDENT", "ROUTE_DEVIATION")  # staff-only behaviour reports are left out
 
@@ -24,11 +25,19 @@ def incidents(db, child, route_id):
             .filter(CampusTransportTripIncident.institution_id == child.institution.id, CampusTransportTripIncident.route_id == route_id,
                     CampusTransportTripIncident.incident_type.in_(DELAY_TYPES), CampusTransportTripIncident.resolved_at.is_(None))
             .order_by(CampusTransportTripIncident.created_at.desc()).limit(10))
-    return [{"id": r.id, "type": r.incident_type, "severity": r.severity, "created_at": r.created_at.isoformat() if r.created_at else None} for r in rows]
+    out = [{"id": r.id, "type": r.incident_type, "severity": r.severity, "created_at": r.created_at.isoformat() if r.created_at else None} for r in rows]
+    # The desk can also mark today's trip delayed or cancelled without logging an incident.
+    reported = {r.trip_id for r in rows}
+    trips = db.query(CampusTransportTripLog).filter(
+        CampusTransportTripLog.institution_id == child.institution.id, CampusTransportTripLog.route_id == route_id,
+        CampusTransportTripLog.trip_date == local_now(child).date(), CampusTransportTripLog.status.in_(("DELAYED", "CANCELLED")))
+    out += [{"id": -t.id, "type": f"{t.shift}_TRIP_{t.status}", "severity": "", "created_at": None} for t in trips if t.id not in reported]
+    return out
 
 
 def transport(db, child):
     out = dict(campus_transport.me(db, child.institution.id, child.parent, child.student.id))
     route = out.get("route")
     out["incidents"] = incidents(db, child, route["id"]) if route else []
+    out["pass"] = parent_commute.pass_details(db, child)
     return out

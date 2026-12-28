@@ -7,8 +7,8 @@ import type { ParentChild } from "@/types/parent";
 import { childKey } from "../context/ParentChildContext";
 
 /** The key carries the child, so one child's data can never be shown under another's name. */
-export const useChildQuery = <T,>(child: ParentChild, resource: string, read: (studentId: number, institutionId?: number) => Promise<T>) =>
-  useQuery({ queryKey: ["parent-child", childKey(child), resource], queryFn: () => read(child.student_id, child.institution_id) });
+export const useChildQuery = <T,>(child: ParentChild, resource: string, read: (studentId: number, institutionId?: number) => Promise<T>, refetchInterval?: number) =>
+  useQuery({ queryKey: ["parent-child", childKey(child), resource], queryFn: () => read(child.student_id, child.institution_id), refetchInterval });
 
 export function Skeleton() {
   return (
@@ -43,3 +43,5 @@ export function day(value: string | null | undefined, pattern = "d MMM yyyy") {
 }
 
 export const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+
+export const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();

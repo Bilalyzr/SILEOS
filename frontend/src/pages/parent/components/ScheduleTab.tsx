@@ -36,7 +36,7 @@ export function ScheduleTab({ child }: { child: ParentChild }) {
           />
         )}
       </Loaded>
-      <p className="text-sm text-slate-500">Fee payments are on the <Link to="/institutions" className="underline">campus page</Link>.</p>
+      <p className="text-sm text-slate-500">Fee payments are on the <Link to="/parent/fees" className="underline">fees page</Link>.</p>
     </div>
   );
 }

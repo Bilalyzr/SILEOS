@@ -55,7 +55,7 @@ describe("parent academics and exams", () => {
     vi.mocked(parentService.examReadiness).mockResolvedValue({ cycle: "Finals", attendance_pct: 88, attendance_cleared: true, finance_cleared: false, balance_due: 700, total_owed: 700, eligible: false, reasons: [] });
     vi.mocked(parentService.exams).mockResolvedValue([]);
     mount(<ParentExams />);
-    expect((await screen.findByRole("link", { name: /Clear Pending Fees/ })).getAttribute("href")).toBe("/institutions");
+    expect((await screen.findByRole("link", { name: /Clear Pending Fees/ })).getAttribute("href")).toBe("/parent/fees");
   });
 
   it("says so when the campus has not switched exams on", async () => {

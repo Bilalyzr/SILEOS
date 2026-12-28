@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from app.models.campus_hostel import CampusHostelPass
 from app.models.campus_parent import PtmSlot
 from app.models.institution import InstitutionBatchMember
-from app.services import institution_service as institution_svc, parent_academics as academics, parent_family, parent_fees, parent_services
+from app.services import institution_service as institution_svc, parent_academics as academics, parent_family, parent_fees, parent_services, parent_circle
 from app.services.parent_guard import child_of, linked_children
 
 LOW_ATTENDANCE = 75
@@ -19,6 +19,7 @@ def children(db, parent):
                     "can_approve_gate_pass": bool(c.link.can_approve_gate_pass), "can_pay_fees": bool(c.link.can_pay_fees), "suspended": c.suspended,
                     "modules": {m.lower(): c.enabled(m) for m in ("FINANCE", "HOSTEL", "TRANSPORT", "EXAMS", "NOTICES")},
                     "batches": [b.name for b in academics.batches(db, c)], "program": c.member.department or "",
+                    "mentor": parent_circle.mentor(db, c), "hosteller": bool(parent_circle.room(db, c)), "rides_bus": parent_circle.rides(db, c),
                     "roll_no": next((r for (r,) in db.query(InstitutionBatchMember.roll_no).filter_by(member_id=c.member.id) if r), "")})
     return out
 

@@ -59,7 +59,7 @@ function Home() {
           </>
         )}
         <p className="text-sm text-slate-500">
-          Fee payments and adding a child's Camp ID are on the{" "}
+          Pay fees on the <Link to="/parent/fees" className="font-semibold text-[#EA580C] underline">fees page</Link>. Add a child's Camp ID on the{" "}
           <Link to="/institutions" className="font-semibold text-[#EA580C] underline">campus page</Link>.
         </p>
       </div>

@@ -90,6 +90,18 @@ class CheckoutIn(_In):
     amount: Optional[float] = Field(default=None, gt=0)
 
 
+class RideRequestIn(_In):
+    request_type: Literal["stop_change", "cancellation"] = "stop_change"
+    note: str = Field(min_length=5, max_length=500)
+
+
+class ProfileIn(_In):
+    full_name: str = Field(min_length=2, max_length=120)
+    phone: str = Field(pattern=r"^\+?[0-9 \-]{10,19}$")
+    alternate_phone: str = Field(default="", pattern=r"^(\+?[0-9 \-]{7,19})?$")
+    address: str = Field(default="", max_length=500)
+
+
 class LeaveIn(_In):
     leave_type: Literal["MEDICAL", "PERSONAL", "ON_DUTY_EVENT"]  # shown to parents as Medical, Family, Event
     from_date: date

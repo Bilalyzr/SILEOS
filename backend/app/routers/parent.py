@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.routers.parent_student import router as student_router
-from app.schemas.parent import PrefsIn, ReplyIn
-from app.services import parent_dashboard, parent_family, parent_fees, parent_messages, parent_ptm
+from app.schemas.parent import PrefsIn, ProfileIn, ReplyIn
+from app.services import parent_dashboard, parent_family, parent_fees, parent_messages, parent_profile, parent_ptm
 from app.services.parent_guard import current_parent
 
 router = APIRouter()
@@ -29,6 +29,16 @@ def dashboard(student_id: Optional[int] = Query(default=None, alias="studentId",
 @router.get("/fees/summary")
 def fees_summary(db: Session = Depends(get_db), user=Depends(current_parent)):
     return parent_fees.summary(db, user)
+
+
+@router.get("/profile")
+def profile(db: Session = Depends(get_db), user=Depends(current_parent)):
+    return parent_profile.get(db, user)
+
+
+@router.put("/profile")
+def save_profile(data: ProfileIn, db: Session = Depends(get_db), user=Depends(current_parent)):
+    return parent_profile.save(db, user, data)
 
 
 @router.get("/preferences")

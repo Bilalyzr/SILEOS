@@ -33,7 +33,7 @@ export function ReadinessCard({ data }: { data: ExamReadiness }) {
       )}
       {!data.finance_cleared && (
         <Button asChild className="mt-3">
-          <Link to="/institutions">Clear Pending Fees →</Link>
+          <Link to="/parent/fees">Clear Pending Fees →</Link>
         </Button>
       )}
     </section>

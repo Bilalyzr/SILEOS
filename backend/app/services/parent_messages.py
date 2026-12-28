@@ -2,28 +2,17 @@
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
+from sqlalchemy import func
 
 from app.models.campus_parent import ParentMessage, ParentMessageThread
-from app.models.institution import InstitutionMember
 from app.models.user import User
-from app.services import institution_service as institution_svc
+from app.services import institution_service as institution_svc, parent_circle
 from app.services.parent_guard import child_of, linked_children
 
-# recipient role -> (campus membership roles, module it needs)
-RECIPIENTS = {"TEACHER": (("teacher",), None), "HOSTEL": (("warden",), "HOSTEL"),
-              "TRANSPORT": (("transport",), "TRANSPORT"), "ADMIN": (("owner", "admin"), None)}
-
-
 def contacts(db, child):
-    out = []
-    for kind, (roles, module) in RECIPIENTS.items():
-        if module and not child.enabled(module):
-            continue
-        rows = (db.query(User.id, User.display_name).join(InstitutionMember, InstitutionMember.user_id == User.id)
-                .filter(InstitutionMember.institution_id == child.institution.id, InstitutionMember.status == "active",
-                        InstitutionMember.role.in_(roles), User.is_active.is_(True)).order_by(User.display_name))
-        out += [{"user_id": uid, "name": name, "role": kind} for uid, name in rows]
-    return out
+    groups = (("TEACHER", parent_circle.teachers), ("HOSTEL", parent_circle.wardens), ("TRANSPORT", parent_circle.transport_desk),
+              ("ADMIN", parent_circle.admin_desk))
+    return [{**person, "role": role} for role, find in groups for person in find(db, child)]
 
 
 def message_dict(m):
@@ -57,7 +46,11 @@ def mark_read(db, thread, reader_id):
 def listing(db, parent):
     linked = {(c.institution.id, c.student.id) for c in linked_children(db, parent) if not c.suspended}
     rows = db.query(ParentMessageThread).filter_by(parent_user_id=parent.id).order_by(ParentMessageThread.last_message_at.desc()).limit(100)
-    return [thread_dict(db, t) for t in rows if (t.institution_id, t.student_user_id) in linked]
+    mine = [t for t in rows if (t.institution_id, t.student_user_id) in linked]
+    unread = dict(db.query(ParentMessage.thread_id, func.count(ParentMessage.id))
+                  .filter(ParentMessage.thread_id.in_([t.id for t in mine]), ParentMessage.sender_user_id != parent.id,
+                          ParentMessage.is_read.is_(False)).group_by(ParentMessage.thread_id))
+    return [{**thread_dict(db, t), "unread": unread.get(t.id, 0)} for t in mine]
 
 
 def create(db, child, data):

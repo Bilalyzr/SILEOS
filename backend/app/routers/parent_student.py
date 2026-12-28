@@ -2,11 +2,13 @@
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.schemas.parent import CheckoutIn, ConsentIn, LeaveIn, PickupIn, PtmBookIn, ThreadIn
-from app.services import (parent_academics, parent_family, parent_fees, parent_gatepass, parent_leave, parent_messages,
+from app.schemas.parent import CheckoutIn, ConsentIn, LeaveIn, PickupIn, PtmBookIn, RideRequestIn, ThreadIn
+from app.schemas.tuition import OnlineVerify
+from app.services import (parent_academics, parent_commute, parent_money, parent_family, parent_fees, parent_gatepass, parent_leave, parent_messages,
                           parent_progress, parent_ptm, parent_services)
 from app.services.parent_guard import child_of, current_parent
 
@@ -81,7 +83,22 @@ def hall_ticket(exam_id: int, child=EXAMS, db: Session = Depends(get_db)):
 
 @router.get("/fees")
 def fees(child=FEES, db: Session = Depends(get_db)):
-    return parent_fees.child_fees(db, child)
+    return {**parent_fees.child_fees(db, child), "onlinePayments": parent_money.online_payments(db, child)}
+
+
+@router.get("/fee-statement")
+def fee_statement(child=FEES, db: Session = Depends(get_db)):
+    return parent_money.statement(db, child)
+
+
+@router.post("/fee-orders/{order_id}/verify")
+def verify_order(order_id: int, data: OnlineVerify, child=FEES, db: Session = Depends(get_db)):
+    return parent_money.verify(db, child, order_id, data)
+
+
+@router.post("/fee-orders/{order_id}/reconcile")
+def reconcile_order(order_id: int, child=FEES, db: Session = Depends(get_db)):
+    return parent_money.reconcile(db, child, order_id)
 
 
 @router.post("/fees/{assignment_id}/checkout", status_code=201)
@@ -114,9 +131,25 @@ def transport(child=BUS, db: Session = Depends(get_db)):
     return parent_services.transport(db, child)
 
 
+@router.get("/transport/requests")
+def ride_requests(child=BUS, db: Session = Depends(get_db)):
+    return parent_commute.requests(db, child)
+
+
+@router.post("/transport/requests", status_code=201)
+def create_ride_request(data: RideRequestIn, child=BUS, db: Session = Depends(get_db)):
+    return parent_commute.create(db, child, data)
+
+
 @router.get("/notices")
 def notices(child=NOTICES, db: Session = Depends(get_db)):
     return parent_family.notices(db, child)
+
+
+@router.get("/notices/{notice_id}/attachment")
+def notice_attachment(notice_id: int, child=NOTICES, db: Session = Depends(get_db)):
+    path, media, name = parent_family.attachment(db, child, notice_id)
+    return FileResponse(path, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @router.post("/notices/{notice_id}/acknowledge")

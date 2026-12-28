@@ -14,6 +14,7 @@ const mount = (role: string) => {
       <Routes>
         <Route path="/profile" element={<ProfileEntry><p>shared account page</p></ProfileEntry>} />
         <Route path="/teacher/profile" element={<p>teacher profile page</p>} />
+        <Route path="/parent/profile" element={<p>parent profile page</p>} />
         <Route path="/teacher/dashboard" element={<p>OLD DASHBOARD</p>} />
       </Routes>
     </MemoryRouter>,
@@ -34,6 +35,14 @@ describe("profile routing for camp_teacher", () => {
   });
 });
 
+describe("profile routing for camp_parent", () => {
+  it("sends a camp_parent from /profile to the guardian profile, never a dashboard", () => {
+    mount("camp_parent");
+    expect(screen.getByText("parent profile page")).toBeTruthy();
+    expect(screen.queryByText("shared account page")).toBeNull();
+  });
+});
+
 describe("bottom-left account menu", () => {
   it("links Profile settings to /teacher/profile for a camp_teacher and /profile for a student", async () => {
     const { DashboardSidebar } = await import("@/components/dashboard/DashboardSidebar");
@@ -46,6 +55,7 @@ describe("bottom-left account menu", () => {
       return (screen.getByText("Profile settings").closest("a") as HTMLAnchorElement).getAttribute("href");
     };
     expect(href("camp_teacher")).toBe("/teacher/profile");
+    expect(href("camp_parent")).toBe("/parent/profile");
     expect(href("student")).toBe("/profile");
   });
 });

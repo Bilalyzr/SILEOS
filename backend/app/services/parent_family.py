@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from app.models.campus_parent import ParentNoticeAck, ParentNotificationPrefs, ParentPickupPerson
 from app.models.campus_student import CampusNotice
 from app.schemas.parent import PrefsIn
-from app.services import campus_admin_notices, institution_service as institution_svc
+from app.services import campus_admin_notices, campus_teacher_profile, institution_service as institution_svc
 from app.services.parent_guard import refuse_view_as
 
 MAX_PICKUP = 5
@@ -37,16 +37,31 @@ def notices(db, child):
     return [{"id": r.id, "title": r.title, "body": r.body, "category": r.category, "priority": r.priority, "pinned": bool(r.pinned),
              "published_at": r.published_at.isoformat() if r.published_at else None,
              "attachment_url": r.attachment_url if (r.attachment_url or "").startswith("https://") else None,
+             "attachment_file": r.attachment_url[7:] if (r.attachment_url or "").startswith("notice:") else None,
              "acknowledged_at": acked[r.id].isoformat() if r.id in acked else None} for r in rows]
 
 
 def acknowledge(db, child, notice_id):
+    refuse_view_as(child.parent)  # a read confirmation must be the parent's own
     if notice_id not in {r.id for r in _notice_rows(db, child)}:
         raise HTTPException(404, "Notice not found.")
     if not db.query(ParentNoticeAck.id).filter_by(notice_id=notice_id, parent_user_id=child.parent.id).first():
         db.add(ParentNoticeAck(notice_id=notice_id, parent_user_id=child.parent.id))
         institution_svc.save(db)
     return {"notice_id": notice_id, "acknowledged": True}
+
+
+def attachment(db, child, notice_id):
+    """An uploaded circular file, served only for a notice this parent can read."""
+    row = next((r for r in _notice_rows(db, child) if r.id == notice_id), None)
+    stored = (row.attachment_url or "") if row else ""
+    match = campus_teacher_profile.NOTICE_NAME.match(stored[7:]) if stored.startswith("notice:") else None
+    if not match:
+        raise HTTPException(404, "File not found.")
+    path = campus_teacher_profile._notice_dir(child.institution.id) / stored[7:]
+    if not path.is_file():
+        raise HTTPException(404, "File not found.")
+    return path, campus_teacher_profile.MEDIA[match.group(2)], stored[7:]
 
 
 def pickup_dict(r):
@@ -94,7 +109,7 @@ def pickup_deactivate(db, child, person_id):
 
 def get_prefs(db, parent):
     row = db.query(ParentNotificationPrefs).filter_by(parent_user_id=parent.id).first()
-    return PrefsIn(**(row.prefs if row else {})).model_dump()
+    return PrefsIn(**{k: v for k, v in ((row.prefs or {}) if row else {}).items() if k in PrefsIn.model_fields}).model_dump()
 
 
 def save_prefs(db, parent, data):
@@ -102,6 +117,6 @@ def save_prefs(db, parent, data):
     if not row:
         row = ParentNotificationPrefs(parent_user_id=parent.id)
         db.add(row)
-    row.prefs = data.model_dump()
+    row.prefs = {**(row.prefs or {}), **data.model_dump()}  # keeps the alternate phone stored beside them
     institution_svc.save(db)
-    return row.prefs
+    return data.model_dump()

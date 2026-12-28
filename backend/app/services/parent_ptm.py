@@ -4,7 +4,7 @@ from sqlalchemy import or_
 
 from app.models.campus_parent import PtmSlot
 from app.models.institution import Institution
-from app.services import institution_service as institution_svc
+from app.services import institution_service as institution_svc, parent_circle
 from app.services.parent_academics import local_now
 from app.services.parent_guard import linked_children
 
@@ -24,9 +24,13 @@ def _future(child, row):
 
 
 def available(db, child):
+    who = {p["user_id"]: p["title"] for p in parent_circle.teachers(db, child)}
     rows = (db.query(PtmSlot).filter(PtmSlot.institution_id == child.institution.id, PtmSlot.status == "AVAILABLE",
-                                     PtmSlot.day >= local_now(child).date()).order_by(PtmSlot.day, PtmSlot.start_time).limit(200))
-    return [slot_dict(r) for r in rows if _future(child, r)]
+                                     PtmSlot.teacher_user_id.in_(list(who)), PtmSlot.day >= local_now(child).date())
+            .order_by(PtmSlot.day, PtmSlot.start_time).limit(200))
+    # A room is shown while choosing; a meeting link only to whoever books.
+    return [{**slot_dict(r), "title": who[r.teacher_user_id], **({"room_or_link": r.room_or_link} if r.mode == "IN_PERSON" else {})}
+            for r in rows if _future(child, r)]
 
 
 def mine(db, parent):
@@ -40,6 +44,8 @@ def book(db, child, slot_id, agenda):
     row = db.query(PtmSlot).populate_existing().filter_by(id=slot_id, institution_id=child.institution.id).first()
     if not row:
         raise HTTPException(404, "Meeting slot not found.")
+    if row.teacher_user_id not in {p["user_id"] for p in parent_circle.teachers(db, child)}:
+        raise HTTPException(403, "You can book only your child's class mentor and subject teachers.")
     if row.status != "AVAILABLE" or not _future(child, row):
         raise HTTPException(409, "That slot is no longer available.")
     clash = (db.query(PtmSlot.id).filter(PtmSlot.status == "BOOKED", PtmSlot.day == row.day, PtmSlot.start_time < row.end_time,
@@ -61,8 +67,12 @@ def book(db, child, slot_id, agenda):
 
 def cancel(db, parent, slot_id):
     row = db.query(PtmSlot).filter_by(id=slot_id, booked_by_parent_id=parent.id, status="BOOKED").first()
-    if not row or not any(c.institution.id == row.institution_id for c in linked_children(db, parent, row.student_user_id)):
+    children = linked_children(db, parent, row.student_user_id) if row else []
+    child = next((c for c in children if c.institution.id == row.institution_id), None)
+    if not child:
         raise HTTPException(404, "Booking not found.")
+    if not _future(child, row):
+        raise HTTPException(409, "A meeting that has started can no longer be cancelled.")
     row.status, row.booked_by_parent_id, row.student_user_id, row.agenda = "AVAILABLE", None, None, ""
     institution_svc.audit(db, row.institution_id, parent, "parent.ptm_cancelled", f"slot #{row.id}")
     institution_svc.save(db)

@@ -15,7 +15,7 @@
 import { usePermissionsVersion } from "@/auth/rbac/usePermission";
 import * as React from "react";
 import { useLocation } from "react-router-dom";
-import { BookOpen, GraduationCap, LayoutDashboard, Settings } from "lucide-react";
+import { BookOpen, GraduationCap, LayoutDashboard, MessageCircle, Settings, ShieldCheck } from "lucide-react";
 import type { SidebarItem } from "@/components/dashboard/DashboardSidebar";
 import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import { BedDouble, Bus, Wallet, type LucideIcon } from "lucide-react";
@@ -100,7 +100,10 @@ export function itemsForRole(
       { kind: "link", to: "/parent/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { kind: "link", to: "/parent/academics", label: "Academics", icon: BookOpen },
       { kind: "link", to: "/parent/exams", label: "Exams", icon: GraduationCap },
-      { kind: "link", to: "/profile", label: "Profile", icon: Settings },
+      { kind: "link", to: "/parent/fees", label: "Fees", icon: Wallet },
+      { kind: "link", to: "/parent/safety", label: "Safety", icon: ShieldCheck },
+      { kind: "link", to: "/parent/communication", label: "Communication", icon: MessageCircle },
+      { kind: "link", to: "/parent/profile", label: "Profile", icon: Settings },
     ];
   }
   // The Superadmin has their own grouping; the Admin's menu never holds the Administration keys.

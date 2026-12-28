@@ -408,6 +408,10 @@ const ParentDashboard = lazyPage(() => import("@/pages/parent/dashboard"));
 const ParentPortalHome = lazyPage(() => import("@/pages/parent/portal/ParentPortalHome"));
 const ParentAcademics = lazyPage(() => import("@/pages/parent/ParentAcademics"));
 const ParentExams = lazyPage(() => import("@/pages/parent/ParentExams"));
+const ParentFees = lazyPage(() => import("@/pages/parent/ParentFees"));
+const ParentSafety = lazyPage(() => import("@/pages/parent/ParentSafety"));
+const ParentCommunication = lazyPage(() => import("@/pages/parent/ParentCommunication"));
+const ParentProfile = lazyPage(() => import("@/pages/parent/ParentProfile"));
 const EditCourse = lazyPage(() =>
   import("@/pages/instructor/edit-course").then((m) => ({
     default: m.EditCourse,
@@ -1473,6 +1477,10 @@ function App() {
                         <Route path="/parent/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="parent.portal.view"><ParentPortalHome /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/parent/academics" element={<CampusRoute><RbacProtectedRoute requiredPermission="parent.portal.view"><ParentAcademics /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/parent/exams" element={<CampusRoute><RbacProtectedRoute requiredPermission="parent.portal.view"><ParentExams /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/parent/fees" element={<CampusRoute><RbacProtectedRoute requiredPermission="parent.portal.view"><ParentFees /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/parent/safety" element={<CampusRoute><RbacProtectedRoute requiredPermission="parent.portal.view"><ParentSafety /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/parent/communication" element={<CampusRoute><RbacProtectedRoute requiredPermission="parent.portal.view"><ParentCommunication /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/parent/profile" element={<CampusRoute><RbacProtectedRoute requiredPermission="parent.portal.view"><ParentProfile /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/student/profile" element={<CampusRoute><RbacProtectedRoute requiredPermission="profile.view.view"><StudentProfile /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/student/services" element={<CampusRoute><RbacProtectedRoute requiredPermission="hostel.gatepass.view"><StudentServices /></RbacProtectedRoute></CampusRoute>} />
                         {/* Phase 4: admin core workspaces. */}

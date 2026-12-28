@@ -27,7 +27,7 @@ describe("Camp-Parent role", () => {
 
   it("sees only its own pages and profile in the sidebar", () => {
     const nav = itemsForRole("parent", 1, (p) => hasPermission("parent", p));
-    expect(nav.map((n) => ("to" in n ? n.to : ""))).toEqual(["/parent/dashboard", "/parent/academics", "/parent/exams", "/profile"]);
+    expect(nav.map((n) => ("to" in n ? n.to : ""))).toEqual(["/parent/dashboard", "/parent/academics", "/parent/exams", "/parent/fees", "/parent/safety", "/parent/communication", "/parent/profile"]);
   });
 
   const at = (role: string) => {

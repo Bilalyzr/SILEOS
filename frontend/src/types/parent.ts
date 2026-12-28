@@ -15,6 +15,9 @@ export interface ParentChild {
   batches: string[];
   program?: string;
   roll_no?: string;
+  mentor?: { name: string; email: string } | null;
+  hosteller?: boolean;
+  rides_bus?: boolean;
 }
 
 export interface SubjectAttendance {
@@ -155,6 +158,9 @@ export interface GatePass {
   guardian_verified: boolean;
   guardian_decision: "" | "VERIFIED" | "DECLINED";
   guardian_decision_reason: string;
+  actual_out_at?: string | null;
+  actual_in_at?: string | null;
+  is_overdue?: boolean;
 }
 
 export interface PickupPerson {
@@ -185,7 +191,7 @@ export interface PtmSlot {
 }
 
 export type RecipientRole = "TEACHER" | "HOSTEL" | "TRANSPORT" | "ADMIN";
-export interface ParentContact { user_id: number; name: string; role: RecipientRole }
+export interface ParentContact { user_id: number; name: string; role: RecipientRole; title?: string; email?: string }
 export interface ThreadMessage { id: number; sender_id: number; sender_role: string; body: string; is_read: boolean; created_at: string }
 export interface ParentThread {
   id: number;
@@ -197,6 +203,7 @@ export interface ParentThread {
   subject: string;
   status: "OPEN" | "RESOLVED";
   last_message_at: string;
+  unread?: number;
   messages?: ThreadMessage[];
 }
 
@@ -208,6 +215,7 @@ export interface ParentNotice {
   priority: "NORMAL" | "IMPORTANT" | "URGENT";
   published_at: string | null;
   attachment_url: string | null;
+  attachment_file?: string | null;
   acknowledged_at: string | null;
 }
 
@@ -220,3 +228,50 @@ export interface ParentPrefs {
   exam_result_published: boolean;
   channels: { in_app: boolean; email: boolean; sms: boolean };
 }
+
+export interface FeeInstallment { id: number; name: string; due_on: string; amount_due: number; balance: number; status: "paid" | "due" | "overdue" | "upcoming" }
+export interface FeeAccount { id: number; plan: { name: string }; status: string; balance: number; installments: FeeInstallment[] }
+export interface FeeInvoice { id: number; number: string; term: string; source: string; balance: number; due_on: string; overdue: boolean }
+export interface ChildFees {
+  studentId: number;
+  canPayFees: boolean;
+  onlinePayments: boolean;
+  accounts: FeeAccount[];
+  invoices: FeeInvoice[];
+  totals: FeeTotals;
+}
+export interface ReceiptRow { kind: "tuition" | "finance"; id: number; number: string; date: string | null; amount: number; mode: string; status: string; head: string }
+export interface FeeStatement {
+  relief: number;
+  receipts: ReceiptRow[];
+  ledger: { date: string | null; label: string; amount: number }[];
+  concessions: { id: number; type: string; amount: number; reason: string; status: string; date: string | null }[];
+  refunds: { id: number; type: string; amount: number; mode: string; status: string; date: string | null }[];
+  rebates: { id: number; from_date: string; to_date: string; status: string; credited: number; reason: string }[];
+  deposit: { amount: number; held: boolean } | null;
+}
+export interface OnlineCheckoutStart {
+  order: { id: number };
+  checkout: { key: string; order_id: string; amount_paise: number; currency: string; name: string; description: string; prefill: { name: string; email: string } };
+}
+export interface GatewayResult { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }
+
+export interface HostelView {
+  resident: boolean;
+  can_approve_gate_pass: boolean;
+  allocation: { room_number: string | null; block_name: string | null; bed_code: string | null } | null;
+  details: { curfew_time: string | null; warden: { name: string; email: string } | null } | null;
+  passes: GatePass[];
+  roll_calls: { date: string; session: string; status: string }[];
+  mess: { menu: { day_of_week: number; breakfast: string; lunch: string; snacks: string; dinner: string }[] } | null;
+}
+export interface TransportView {
+  assigned: boolean;
+  route: { id: number; name: string; vehicle_number: string; driver_name: string; driver_phone: string } | null;
+  stop: { name: string; pickup_time: string; drop_time: string; landmark?: string } | null;
+  pass: { pass_number: string; shift: string; valid_to: string | null; route_code: string; attendant: { name: string; phone: string } | null } | null;
+  incidents: { id: number; type: string; severity: string; created_at: string | null }[];
+}
+export interface RideRequest { id: number; request_type: "stop_change" | "cancellation"; note: string; status: string; reply: string; created_at: string | null }
+
+export interface GuardianProfile { full_name: string; email: string; phone: string; alternate_phone: string; address: string }
