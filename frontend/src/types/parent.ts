@@ -132,7 +132,16 @@ export interface ParentDashboardData {
     latest_score: { value: number; kind: "CGPA" | "PERCENT" | "NONE" };
     pending_fee_balance: number;
     urgent_alerts: number;
+    today_status?: string;
+    score_delta?: number | null;
+    fee_overdue?: number;
+    finance_enabled?: boolean;
+    can_pay_fees?: boolean;
+    action_needed?: number;
+    actions?: { gate_passes: number; bus_delays: number; unread_notices: number };
   };
+  academic_year?: string;
+  recent?: ParentAction[];
   alerts: { type: string; message: string }[];
   subject_attendance: SubjectAttendance[];
   term_performance: TermPerformance[];
@@ -275,3 +284,5 @@ export interface TransportView {
 export interface RideRequest { id: number; request_type: "stop_change" | "cancellation"; note: string; status: string; reply: string; created_at: string | null }
 
 export interface GuardianProfile { full_name: string; email: string; phone: string; alternate_phone: string; address: string }
+
+export type ParentPeriod = "week" | "term" | "all";

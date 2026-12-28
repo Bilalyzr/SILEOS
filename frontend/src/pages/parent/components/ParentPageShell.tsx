@@ -1,11 +1,11 @@
 /** Frame of a /parent page. The body is remounted per child, so drawers, forms and filters never carry over. */
 import { Fragment, type ReactNode } from "react";
-import { CampusWorkspaceShell } from "@/components/layout/CampusWorkspaceShell";
 import { CampusOsError } from "@/components/institutions/CampusOsPrimitives";
 import { WorkspacePageLayout } from "@/components/shared/WorkspacePageLayout";
 import type { ParentChild } from "@/types/parent";
 import { childKey, ParentChildProvider, useParentChild } from "../context/ParentChildContext";
 import { ChildSwitcherBar } from "../context/ChildSwitcherBar";
+import { ParentShell } from "./ParentShell";
 import { Note, Skeleton } from "./parts";
 
 interface PageProps {
@@ -25,12 +25,12 @@ function Body({ title, subtitle, module, children }: PageProps) {
   else if (module && !child.modules[module]) content = <Note>{child.institution_name} has not switched this section on.</Note>;
   else content = <Fragment key={childKey(child)}>{children(child)}</Fragment>;
   return (
-    <CampusWorkspaceShell role="parent" institutionId={child?.institution_id ?? 0} institutionName={child?.institution_name ?? "Campus"}>
+    <ParentShell child={child}>
       <WorkspacePageLayout title={title} subtitle={subtitle}>
         <ChildSwitcherBar />
         {content}
       </WorkspacePageLayout>
-    </CampusWorkspaceShell>
+    </ParentShell>
   );
 }
 

@@ -43,11 +43,11 @@ describe("hostel warden never lands on the legacy campus page", () => {
     cleanup(); as("camp_manager"); at("/institutions/3/overview");
     expect(screen.getByText("transport dashboard")).toBeTruthy();
   });
-  it("sends teacher and student off the legacy page, but never a parent or an admin", () => {
+  it("sends teacher, student and Camp-Parent off the legacy page, but never an admin", () => {
     cleanup(); as("camp_teacher"); at("/institutions/3/today");
     expect(screen.queryByText("legacy campus page")).toBeNull();
     cleanup(); as("camp_parent"); at("/institutions");
-    expect(screen.getByText("legacy campus page")).toBeTruthy();
+    expect(screen.queryByText("legacy campus page")).toBeNull();
   });
   it("still shows the campus page to the admin", () => {
     as("camp_admin");

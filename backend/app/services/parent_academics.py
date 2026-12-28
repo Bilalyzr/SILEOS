@@ -28,16 +28,21 @@ def batches(db, child):
             .filter(InstitutionBatchMember.member_id == child.member.id).order_by(InstitutionBatch.id).all())
 
 
-def register(db, child):
+def register(db, child, since=None):
     """The daily class register since the academic year began (else 90 days): one mark a day, the same rows the
     hall ticket gate counts. It is not kept per subject."""
-    year = db.query(CampusAcademicYear).filter_by(institution_id=child.institution.id, is_active=True).first()
     today = local_now(child).date()
-    since = year.start_date if year and year.start_date <= today else today - timedelta(days=90)
+    if since is None:
+        year = active_year(db, child)
+        since = year.start_date if year and year.start_date <= today else today - timedelta(days=90)
     rows = (db.query(CampusAttendance.day, CampusAttendance.status)
             .filter(CampusAttendance.member_id == child.member.id, CampusAttendance.day >= since, CampusAttendance.day <= today)
             .order_by(CampusAttendance.day.desc()).all())
     return [{"day": day.isoformat(), "status": (status or "").lower()} for day, status in rows]
+
+
+def active_year(db, child):
+    return db.query(CampusAcademicYear).filter_by(institution_id=child.institution.id, is_active=True).first()
 
 
 def _subjects(db, child):
@@ -50,12 +55,12 @@ def _subjects(db, child):
     return out
 
 
-def attendance(db, child):
-    subjects, records = _subjects(db, child), register(db, child)
+def attendance(db, child, since=None, use_totals=True):
+    subjects, records = _subjects(db, child), register(db, child, since)
     marked = [r for r in records if r["status"] != "excused"]
     present = sum(r["status"] in campus_metrics.ATTENDED for r in marked)
     total = len(marked)
-    if not total:  # no register yet: fall back to the uploaded subject totals
+    if not total and use_totals:  # no register yet: fall back to the uploaded subject totals
         total = sum(s["total_sessions"] for s in subjects)
         present = min(total, sum((s["attended_sessions"] or 0) + (s["od_excused_sessions"] or 0) for s in subjects))
     month = local_now(child).date().isoformat()[:7]

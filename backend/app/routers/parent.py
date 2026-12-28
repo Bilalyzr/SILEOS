@@ -1,5 +1,5 @@
 """Parent portal API (/api/v1/parent). The parent is the session; a child is only ever reached through the guard."""
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -22,8 +22,9 @@ def children(db: Session = Depends(get_db), user=Depends(current_parent)):
 @router.get("/dashboard")
 def dashboard(student_id: Optional[int] = Query(default=None, alias="studentId", gt=0),
               institution_id: Optional[int] = Query(default=None, alias="institutionId", gt=0),
+              period: Literal["week", "term", "all"] = "term",
               db: Session = Depends(get_db), user=Depends(current_parent)):
-    return parent_dashboard.dashboard(db, user, student_id, institution_id)
+    return parent_dashboard.dashboard(db, user, student_id, institution_id, period)
 
 
 @router.get("/fees/summary")

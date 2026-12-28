@@ -5,15 +5,15 @@ import { resolveLandingRoute } from "@/auth/rbac/login-redirect"
 
 /**
  * The old all-in-one campus page (/institutions, /institutions/:id/*) still
- * serves the Superadmin and Admin. Finance, Hostel, Transport, Teacher and
- * Student accounts have dedicated dashboards, so one who
+ * serves the Superadmin and Admin. Finance, Hostel, Transport, Teacher,
+ * Student and Camp-Parent accounts have dedicated dashboards, so one who
  * reaches the old page (a saved link, a stored sign-in target, a bookmark,
  * the old /overview address) is sent to their own dashboard instead.
  */
 const OWN_HOME_ROLES = new Set([
   "camp_finance", "finance", "camp_warden", "warden", "hostel",
   "camp_manager", "manager", "camp_transport", "transport",
-  "camp_teacher", "teacher", "camp_student", "student",
+  "camp_teacher", "teacher", "camp_student", "student", "camp_parent",
 ])
 const isOwnHomeRole = (role?: string | null) => OWN_HOME_ROLES.has((role ?? "").toString().trim().toLowerCase())
 

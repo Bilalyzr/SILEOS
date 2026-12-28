@@ -420,8 +420,11 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                 onClick={() => setMenuOpen(false)}
                 className="flex items-center gap-2 px-3 py-2 text-sm text-secondary-800 rounded-md hover:bg-slate-50"
               >
-                <Settings className="w-4 h-4 text-slate-500" /> Profile settings
+                <Settings className="w-4 h-4 text-slate-500" /> {user?.role === 'camp_parent' ? 'My Profile' : 'Profile settings'}
               </Link>
+              {/* These two are LMS pages a Camp-Parent is turned away from. */}
+              {(user?.role as string) !== 'camp_parent' && (
+              <>
               {/* Growth OS (2026-09-20 rc1): account-menu entry to the
                   customer services/billing surface. */}
               <Link
@@ -438,6 +441,8 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
               >
                 <MessageCircle className="w-4 h-4 text-orange-600" /> Communication preferences
               </Link>
+              </>
+              )}
               <Link
                 to="/"
                 onClick={() => setMenuOpen(false)}

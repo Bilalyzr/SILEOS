@@ -9,6 +9,7 @@ import * as React from 'react'
 import { DashboardWorkspace } from './DashboardWorkspace'
 import { STUDENT_NAV, INSTRUCTOR_NAV, SPOC_NAV, ADMIN_NAV, SUPERADMIN_NAV, PARENT_NAV, ACCOUNT_NAV, CAMPUS_ACCOUNT_NAV } from './nav-configs'
 import { useAuthStore } from '@/store/auth'
+import { PARENT_CAMPUS_NAV } from '@/components/layout/parent-nav'
 import { isCampOnlyRole } from '@/utils/camp-roles'
 import type { Role } from './DashboardSidebar'
 
@@ -39,6 +40,9 @@ export const SpocLayout: React.FC<{ children: React.ReactNode }> = ({ children }
 export const AutoRoleLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const role = useAuthStore((s) => s.user?.role) as Role | undefined
   // Campus accounts get the Campus account menu, never the LMS student one.
+  if ((role as string) === 'camp_parent') {
+    return <DashboardWorkspace items={PARENT_CAMPUS_NAV} role={role as Role}>{children}</DashboardWorkspace>
+  }
   if (role && isCampOnlyRole(role)) {
     return <DashboardWorkspace items={CAMPUS_ACCOUNT_NAV} role={role}>{children}</DashboardWorkspace>
   }

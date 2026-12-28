@@ -32,11 +32,11 @@ describe("parent portal home", () => {
   it("switches between children", async () => {
     vi.mocked(parentService.dashboard).mockImplementation(async (id?: number) => payload(id ?? 11) as never);
     mount();
-    expect(await screen.findByRole("heading", { name: "Asha" })).toBeTruthy();
-    expect(await screen.findByText("Not recorded")).toBeTruthy();
+    expect(await screen.findByText(/^Asha •/)).toBeTruthy();
+    expect(await screen.findByText("No attendance recorded for this period")).toBeTruthy();
     fireEvent.change(screen.getByRole("combobox", { name: "Choose a child" }), { target: { value: "12-4" } });
-    expect(await screen.findByRole("heading", { name: "Ravi" })).toBeTruthy();
-    expect(parentService.dashboard).toHaveBeenLastCalledWith(12, 4);
+    expect(await screen.findByText(/^Ravi •/)).toBeTruthy();
+    expect(parentService.dashboard).toHaveBeenLastCalledWith(12, 4, "term");
   });
 
   it("explains when no child is linked, and when loading fails", async () => {

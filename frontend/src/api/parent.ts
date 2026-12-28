@@ -3,7 +3,7 @@ import { api } from "./axios";
 import type {
   FeeSummary, GatePass, ParentChild, ParentContact, ParentDashboardData, ParentNotice, ParentPrefs, ParentThread, PickupPerson, PtmSlot,
   RecipientRole, AttendanceView, ChildAssignment, ChildExam, EnrolledCourse, ExamReadiness, LeaveBody, LeaveEntry, Mentoring,
-  GuardianProfile, TermResult, TimetableSlot, ChildFees, FeeStatement, GatewayResult, HostelView, OnlineCheckoutStart, RideRequest, TransportView,
+  GuardianProfile, ParentPeriod, TermResult, TimetableSlot, ChildFees, FeeStatement, GatewayResult, HostelView, OnlineCheckoutStart, RideRequest, TransportView,
 } from "@/types/parent";
 
 const ROOT = "/parent";
@@ -14,8 +14,8 @@ const read = <T>(path: string) => (studentId: number, institutionId?: number) =>
 
 export const parentService = {
   children: () => data(api.get<ParentChild[]>(`${ROOT}/children`)),
-  dashboard: (studentId?: number, institutionId?: number) =>
-    data(api.get<ParentDashboardData>(`${ROOT}/dashboard`, { params: { studentId, institutionId } })),
+  dashboard: (studentId?: number, institutionId?: number, period?: ParentPeriod) =>
+    data(api.get<ParentDashboardData>(`${ROOT}/dashboard`, { params: { studentId, institutionId, period } })),
   feeSummary: () => data(api.get<FeeSummary>(`${ROOT}/fees/summary`)),
 
   attendance: read<AttendanceView>("attendance"),

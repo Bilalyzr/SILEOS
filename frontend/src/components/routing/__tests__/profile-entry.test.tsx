@@ -52,7 +52,7 @@ describe("bottom-left account menu", () => {
       useAuthStore.setState({ user: { id: 1, role, email: "t@x.example" }, profile: { first_name: "Asha", last_name: "K" } } as never);
       render(<MemoryRouter initialEntries={["/teacher/courses"]}><DashboardSidebar items={[]} role={role as never} /></MemoryRouter>);
       fireEvent.click(screen.getByText("Asha"));
-      return (screen.getByText("Profile settings").closest("a") as HTMLAnchorElement).getAttribute("href");
+      return (screen.getByText(role === "camp_parent" ? "My Profile" : "Profile settings").closest("a") as HTMLAnchorElement).getAttribute("href");
     };
     expect(href("camp_teacher")).toBe("/teacher/profile");
     expect(href("camp_parent")).toBe("/parent/profile");

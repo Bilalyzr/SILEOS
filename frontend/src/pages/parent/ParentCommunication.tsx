@@ -1,4 +1,5 @@
 /** /parent/communication: circulars, parent-teacher meetings and messages for the selected child. */
+import { useSearchParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Note } from "./components/parts";
 import { MessagesTab } from "./components/MessagesTab";
@@ -7,10 +8,12 @@ import { ParentPageShell } from "./components/ParentPageShell";
 import { PtmTab } from "./components/PtmTab";
 
 export default function ParentCommunication() {
+  const wanted = useSearchParams()[0].get("tab");
+  const tab = wanted === "ptm" || wanted === "messages" ? wanted : "notices";
   return (
     <ParentPageShell title="Communication" subtitle="Circulars, parent-teacher meetings and messages.">
       {(child) => (
-        <Tabs defaultValue="notices">
+        <Tabs key={tab} defaultValue={tab}>
           <TabsList className="h-auto flex-wrap">
             <TabsTrigger value="notices">Campus Notices & Circulars</TabsTrigger>
             <TabsTrigger value="ptm">Parent-Teacher Meetings</TabsTrigger>

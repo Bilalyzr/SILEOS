@@ -15,11 +15,12 @@
 import { usePermissionsVersion } from "@/auth/rbac/usePermission";
 import * as React from "react";
 import { useLocation } from "react-router-dom";
-import { BookOpen, GraduationCap, LayoutDashboard, MessageCircle, Settings, ShieldCheck } from "lucide-react";
+import { LayoutDashboard } from "lucide-react";
 import type { SidebarItem } from "@/components/dashboard/DashboardSidebar";
 import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
 import { BedDouble, Bus, Wallet, type LucideIcon } from "lucide-react";
 import { adminSidebar, superadminSidebar } from "./admin-sidebar";
+import { PARENT_CAMPUS_NAV } from "./parent-nav";
 import { SeatWarning } from "./SeatWarning";
 import { CampusImpersonationBanner } from "@/components/campus/CampusImpersonationBanner";
 import { isImpersonating } from "@/store/auth";
@@ -95,17 +96,7 @@ export function itemsForRole(
     // There is no top-level "Overview" any more; it pointed at the legacy page.
     return branchGroup(branchKey);
   }
-  if (role === "parent") {
-    return [
-      { kind: "link", to: "/parent/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { kind: "link", to: "/parent/academics", label: "Academics", icon: BookOpen },
-      { kind: "link", to: "/parent/exams", label: "Exams", icon: GraduationCap },
-      { kind: "link", to: "/parent/fees", label: "Fees", icon: Wallet },
-      { kind: "link", to: "/parent/safety", label: "Safety", icon: ShieldCheck },
-      { kind: "link", to: "/parent/communication", label: "Communication", icon: MessageCircle },
-      { kind: "link", to: "/parent/profile", label: "Profile", icon: Settings },
-    ];
-  }
+  if (role === "parent") return PARENT_CAMPUS_NAV;
   // The Superadmin has their own grouping; the Admin's menu never holds the Administration keys.
   return role === "superadmin" ? superadminSidebar(can) : adminSidebar(can);
 }
@@ -115,6 +106,8 @@ export interface CampusWorkspaceShellProps {
   institutionId: number;
   institutionName: string;
   children: React.ReactNode;
+  /** Menu links to leave out, for a module the campus does not have. */
+  hidden?: readonly string[];
 }
 
 export function CampusWorkspaceShell({
@@ -122,6 +115,7 @@ export function CampusWorkspaceShell({
   institutionId,
   institutionName,
   children,
+  hidden,
 }: CampusWorkspaceShellProps) {
   const location = useLocation();
   const isDev = import.meta.env.DEV;
@@ -136,8 +130,8 @@ export function CampusWorkspaceShell({
   );
 
   const nav = React.useMemo(
-    () => itemsForRole(effectiveRole, institutionId, can),
-    [effectiveRole, institutionId, can],
+    () => itemsForRole(effectiveRole, institutionId, can).filter((item) => !("to" in item && hidden?.includes(item.to as string))),
+    [effectiveRole, institutionId, can, hidden],
   );
 
   // Breadcrumbs: Workspace > Page, matched from the active path.
@@ -163,6 +157,8 @@ export function CampusWorkspaceShell({
           ? "camp_teacher"
           : effectiveRole === "camp_student"
             ? "camp_student"
+            : effectiveRole === "parent"
+              ? "camp_parent"
             : effectiveRole === "finance"
               ? "camp_finance"
               : effectiveRole === "hostel"
@@ -199,7 +195,7 @@ export function CampusWorkspaceShell({
           </span>
         ))}
       </nav>
-      <DashboardWorkspace items={nav} role={wsRole as never} homeTo={effectiveRole === "superadmin" ? "/superadmin/dashboard" : "/institutions"}>
+      <DashboardWorkspace items={nav} role={wsRole as never} homeTo={effectiveRole === "superadmin" ? "/superadmin/dashboard" : effectiveRole === "parent" ? "/parent/dashboard" : "/institutions"}>
         {role === "admin" && !preview ? <SeatWarning /> : null}
         {children}
       </DashboardWorkspace>
