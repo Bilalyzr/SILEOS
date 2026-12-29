@@ -115,7 +115,7 @@ def _profile_dict(member: InstitutionMember, user: Optional[User], rec: Optional
     return {
         "member_id": member.id,
         "name": getattr(user, "display_name", None) or getattr(user, "first_name", "") or "",
-        "email": getattr(user, "email", "") or "",
+        "email": getattr(user, "user_email", "") or "",
         "role": member.role,
         "department": getattr(member, "department", "") or "",
         "phone": r.phone if r else "",

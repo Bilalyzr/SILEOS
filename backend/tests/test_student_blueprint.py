@@ -3,6 +3,8 @@ from datetime import date, timedelta
 
 import pytest
 
+from app.models.campus_operations import CampusLearningCourse
+from app.models.institution import InstitutionBatch, InstitutionBatchMember
 from app.models.campus_exams import CampusExam, CampusExamPaper
 from app.models.campus_student import (
     CampusNotice, EnrolledCourse, StudentLibraryBorrow,
@@ -104,6 +106,12 @@ def test_dashboard_endpoint_serves_only_the_caller(client, world):
 
 def test_grading_cannot_exceed_max_and_grader_is_the_caller(client, db, world):
     w = world
+    batch = InstitutionBatch(institution_id=w["inst"].id, name="BP-A", academic_year="2026-27", max_capacity=0, department="")
+    db.add(batch)
+    db.flush()
+    db.add(InstitutionBatchMember(batch_id=batch.id, member_id=M(w, "teacher").id))  # the teacher's own course
+    db.add(CampusLearningCourse(id=7, institution_id=w["inst"].id, batch_id=batch.id, title="Course 7", created_by=U(w, "admin").id))
+    db.commit()
     body = {"course_id": 7, "title": "HW", "instructions": "x", "due_at": (date.today() + timedelta(days=3)).isoformat(), "max_marks": 50, "allow_late": False}
     a = client.post(url(w, "/campus-assignments"), headers=H(client, U(w, "teacher")), json=body)
     assert a.status_code == 201, a.text

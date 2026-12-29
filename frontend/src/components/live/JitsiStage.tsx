@@ -201,7 +201,8 @@ export const JitsiStage: React.FC<JitsiStageProps> = ({
         try { apiRef.current.dispose() } catch { /* iframe already torn down */ }
         apiRef.current = null
       }
-      ;(onEndedRef.current ?? onLeftRef.current)()
+      const finish = onEndedRef.current ?? onLeftRef.current
+      finish()
     }
 
     startSession({ classId, roomName, isModerator })

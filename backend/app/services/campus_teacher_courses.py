@@ -13,12 +13,13 @@ from pathlib import Path
 from typing import BinaryIO, Dict, List, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models.campus_operations import CampusLearningCourse
 from app.models.campus_student import CampusSyllabusUnit, CourseMaterial, EnrolledCourse
+from app.models.campus_teacher_ops import CampusStaffProfile
 from app.models.institution import InstitutionBatch, InstitutionBatchMember
 from app.services import institution_service as institution_svc
 
@@ -42,9 +43,11 @@ def teacher_courses(db: Session, institution, member) -> List[CampusLearningCour
     q = db.query(CampusLearningCourse).filter(CampusLearningCourse.institution_id == institution.id)
     if member.role == "teacher":
         batch_ids = [r[0] for r in db.query(InstitutionBatchMember.batch_id).filter_by(member_id=member.id)]
-        if not batch_ids:
+        profile = db.query(CampusStaffProfile).filter_by(member_id=member.id).first()
+        assigned = list((profile.assigned_course_ids if profile else None) or [])  # allotted on the admin's workload desk
+        if not batch_ids and not assigned:
             return []
-        q = q.filter(CampusLearningCourse.batch_id.in_(batch_ids))
+        q = q.filter(or_(CampusLearningCourse.batch_id.in_(batch_ids), CampusLearningCourse.id.in_(assigned)))
     return q.order_by(CampusLearningCourse.title).all()
 
 

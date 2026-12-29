@@ -3,6 +3,7 @@
  * allocation, mentors, sectioning, promotions} and /staff/{dashboard,
  * directory, roles-access, attendance-leave, workload, payroll-info}.
  */
+import { FactList } from "@/components/shared/FactList";
 import { useQuery } from "@tanstack/react-query";
 import { usePermission } from "@/auth/rbac/usePermission";
 import { PendingNotice } from "./AdminShared";
@@ -200,9 +201,7 @@ export function StaffDashboard() {
   return (
     <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
       title="Staff dashboard" subtitle="Leave, attendance and workload overview.">
-      <pre className="overflow-x-auto rounded-lg border border-ink-900/10 bg-white p-4 text-xs text-ink-700">
-        {JSON.stringify(report.data ?? { message: "Loading…" }, null, 2)}
-      </pre>
+      <FactList data={report.data} />
     </WorkspaceFrame>
   );
 }
@@ -275,9 +274,7 @@ export function StaffAttendanceLeave() {
   return (
     <WorkspaceFrame role={role} ws={ws} loading={loading} permission={permission}
       title="Attendance & leave" subtitle="Leave requests and approvals.">
-      <pre className="overflow-x-auto rounded-lg border border-ink-900/10 bg-white p-4 text-xs text-ink-700">
-        {JSON.stringify(query.data ?? { message: "Loading…" }, null, 2)}
-      </pre>
+      <FactList data={query.data} />
     </WorkspaceFrame>
   );
 }

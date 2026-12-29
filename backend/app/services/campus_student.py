@@ -43,6 +43,8 @@ from app.models.campus_student import (
 from app.models.campus_operations import CampusAttendance, CampusAssessment, CampusScore
 from app.models.institution import Institution, InstitutionMember, InstitutionBatchMember, InstitutionBatch
 from app.models.user import User
+from app.services import campus_student_sync
+from app.services.campus_teacher_courses import course_for
 from app.services import institution_service as institution_svc
 from app.services import tuition_service
 from app.services import campus_transport as transport_service
@@ -189,6 +191,9 @@ def get_attendance_summary(
     course_id: Optional[int] = None,
 ) -> List[Dict]:
     """Get attendance summary for a student."""
+    live = None if course_id else campus_student_sync.overall_attendance(db, institution_id, student_member_id)
+    if live:
+        return [{"id": 0, "course_id": 0, "course_code": "OVERALL", "course_name": "Overall", "last_calculated_at": None, **live}]
     query = db.query(StudentAttendanceSummary).filter_by(
         institution_id=institution_id,
         student_member_id=student_member_id,
@@ -225,68 +230,9 @@ def recalculate_attendance(
     """Recalculate attendance for a student (admin/teacher)."""
     institution, _ = institution_svc.scope(db, institution_id, user, ("owner", "admin", "teacher"))
     _require_student_member(db, institution.id, student_member_id)
-    from app.models.campus_operations import CampusAttendance
-    
-    # Get attendance records for the student
-    query = db.query(CampusAttendance).join(
-        InstitutionMember, InstitutionMember.id == CampusAttendance.member_id
-    ).filter(
-        InstitutionMember.institution_id == institution.id,
-        InstitutionMember.id == student_member_id,
-    )
-    
-    # Group by batch/course to calculate per-course attendance
-    # This is a simplified version - full implementation would link to batches/courses
-    records = query.all()
-    
-    total = len(records)
-    attended = sum(1 for r in records if r.status in ("PRESENT", "LATE"))
-    od_excused = sum(1 for r in records if r.status in ("EXCUSED", "ON_DUTY"))
-    percentage = (attended / total * 100) if total > 0 else 0
-    
-    # Update or create summary
-    from app.models.campus_student import StudentAttendanceSummary
-    summary = db.query(StudentAttendanceSummary).filter_by(
-        institution_id=institution.id,
-        student_member_id=student_member_id,
-    ).first()
-    
-    if not summary:
-        summary = StudentAttendanceSummary(
-            institution_id=institution.id,
-            student_member_id=student_member_id,
-            course_id=0,
-            course_code="OVERALL",
-            course_name="Overall",
-        )
-        db.add(summary)
-    
-    summary.total_sessions = total
-    summary.attended_sessions = attended
-    summary.od_excused_sessions = od_excused
-    summary.percentage = round(percentage, 2)
-    summary.min_required_pct = 75.0
-    # Status: SAFE >= 80%, WARNING 70-79%, AT_RISK < 70%
-    if percentage >= 80:
-        summary.status = "SAFE"
-    elif percentage >= 70:
-        summary.status = "WARNING"
-    else:
-        summary.status = "AT_RISK"
-    # Classes needed to reach 75%: ceil(75% * total - attended)
-    needed = (75 * total / 100) - attended
-    summary.classes_needed_to_recover = max(0, math.ceil(needed)) if percentage < 75 else 0
-    summary.last_calculated_at = func.now()
-    
-    institution_svc.save(db)
-    
-    return {
-        "total_sessions": total,
-        "attended_sessions": attended,
-        "percentage": round(percentage, 2),
-        "status": summary.status,
-        "classes_needed_to_recover": summary.classes_needed_to_recover,
-    }
+    live = campus_student_sync.overall_attendance(db, institution.id, student_member_id)
+    return live or {"total_sessions": 0, "attended_sessions": 0, "od_excused_sessions": 0, "percentage": 0.0,
+                    "min_required_pct": 75.0, "classes_needed_to_recover": 0, "status": "SAFE"}
 
 
 def create_leave_request(
@@ -393,7 +339,8 @@ def list_enrolled_courses(
 ) -> List[Dict]:
     """List courses the student is enrolled in."""
     from app.models.campus_student import EnrolledCourse
-    
+
+    campus_student_sync.sync_enrolments(db, institution_id, student_member_id)
     rows = db.query(EnrolledCourse).filter_by(
         institution_id=institution_id,
         student_member_id=student_member_id,
@@ -455,9 +402,11 @@ def create_campus_assignment(
     data: Dict,
 ) -> Dict:
     """Create a campus assignment (admin/teacher/finance)."""
-    institution, _ = institution_svc.scope(db, institution_id, user, ("owner", "admin", "teacher"))
+    institution, actor = institution_svc.scope(db, institution_id, user, ("owner", "admin", "teacher"))
     from app.models.campus_student import CampusAssignment
-    
+
+    if actor.role == "teacher":
+        course_for(db, institution, actor, data["course_id"])
     due_at = data["due_at"]
     if isinstance(due_at, str):
         due_at = datetime.fromisoformat(due_at)
@@ -540,6 +489,7 @@ def submit_assignment(
     if not assignment:
         raise HTTPException(404, "CampusAssignment not found.")
     
+    campus_student_sync.sync_enrolments(db, institution.id, member.id)
     enrolled = db.query(EnrolledCourse).filter_by(
         institution_id=institution.id, student_member_id=member.id, course_id=assignment.course_id
     ).first()
@@ -594,7 +544,7 @@ def grade_assignment(
     data: Dict,
 ) -> Dict:
     """Grade an assignment (teacher/admin)."""
-    institution, _ = institution_svc.scope(db, institution_id, user, ("owner", "admin", "teacher"))
+    institution, actor = institution_svc.scope(db, institution_id, user, ("owner", "admin", "teacher"))
     from app.models.campus_student import CampusAssignment, CampusAssignmentSubmission, SubmissionStatus
     
     submission = db.query(CampusAssignmentSubmission).filter_by(
@@ -606,6 +556,8 @@ def grade_assignment(
         raise HTTPException(404, "Submission not found.")
     
     assignment = db.query(CampusAssignment).filter_by(id=assignment_id, institution_id=institution.id).first()
+    if actor.role == "teacher" and assignment:
+        course_for(db, institution, actor, assignment.course_id)
     marks = data["marks_obtained"]
     if marks < 0 or (assignment and assignment.max_marks is not None and marks > assignment.max_marks):
         raise HTTPException(422, "Marks must be between 0 and the assignment's maximum.")
@@ -664,16 +616,16 @@ def compute_hall_ticket_status(
     db: Session,
     institution_id: int,
     student_member_id: int,
-    exam_cycle_id: int,
+    exam_cycle_id: Optional[int],
 ) -> Dict:
-    """Compute dual-gated hall ticket eligibility."""
+    """Compute dual-gated hall ticket eligibility. ``None`` = an exam filed under no cycle."""
     from app.services import campus_finance as finance_service
     from app.models.campus_student import ExamCycle, StudentAttendanceSummary
     from app.models.campus_operations import CampusAttendance
     
     # Get exam cycle
     exam_cycle = db.query(ExamCycle).filter_by(id=exam_cycle_id, institution_id=institution_id).first()
-    if not exam_cycle:
+    if exam_cycle_id is not None and not exam_cycle:
         raise HTTPException(404, "Exam cycle not found.")
     
     # Attendance: the period's attended over marked (excused leaves out), against the active year's minimum.
@@ -695,8 +647,10 @@ def compute_hall_ticket_status(
     info = {"marked": len(marked), "attended": sum(st in campus_metrics.ATTENDED for st in marked)}
     percentage = round(100.0 * info["attended"] / info["marked"], 1) if info["marked"] else 0.0
     # No marked attendance yet means nothing to fall short of; it must not lock a new student out.
-    has_condonation = db.query(CampusCondonation).filter_by(
-        institution_id=institution_id, student_member_id=student_member_id, exam_cycle_id=exam_cycle_id, status="ACTIVE").first() is not None
+    condonations = db.query(CampusCondonation).filter_by(institution_id=institution_id, student_member_id=student_member_id, status="ACTIVE")
+    if exam_cycle_id is not None:
+        condonations = condonations.filter_by(exam_cycle_id=exam_cycle_id)
+    has_condonation = condonations.first() is not None
     attendance_cleared = info["marked"] == 0 or percentage >= minimum or has_condonation
 
     # Finance clearance
@@ -712,32 +666,33 @@ def compute_hall_ticket_status(
     
     is_eligible = attendance_cleared and finance_cleared
     
-    # Save computed status
-    from app.models.campus_student import HallTicketStatus
-    status = db.query(HallTicketStatus).filter_by(
-        institution_id=institution_id,
-        student_member_id=student_member_id,
-        exam_cycle_id=exam_cycle_id,
-    ).first()
-    
-    if not status:
-        status = HallTicketStatus(
+    if exam_cycle_id is not None:
+        # Save computed status
+        from app.models.campus_student import HallTicketStatus
+        status = db.query(HallTicketStatus).filter_by(
             institution_id=institution_id,
             student_member_id=student_member_id,
             exam_cycle_id=exam_cycle_id,
-        )
-        db.add(status)
+        ).first()
     
-    status.attendance_pct = round(percentage, 2)
-    status.attendance_cleared = 1 if attendance_cleared else 0
-    status.has_condonation = 1 if has_condonation else 0
-    status.finance_cleared = 1 if finance_cleared else 0
-    status.finance_balance_due = _money(finance_balance_due)
-    status.is_eligible = 1 if is_eligible else 0
-    status.block_reasons = json.dumps(block_reasons) if block_reasons else None
-    status.computed_at = func.now()
+        if not status:
+            status = HallTicketStatus(
+                institution_id=institution_id,
+                student_member_id=student_member_id,
+                exam_cycle_id=exam_cycle_id,
+            )
+            db.add(status)
     
-    institution_svc.save(db)
+        status.attendance_pct = round(percentage, 2)
+        status.attendance_cleared = 1 if attendance_cleared else 0
+        status.has_condonation = 1 if has_condonation else 0
+        status.finance_cleared = 1 if finance_cleared else 0
+        status.finance_balance_due = _money(finance_balance_due)
+        status.is_eligible = 1 if is_eligible else 0
+        status.block_reasons = json.dumps(block_reasons) if block_reasons else None
+        status.computed_at = func.now()
+    
+        institution_svc.save(db)
     
     return {
         "attendance_pct": round(percentage, 2),
@@ -1038,6 +993,7 @@ def get_student_dashboard(
     student_member_id = member.id
     
     # Attendance summaries
+    campus_student_sync.sync_enrolments(db, institution_id, student_member_id)
     attendance_summaries = get_attendance_summary(db, institution_id, student_member_id)
     at_risk_count = sum(1 for a in attendance_summaries if a["status"] == "AT_RISK")
     warning_count = sum(1 for a in attendance_summaries if a["status"] == "WARNING")
@@ -1109,6 +1065,7 @@ def get_student_dashboard(
 
 def _verify_course_access(db: Session, institution_id: int, student_member_id: int, course_id: int) -> None:
     from app.models.campus_student import EnrolledCourse
+    campus_student_sync.sync_enrolments(db, institution_id, student_member_id)
     enrolled = db.query(EnrolledCourse).filter_by(
         institution_id=institution_id, student_member_id=student_member_id, course_id=course_id, status="ACTIVE"
     ).first()

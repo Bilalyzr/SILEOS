@@ -274,6 +274,11 @@ def record_payment(db: Session, institution_id: int, user, data) -> dict:
     total = sum(_money(a.get("amount", 0)) for a in allocations)
     if total <= 0:
         raise HTTPException(422, "A payment needs at least one allocation with an amount.")
+    others = db.query(StudentInvoice.invoice_number).filter(
+        StudentInvoice.institution_id == institution.id, StudentInvoice.id.in_([a.get("invoiceId") for a in allocations]),
+        StudentInvoice.student_member_id != data.student_member_id).all()
+    if others:
+        raise HTTPException(422, f"Invoice {others[0][0]} belongs to another student.")
     is_cheque = data.payment_mode == "CHEQUE_DD"
     receipt = PaymentReceipt(
         institution_id=institution.id,
@@ -408,18 +413,28 @@ def approve_concession(db: Session, institution_id: int, user, request_id: int) 
         raise HTTPException(404, "Concession request not found.")
     if request.status != "PENDING":
         raise HTTPException(409, "Request already reviewed.")
+    open_invoices = db.query(StudentInvoice).filter(
+        StudentInvoice.institution_id == institution.id, StudentInvoice.student_member_id == request.student_member_id,
+        StudentInvoice.status.notin_(("VOIDED", "PAID")), StudentInvoice.balance_due > 0)
+    if request.invoice_id:
+        open_invoices = db.query(StudentInvoice).filter_by(
+            id=request.invoice_id, institution_id=institution.id, student_member_id=request.student_member_id)
+    invoices = open_invoices.order_by(StudentInvoice.due_date, StudentInvoice.id).all()
+    # With nothing open there is nothing to reduce: the approval is recorded on its own.
     request.status = "APPROVED"
     request.reviewed_by = user.id
-    if request.invoice_id:
-        invoice = db.get(StudentInvoice, request.invoice_id)
-        if invoice is not None:
-            amount = min(_money(request.amount), _money(invoice.balance_due))
-            _append_entry(
-                db, institution.id, invoice.student_member_id, invoice.id,
-                "CREDIT", "CONCESSION", amount, f"CONC-{request.id}",
-                request.request_type, user.id,
-            )
-            _rederive_invoice(db, invoice)
+    left = _money(request.amount)
+    for invoice in invoices:
+        amount = min(left, _money(invoice.balance_due))
+        if amount <= 0:
+            continue
+        left -= amount
+        _append_entry(
+            db, institution.id, invoice.student_member_id, invoice.id,
+            "CREDIT", "CONCESSION", amount, f"CONC-{request.id}",
+            request.request_type, user.id,
+        )
+        _rederive_invoice(db, invoice)
     institution_svc.audit(db, institution.id, user, "finance.concession_approved", f"#{request.id}")
     institution_svc.save(db)
     return {"id": request.id, "status": request.status}
@@ -540,14 +555,11 @@ def get_student_clearance(db: Session, institution_id: int, student_member_id: i
         .all()
     )
     total_due = sum((_money(i.balance_due) for i in invoices if i.status != "VOIDED"), Decimal(0))
-    hostel_due = sum(
-        (_money(i.balance_due) for i in invoices if i.source_module == "HOSTEL" and i.status != "VOIDED"),
-        Decimal(0),
-    )
-    transport_due = sum(
-        (_money(i.balance_due) for i in invoices if i.source_module == "TRANSPORT" and i.status != "VOIDED"),
-        Decimal(0),
-    )
+    from app.services import campus_dues
+
+    due = {m: campus_dues.module_due(db, institution_id, student_member_id, m) for m in ("HOSTEL", "TRANSPORT")}
+    total_due += sum(due[m] - campus_dues.ledger_due(db, institution_id, student_member_id, m) for m in due)
+    hostel_due, transport_due = due["HOSTEL"], due["TRANSPORT"]
     exam_invoices = [i for i in invoices if i.line_items and '"EXAM"' in (i.line_items or "")]
     exam_cleared = all(_money(i.balance_due) <= 0 for i in exam_invoices) if exam_invoices else True
     hostel_cleared = hostel_due <= 0

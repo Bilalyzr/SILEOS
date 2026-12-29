@@ -204,7 +204,10 @@ api.interceptors.request.use(
         // trailing slashes and run with redirect_slashes=False, so an appended
         // slash 404s — e.g. GET /curriculum-workspace (200) vs
         // /curriculum-workspace/ (404) — which blanked the /school page.
-        '/math-pilot', '/curriculum-workspace'
+        '/math-pilot', '/curriculum-workspace',
+
+        // xAPI statements (xapi.py): no route declares a trailing slash.
+        '/xapi'
       ]
 
       // Endpoints that MUST have trailing slashes (based on backend FastAPI schema)

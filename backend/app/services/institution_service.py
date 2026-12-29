@@ -773,6 +773,23 @@ def batch_scope(db, institution_id, batch_id):
     return row
 
 
+def ensure_batch_room(db, batch, incoming_member_ids):
+    """409 when seating these students would pass the batch's capacity (0 = uncapped). Teachers do not take seats."""
+    if not batch.max_capacity:
+        return
+    db.query(InstitutionBatch.id).filter_by(id=batch.id).with_for_update().first()
+    seated = {
+        member_id
+        for (member_id,) in db.query(InstitutionBatchMember.member_id)
+        .join(InstitutionMember, InstitutionMember.id == InstitutionBatchMember.member_id)
+        .filter(InstitutionBatchMember.batch_id == batch.id, InstitutionMember.role == "student")
+        .all()
+    }
+    new = set(incoming_member_ids) - seated
+    if new and len(seated) + len(new) > batch.max_capacity:
+        raise HTTPException(409, f"The batch is full ({len(seated)} of {batch.max_capacity} seats).")
+
+
 def add_batch_members(db, institution_id, batch_id, user, ids):
     scope(db, institution_id, user, OPERATIONS, lock=True)
     batch = batch_scope(db, institution_id, batch_id)
@@ -789,6 +806,7 @@ def add_batch_members(db, institution_id, batch_id, user, ids):
     )
     if len(members) != len(ids):
         raise HTTPException(422, "Choose active students from this institution only.")
+    ensure_batch_room(db, batch, ids)
     existing = {
         r.member_id
         for r in db.query(InstitutionBatchMember).filter_by(batch_id=batch_id).all()

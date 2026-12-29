@@ -7,6 +7,6 @@ export function safeHref(url?: string | null): string | undefined {
   if (!url) return undefined;
   const u = url.trim();
   if (/^https?:\/\//i.test(u)) return u;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(u.replace(/[\u0000- ]/g, ""))) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(Array.from(u).filter((c) => c > " ").join(""))) return undefined;
   return `https://${u.replace(/^\/+/, "")}`;
 }

@@ -347,7 +347,7 @@ def test_the_connectors_report_the_childs_real_records(client, db, family):
     papers = client.get(f"{base}/exams", headers=head).json()[0]["papers"]
     assert [(p["subject"], p["room"]) for p in papers] == [("Physics", "H1")] and papers[0]["ends_at"], "only the child's batch papers"
     ticket = client.get(f"{base}/exams/{exam.id}/hall-ticket", headers=head)
-    assert ticket.status_code == 200 and ticket.json()["student_name"] == family["users"]["student"].display_name, ticket.text
+    assert ticket.status_code == 409 and "Outstanding dues" in ticket.text, ticket.text  # unpaid fees hold the ticket back for parents too
     assert [n["title"] for n in client.get(f"{base}/notices", headers=head).json()] == ["School closed Friday"]
 
     body = client.get(f"{P}/dashboard", headers=head, params={"studentId": family["a"]}).json()

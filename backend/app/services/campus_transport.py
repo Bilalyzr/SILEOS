@@ -348,6 +348,17 @@ def assign_student(db, institution_id, user, route_id, data):
         raise HTTPException(409, "This student already has an active transport assignment.")
     if _active_count(db, route.id) >= route.capacity:
         raise HTTPException(409, "This route is full.")
+    from app.services.campus_transport_fleet import assert_route_capacity
+
+    assert_route_capacity(db, route)  # the bus on the route may seat fewer than the route's own cap
+    plan_id, fee_label = route.fee_plan_id, route.name
+    if stop.fee_zone_id:  # a stop's fee zone prices the pass; bill what the pass shows
+        from app.models.campus_transport_fleet import CampusTransportFeeZone
+
+        zone = db.query(CampusTransportFeeZone).filter_by(id=stop.fee_zone_id, institution_id=institution.id).first()
+        if zone and zone.monthly_fee and zone.monthly_fee > 0:
+            fee_label = f"{route.name} · {zone.name} · {tuition_service.money(zone.monthly_fee)}"  # a new price is a new plan
+            plan_id = _ensure_fee_plan(db, institution, user, fee_label, zone.monthly_fee, zone.currency, "TRANSPORT", "Transport")
     row = CampusTransportAssignment(
         institution_id=institution.id,
         route_id=route.id,
@@ -363,7 +374,7 @@ def assign_student(db, institution_id, user, route_id, data):
     )
     db.add(row)
     db.flush()
-    row.fee_assignment_id = _assign_fee(db, institution, user, member, route.fee_plan_id, f"Transport · {route.name}")
+    row.fee_assignment_id = _assign_fee(db, institution, user, member, plan_id, f"Transport · {fee_label}")
     institution_svc.audit(db, institution.id, user, "transport.student_assigned", f"member {member.id} → {route.name} / {stop.name}")
     institution_svc.save(db)
     return assignment_dict(db, row)
@@ -402,7 +413,9 @@ def generate_trips(db, institution_id, user, trip_date, shift):
     )
     created, skipped = 0, 0
     for route in routes:
-        if route.route_status == "SUSPENDED":
+        grounded = db.get(CampusTransportVehicle, route.assigned_vehicle_id) if route.assigned_vehicle_id else None
+        # A route suspended only because its bus is in the garage still gets a trip, flagged for a substitute.
+        if route.route_status == "SUSPENDED" and not (grounded and grounded.status == "UNDER_MAINTENANCE"):
             skipped += 1
             continue
         exists = (

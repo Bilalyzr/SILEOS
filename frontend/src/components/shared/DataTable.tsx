@@ -74,9 +74,10 @@ export function DataTable<T>({
   const [filterValues, setFilterValues] = React.useState<Record<string, string>>({});
   const [page, setPage] = React.useState(1);
 
+  const filterSignature = JSON.stringify(filters.map((f) => filterValues[f.key] ?? ""));
   React.useEffect(() => {
     setPage(1);
-  }, [query, rows, ...filters.map((f) => filterValues[f.key])]);
+  }, [query, rows, filterSignature]);
 
   const visibleColumns = columns.filter((c) => !c.hide);
   /** undefined → search across all visible column keys; [] → no search box. */

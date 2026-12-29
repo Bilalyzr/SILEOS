@@ -4,6 +4,7 @@ from datetime import date, timedelta
 
 import pytest
 
+from app.models.institution import InstitutionBatchMember
 from app.models.campus_operations import ParentStudent
 from app.models.institution import InstitutionMember
 
@@ -40,7 +41,9 @@ def school(client, as_user, make_user, db):
 
     batch = client.post(f"{ROOT}/{iid}/batches", json={"name": "Year One", "academic_year": "2026-27"}).json()["id"]
     client.post(f"{ROOT}/{iid}/batches/{batch}/members", json={"member_ids": [members[k].id for k in ("student", "student2")]})
-    # The teacher marks attendance and sets the quiz, which makes Year One one of their batches.
+    # The teacher is put on Year One (teachers record only for their own batches).
+    db.add(InstitutionBatchMember(batch_id=batch, member_id=members["teacher"].id))
+    db.commit()
     as_user(users["teacher"])
     # Four marked days: student attends 2 of 4 (50%), student2 4 of 4, so the batch is at 75%.
     for offset, first in ((1, "present"), (2, "present"), (3, "absent"), (4, "absent")):

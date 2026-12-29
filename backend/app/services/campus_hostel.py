@@ -165,14 +165,11 @@ def check_gender_policy(block, member):
 
 
 def fee_dues(db, institution, allocation):
-    """What the student still owes on this allocation's hostel fee. Read-only: never writes the ledger."""
-    if not allocation.fee_assignment_id:
-        return ZERO
-    assignment = db.get(TuitionFeeAssignment, allocation.fee_assignment_id)
-    if assignment is None:
-        return ZERO
-    snapshot = tuition_service._snapshot_for(db, assignment, as_of=_today(institution))
-    return max(tuition_service.money(snapshot["balance"]), ZERO)
+    """What the student still owes for the hostel, across fee accounts and Finance's hostel invoices.
+    Read-only: never writes the ledger."""
+    from app.services import campus_dues
+
+    return tuition_service.money(campus_dues.module_due(db, institution.id, allocation.member_id, "HOSTEL"))
 
 
 def fee_summary(db, institution, allocation):

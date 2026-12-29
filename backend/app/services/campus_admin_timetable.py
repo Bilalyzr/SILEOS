@@ -2,7 +2,7 @@
 from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, and_, or_
 
 from app.models.campus_admin import CampusCondonation, CampusMasterSlot
 from app.models.campus_student import ExamCycle
@@ -24,7 +24,7 @@ def slot_dict(s):
 
 
 def clashes(db, institution_id, data, exclude_id=None):
-    """Every booking that already holds the same (day, period) for this teacher, room or batch.
+    """Every booking that already holds the same (day, period) or an overlapping time for this teacher, room or batch.
 
     A cancelled slot frees its teacher and room. A slot covered by a substitute is held by the substitute,
     not by the absent teacher.
@@ -32,7 +32,8 @@ def clashes(db, institution_id, data, exclude_id=None):
     query = db.query(CampusMasterSlot).filter(
         CampusMasterSlot.institution_id == institution_id,
         CampusMasterSlot.day_of_week == data.day_of_week,
-        CampusMasterSlot.period_no == data.period_no,
+        or_(CampusMasterSlot.period_no == data.period_no,
+            and_(CampusMasterSlot.start_time < data.end_time, CampusMasterSlot.end_time > data.start_time)),
         CampusMasterSlot.status != "CANCELLED",
     )
     if exclude_id:

@@ -63,7 +63,7 @@ def batch_scope(db, institution_id, batch_id, user, write=False):
     if not batch:
         raise HTTPException(404, "Batch not found.")
     if (
-        actor.role not in svc.STAFF
+        (actor.role not in svc.STAFF or (write and actor.role == "teacher"))
         and not db.query(InstitutionBatchMember)
         .filter_by(batch_id=batch_id, member_id=actor.id)
         .first()
@@ -414,6 +414,7 @@ def scores(
     )
     if not a:
         raise HTTPException(404, "Assessment not found.")
+    batch_scope(db, institution_id, a.batch_id, user, write=True)
     ids = {m.id for m, u in batch_students(db, a.batch_id)}
     supplied = [e.member_id for e in data.entries]
     if (

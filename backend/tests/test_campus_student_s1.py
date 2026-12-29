@@ -13,6 +13,8 @@ import json
 
 import pytest
 
+from app.models.campus_operations import CampusLearningCourse
+from app.models.institution import InstitutionBatch, InstitutionBatchMember
 from app.models.institution import Institution
 from app.models.campus_student import (
     StudentAttendanceSummary,
@@ -82,6 +84,7 @@ def _headers(client, user):
 
 
 def _issue_assignment(client, w, course_id=1, due=None) -> dict:
+    _teach(db_session(w), w, course_id)
     r = client.post(
         f"{ROOT}/{w['inst'].id}/campus-assignments",
         headers=_headers(client, w["teacher"]),  # teachers publish assignments
@@ -102,6 +105,19 @@ def _issue_assignment(client, w, course_id=1, due=None) -> dict:
 def db_session(w):
     from sqlalchemy.orm import object_session
     return object_session(w["inst"])
+
+
+def _teach(db, w, course_id):
+    """Teachers may only publish to courses of their own batches."""
+    if db.get(CampusLearningCourse, course_id):
+        return
+    batch = InstitutionBatch(institution_id=w["inst"].id, name=f"S1-{course_id}", academic_year="2026-27", max_capacity=0, department="")
+    db.add(batch)
+    db.flush()
+    teacher = db.query(InstitutionMember).filter_by(institution_id=w["inst"].id, user_id=w["teacher"].id).first()
+    db.add(InstitutionBatchMember(batch_id=batch.id, member_id=teacher.id))
+    db.add(CampusLearningCourse(id=course_id, institution_id=w["inst"].id, batch_id=batch.id, title=f"Course {course_id}", created_by=w["admin"].id))
+    db.commit()
 
 
 def _enrol_students(db, w, course_id):
@@ -240,9 +256,9 @@ def test_attendance_recovery_calculation(client, db, student_world):
     assert r.status_code == 200
     data = r.json()
     assert data["percentage"] == 70.0
-    assert data["status"] == "WARNING"  # 70-79%
-    # needs 2 classes to reach 75%: (75*30/100) - 21 = 22.5 - 21 = 1.5 -> 2
-    assert data["classes_needed_to_recover"] == 2
+    assert data["status"] == "AT_RISK"  # below the 75% minimum
+    # 21 of 30: (21+n)/(30+n) >= 75% first holds at n=6 (27/36)
+    assert data["classes_needed_to_recover"] == 6
 
 
 # ------------------------------------------------------------ hall ticket dual gate
@@ -397,6 +413,7 @@ def test_rbac_student_only_access(client, db, student_world):
 
 def test_rbac_finance_403_teacher_can_access(client, db, student_world):
     w = student_world
+    _teach(db, w, 1)
     body = {
         "course_id": 1, "title": "Test HW", "instructions": "Do it",
         "due_at": (date.today() + timedelta(days=7)).isoformat(), "max_marks": 100, "allow_late": False,

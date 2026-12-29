@@ -686,6 +686,12 @@ def hall_ticket(db, institution_id, user, exam_id, member_id, student_user_id=No
     if not staff and exam.status not in VISIBLE_TO_LEARNERS:
         raise HTTPException(404, "Exam not found.")
     batch_id = _learner_batch_for_exam(db, exam, learner)
+    if not staff:  # the same attendance + dues gate the status screen shows; staff can still print any ticket
+        from app.services.campus_student import compute_hall_ticket_status
+
+        gate = compute_hall_ticket_status(db, institution.id, learner.id, exam.cycle_id)
+        if not gate["is_eligible"]:
+            raise HTTPException(409, "Hall ticket blocked. " + "; ".join(gate["block_reasons"]))
     ticket = _issue_tickets(db, exam, user, [(batch_id, learner.id)])[learner.id]
     account = db.get(User, learner.user_id)
     term = db.get(CampusTerm, exam.term_id)

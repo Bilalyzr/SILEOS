@@ -537,6 +537,7 @@ ENDPOINT_AUDIENCE = {
     ("GET", "/transport/my-route"): "ANY_MEMBER",  # campus_transport_fleet.my_route (own pass/route/notices)
     ("GET", "/finance/heads"): "FEE_OPS",  # campus_finance.heads
     ("POST", "/finance/heads"): "FEE_OPS",  # campus_finance.head_create
+    ("GET", "/finance/structures"): "FEE_OPS",  # campus_finance.structure_list
     ("POST", "/finance/structures"): "FEE_OPS",  # campus_finance.structure_create
     ("GET", "/finance/invoices"): "FEE_OPS",  # campus_finance.invoices
     ("POST", "/finance/invoices"): "FEE_OPS",  # campus_finance.invoice_create

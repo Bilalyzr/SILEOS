@@ -963,7 +963,8 @@ def convert_application(
         )
     batch_id = data.batch_id or intake.batch_id
     if batch_id:
-        institution_svc.batch_scope(db, institution_id, batch_id)
+        batch = institution_svc.batch_scope(db, institution_id, batch_id)
+        institution_svc.ensure_batch_room(db, batch, [member.id])
         existing_batch_member = (
             db.query(InstitutionBatchMember)
             .filter_by(batch_id=batch_id, member_id=member.id)

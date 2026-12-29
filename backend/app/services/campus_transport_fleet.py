@@ -354,11 +354,10 @@ def list_trips(db: Session, institution_id: int, user, day: date | None = None) 
         db.query(CampusTransportTripLog)
         .filter_by(institution_id=institution.id)
         .order_by(CampusTransportTripLog.trip_date.desc(), CampusTransportTripLog.shift)
-        .limit(200)
     )
     if day:
         query = query.filter(CampusTransportTripLog.trip_date == day)
-    return [_trip_dict(t) for t in query.all()]
+    return [_trip_dict(t) for t in query.limit(200).all()]
 
 
 def _trip_dict(trip: CampusTransportTripLog) -> dict:
@@ -712,6 +711,9 @@ def my_route(db: Session, institution_id: int, user) -> dict:
     own pass / route / delay notices)."""
     from app.models.campus_transport import CampusTransportAssignment, CampusTransportStop
 
+    from app.services.campus_transport import _rider_fee_status
+    from app.services.certificate_html_renderer import _generate_qr_data_uri
+
     institution, member = institution_svc.scope(db, institution_id, user)
     assignment = (
         db.query(CampusTransportAssignment)
@@ -769,12 +771,14 @@ def my_route(db: Session, institution_id: int, user) -> dict:
             "fee_zone_id": assignment.fee_zone_id,
             "fee_zone_name": zone.name if zone else None,
             "monthly_fee": float(zone.monthly_fee) if zone else None,
+            "qr": _generate_qr_data_uri(assignment.pass_number or "", box_size=5),
         },
         "route": {
             "id": route.id,
             "name": route.name,
             "route_code": route.route_code,
             "shift": route.shift,
+            "fee_status": _rider_fee_status(db, assignment.fee_assignment_id),
             "vehicle": vehicle.reg_number if vehicle else None,
             "vehicle_status": vehicle.status if vehicle else None,
             "stop": stop.name if stop else None,

@@ -24,6 +24,9 @@ interface RbacProtectedRouteProps {
   fallback?: React.ReactNode;
 }
 
+/** Personal workspaces: their pages read the signed-in person's own records, so only that role can use them. */
+const PERSONAL: Record<string, string> = { student: "camp_student", teacher: "camp_teacher" };
+
 export function RbacProtectedRoute({
   children,
   requiredPermission,
@@ -44,6 +47,11 @@ export function RbacProtectedRoute({
   // Only the seven Campus accounts enter Campus workspaces. A signed-in LMS
   // account (admin/instructor/student/company…) goes back to its own dashboard.
   if (!isCampOnlyRole(user?.role)) {
+    return <Navigate to={roleHomePath(user?.role)} replace />;
+  }
+
+  const owner = PERSONAL[location.pathname.split("/")[1]];
+  if (owner && user?.role !== owner) {
     return <Navigate to={roleHomePath(user?.role)} replace />;
   }
 

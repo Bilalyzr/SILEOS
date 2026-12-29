@@ -10,6 +10,8 @@ Audiences (ENDPOINT_AUDIENCE in services/campus_permissions.py):
     ANY_MEMBER   the student's own invoices / receipts / dues.
 """
 
+import json
+
 from datetime import date
 from decimal import Decimal
 
@@ -80,6 +82,18 @@ def head_create(institution_id: int, data: FeeHeadCreate, db: Session = Depends(
     db.add(head)
     institution_svc_save(db)
     return {"id": head.id, "code": head.code}
+
+
+@router.get("/{institution_id}/finance/structures")
+def structure_list(institution_id: int, db: Session = Depends(get_db), user=Current):
+    institution, _ = engine._ops(db, institution_id, user)
+    from app.models.campus_finance import FeeStructure
+
+    rows = db.query(FeeStructure).filter_by(institution_id=institution.id).order_by(FeeStructure.id.desc()).all()
+    return [{"id": r.id, "academic_year": r.academic_year, "program_or_grade": r.program_or_grade, "batch_id": r.batch_id,
+             "items": json.loads(r.items or "[]"), "installments": json.loads(r.installments or "[]"),
+             "late_fee_grace_days": r.late_fee_grace_days, "late_fee_type": r.late_fee_type, "late_fee_amount": float(r.late_fee_amount or 0),
+             "late_fee_max_cap": None if r.late_fee_max_cap is None else float(r.late_fee_max_cap)} for r in rows]
 
 
 @router.post("/{institution_id}/finance/structures", status_code=201)

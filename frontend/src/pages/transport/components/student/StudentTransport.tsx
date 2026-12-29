@@ -68,7 +68,7 @@ export function StudentTransport({ iid }: { iid: number }) {
             />
           </div>
         </div>
-        <PassQr seed={pass?.pass_number ?? ""} />
+        <PassQr src={(pass as { qr?: string | null } | null)?.qr} label={pass?.pass_number ?? ""} />
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -133,35 +133,9 @@ export function StudentTransport({ iid }: { iid: number }) {
   );
 }
 
-function PassQr({ seed }: { seed: string }) {
-  let h = 2166136261;
-  for (const ch of seed) {
-    h ^= ch.charCodeAt(0);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  const cells: boolean[][] = [];
-  for (let y = 0; y < 15; y++) {
-    const row: boolean[] = [];
-    for (let x = 0; x < 15; x++) {
-      h = Math.imul(h ^ (y * 15 + x + 1), 2654435761) >>> 0;
-      row.push(((h >>> 7) & 1) === 1);
-    }
-    cells.push(row);
-  }
-  return (
-    <div
-      className="grid shrink-0 rounded-lg p-1.5"
-      style={{ gridTemplateColumns: "repeat(15, 5px)", border: "1px solid #e4e7ec" }}
-      role="img"
-      aria-label={`Pass QR ${seed}`}
-    >
-      {cells.flatMap((row, y) =>
-        row.map((on, x) => (
-          <span key={`${x}-${y}`} style={{ width: 5, height: 5, background: on ? "#111827" : "transparent" }} />
-        )),
-      )}
-    </div>
-  );
+function PassQr({ src, label }: { src?: string | null; label: string }) {
+  if (!src) return <p className="text-xs text-ink-500">Show your pass number to board.</p>;
+  return <img src={src} alt={`Bus pass QR code ${label}`} width={120} height={120} className="rounded-md border border-ink-900/10 bg-white p-1" />;
 }
 
 function RequestModal({ iid }: { iid: number }) {
