@@ -18,6 +18,8 @@ const TOGGLES: [Exclude<keyof ParentPrefs, "channels">, string][] = [
   ["exam_result_published", "Result Published"],
 ];
 
+const CHANNELS: [keyof ParentPrefs["channels"], string][] = [["in_app", "In the app"], ["email", "Email"], ["sms", "Text message (SMS)"]];
+
 export function ParentSecurityPrefsCard() {
   const client = useQueryClient();
   const logout = useAuthStore((s) => s.logout);
@@ -40,6 +42,16 @@ export function ParentSecurityPrefsCard() {
                   <label className="flex items-center justify-between gap-3">
                     {label}
                     <input type="checkbox" checked={prefs[key]} disabled={save.isPending} onChange={(e) => save.mutate({ ...prefs, [key]: e.target.checked })} />
+                  </label>
+                </li>
+              ))}
+              <li className="pt-2 text-xs font-semibold text-slate-500">Send them by</li>
+              {CHANNELS.map(([key, label]) => (
+                <li key={key}>
+                  <label className="flex items-center justify-between gap-3">
+                    {label}
+                    <input type="checkbox" checked={!!prefs.channels?.[key]} disabled={save.isPending}
+                      onChange={(e) => save.mutate({ ...prefs, channels: { ...prefs.channels, [key]: e.target.checked } })} />
                   </label>
                 </li>
               ))}

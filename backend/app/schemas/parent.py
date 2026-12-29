@@ -107,7 +107,7 @@ class LeaveIn(_In):
     from_date: date
     to_date: date
     reason: str = Field(min_length=5, max_length=500)
-    attachment_url: Optional[str] = Field(default=None, max_length=500, pattern=r"^https://")
+    attachment_url: Optional[str] = Field(default=None, max_length=500, pattern=r"^(https://|proof:)")
 
     @model_validator(mode="after")
     def sensible(self):

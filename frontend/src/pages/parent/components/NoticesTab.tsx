@@ -5,8 +5,9 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import type { ParentChild, ParentNotice } from "@/types/parent";
 import { day, Loaded, Note, useChildQuery } from "./parts";
 import { NoticeDrawer } from "./NoticeDrawer";
+import { ClassNotices } from "./ClassNotices";
 
-const CATEGORIES = ["All", "Academic", "Exam", "Finance", "Hostel", "Transport", "General"];
+const CATEGORIES = ["All", "Urgent", "Academic", "Exam", "Finance", "Hostel", "Transport", "General"];
 
 export function NoticesTab({ child }: { child: ParentChild }) {
   const query = useChildQuery(child, "notices", parentService.notices);
@@ -16,7 +17,7 @@ export function NoticesTab({ child }: { child: ParentChild }) {
   return (
     <Loaded query={query}>
       {(rows) => {
-        const shown = rows.filter((n) => (category === "All" || n.category === category.toUpperCase()) && (!pendingOnly || !n.acknowledged_at));
+        const shown = rows.filter((n) => (category === "All" || (category === "Urgent" ? n.priority === "URGENT" : n.category === category.toUpperCase())) && (!pendingOnly || !n.acknowledged_at));
         return (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -42,6 +43,7 @@ export function NoticesTab({ child }: { child: ParentChild }) {
                 </li>
               ))}
             </ul>
+            <ClassNotices child={child} />
             <NoticeDrawer child={child} notice={rows.find((n) => n.id === openId) ?? null} onClose={() => setOpenId(null)} />
           </div>
         );

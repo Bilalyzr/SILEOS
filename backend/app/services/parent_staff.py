@@ -2,13 +2,14 @@
 from fastapi import HTTPException
 
 from app.models.campus_operations import ParentStudent
-from app.models.campus_parent import ParentMessageThread, PtmSlot
+from app.models.campus_parent import ParentMessageThread, ParentPickupPerson, PtmSlot
 from app.models.institution import InstitutionMember
-from app.models.user import User
+from app.models.user import User, UserProfile
 from app.services import institution_service as institution_svc, parent_messages as messages
+from app.services.parent_family import pickup_dict
 from app.services.parent_ptm import slot_dict
 
-CONTACT_ROLES = ("owner", "admin", "teacher", "warden", "transport")
+CONTACT_ROLES = ("owner", "admin", "teacher", "warden", "transport", "manager")
 SLOT_ROLES = ("owner", "admin", "teacher")
 MANAGERS = ("owner", "admin")
 
@@ -27,7 +28,26 @@ def links(db, institution_id, user):
     students = {m.user_id: m for m in members if m.role == "student"}
     names = dict(db.query(User.id, User.display_name).filter(User.id.in_([*parents, *students])))
     rows = db.query(ParentStudent).filter(ParentStudent.parent_user_id.in_(list(parents)), ParentStudent.status == "ACTIVE")
-    return [_link_dict(r, parents[r.parent_user_id], students[r.student_user_id], names) for r in rows if r.student_user_id in students]
+    emails = dict(db.query(User.id, User.user_email).filter(User.id.in_(list(parents))))
+    phones = dict(db.query(UserProfile.user_id, UserProfile.phone).filter(UserProfile.user_id.in_(list(parents))))
+    pickups = {}
+    for p in db.query(ParentPickupPerson).filter_by(institution_id=institution.id, status="ACTIVE").order_by(ParentPickupPerson.id):
+        pickups.setdefault((p.parent_user_id, p.student_user_id), []).append(pickup_dict(p))
+    return [{**_link_dict(r, parents[r.parent_user_id], students[r.student_user_id], names),
+             "parent_email": emails.get(r.parent_user_id) or "", "parent_phone": phones.get(r.parent_user_id) or "",
+             "pickup_persons": pickups.get((r.parent_user_id, r.student_user_id), [])}
+            for r in rows if r.student_user_id in students]
+
+
+def teachers(db, institution_id, user):
+    """Whom a meeting slot can be published for: managers choose any teacher, a teacher only themself."""
+    institution, member = institution_svc.scope(db, institution_id, user, SLOT_ROLES)
+    query = (db.query(User.id, User.display_name).join(InstitutionMember, InstitutionMember.user_id == User.id)
+             .filter(InstitutionMember.institution_id == institution.id, InstitutionMember.role == "teacher",
+                     InstitutionMember.status == "active").order_by(User.display_name))
+    if member.role not in MANAGERS:
+        query = query.filter(User.id == user.id)
+    return [{"user_id": uid, "name": name or "Teacher"} for uid, name in query]
 
 
 def set_flags(db, institution_id, user, parent_member_id, student_member_id, data):

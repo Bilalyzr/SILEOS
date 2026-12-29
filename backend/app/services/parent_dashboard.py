@@ -19,6 +19,7 @@ def children(db, parent):
                     "can_approve_gate_pass": bool(c.link.can_approve_gate_pass), "can_pay_fees": bool(c.link.can_pay_fees), "suspended": c.suspended,
                     "modules": {m.lower(): c.enabled(m) for m in ("FINANCE", "HOSTEL", "TRANSPORT", "EXAMS", "NOTICES")},
                     "batches": [b.name for b in academics.batches(db, c)], "program": c.member.department or "",
+                    "blood_group": parent_circle.blood_group(db, c), "other_guardians": parent_circle.other_guardians(db, c),
                     "mentor": parent_circle.mentor(db, c), "hosteller": bool(parent_circle.room(db, c)), "rides_bus": parent_circle.rides(db, c),
                     "roll_no": next((r for (r,) in db.query(InstitutionBatchMember.roll_no).filter_by(member_id=c.member.id) if r), "")})
     return out
@@ -94,7 +95,7 @@ def dashboard(db, parent, student_user_id=None, institution_id=None, period="ter
              "kpis": {"attendance_percent": 0, "attendance_recorded": False, "latest_score": {"value": 0, "kind": "NONE"},
                       "pending_fee_balance": 0, "urgent_alerts": 0, "today_status": "", "score_delta": None, "fee_overdue": 0,
                       "finance_enabled": False, "can_pay_fees": False, "action_needed": 0,
-                      "actions": {"gate_passes": 0, "bus_delays": 0, "unread_notices": 0}},
+                      "actions": {"absent": 0, "gate_passes": 0, "bus_delays": 0, "unread_notices": 0}},
              "academic_year": "", "period": period, "recent": [],
              "alerts": [], "subject_attendance": [], "term_performance": [], "pending_actions": [], "today": []}
     if student_user_id is None:
@@ -120,6 +121,9 @@ def dashboard(db, parent, student_user_id=None, institution_id=None, period="ter
     delays = parent_services.transport(db, child)["incidents"] if child.enabled("TRANSPORT") else []
 
     alerts, actions = [], []
+    absent = 1 if mark == "absent" else 0
+    if absent:
+        alerts.append({"type": "ABSENT", "message": f"{child.student.display_name} is marked absent today."})
     for p in passes:
         alerts.append({"type": "GATE_PASS", "message": "A gate pass is waiting for your consent."})
         actions.append(_action("GATE_PASS", "Gate pass needs your consent", f"{p.kind.replace('_', ' ')} · {p.destination or p.reason}", p.id))
@@ -139,8 +143,8 @@ def dashboard(db, parent, student_user_id=None, institution_id=None, period="ter
             "kpis": {"attendance_percent": attendance["percent"], "attendance_recorded": attendance["recorded"], "latest_score": score,
                      "pending_fee_balance": money["balance"], "urgent_alerts": len(alerts), "today_status": mark, "score_delta": delta,
                      "fee_overdue": money["overdue"], "finance_enabled": child.enabled("FINANCE"), "can_pay_fees": bool(child.link.can_pay_fees),
-                     "action_needed": len(passes) + len(delays) + len(unread),
-                     "actions": {"gate_passes": len(passes), "bus_delays": len(delays), "unread_notices": len(unread)}},
+                     "action_needed": absent + len(passes) + len(delays) + len(unread),
+                     "actions": {"absent": absent, "gate_passes": len(passes), "bus_delays": len(delays), "unread_notices": len(unread)}},
             "academic_year": getattr(academics.active_year(db, child), "label", "") or child.institution.academic_year or "",
             "recent": _recent(db, child, mark, delays, circulars[:2]),
             "alerts": alerts, "subject_attendance": attendance["subjects"], "term_performance": terms,

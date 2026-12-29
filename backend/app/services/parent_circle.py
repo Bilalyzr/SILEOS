@@ -1,10 +1,12 @@
 """The staff around one child: who a guardian may message or meet, and nobody else."""
 from app.models.campus_admin import CampusMasterSlot
 from app.models.campus_hostel import CampusHostelAllocation, CampusHostelBlock, CampusHostelRoom
+from app.models.campus_operations import ParentStudent
 from app.models.campus_pilot import CampusEvent
+from app.models.campus_student import StudentProfileRecord
 from app.models.campus_transport import CampusTransportAssignment
 from app.models.institution import InstitutionBatch, InstitutionBatchMember, InstitutionMember
-from app.models.user import User
+from app.models.user import User, UserProfile
 
 MENTOR, SUBJECT = "Class Mentor", "Subject Teacher"
 
@@ -43,6 +45,24 @@ def mentor(db, child):
     return {"name": rows[0][2], "email": rows[0][3]} if rows else None
 
 
+def blood_group(db, child):
+    row = (db.query(StudentProfileRecord.blood_group)
+           .filter_by(institution_id=child.institution.id, student_member_id=child.member.id).first())
+    return (row and row[0]) or ""
+
+
+def other_guardians(db, child):
+    """The child's other linked parents on this campus: name, relation and phone."""
+    links = dict(db.query(ParentStudent.parent_user_id, ParentStudent.relation)
+                 .filter(ParentStudent.student_user_id == child.student.id, ParentStudent.status == "ACTIVE",
+                         ParentStudent.parent_user_id != child.parent.id))
+    if not links:
+        return []
+    rows = _people(db, child, InstitutionMember.user_id.in_(links), InstitutionMember.role == "parent")
+    phones = dict(db.query(UserProfile.user_id, UserProfile.phone).filter(UserProfile.user_id.in_(links)))
+    return [{"name": name, "relation": links[uid], "phone": phones.get(uid) or ""} for _, uid, name, _email in rows]
+
+
 def room(db, child):
     return db.query(CampusHostelAllocation).filter_by(member_id=child.member.id, status="active").first()
 
@@ -70,7 +90,7 @@ def wardens(db, child):
 
 
 def transport_desk(db, child):
-    return _staff(db, child, ("transport",), "Transport Manager") if child.enabled("TRANSPORT") and rides(db, child) else []
+    return _staff(db, child, ("transport", "manager"), "Transport Manager") if child.enabled("TRANSPORT") and rides(db, child) else []
 
 
 def admin_desk(db, child):

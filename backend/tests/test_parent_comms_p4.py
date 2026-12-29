@@ -6,7 +6,7 @@ from app.models.campus_hostel import CampusHostelAllocation, CampusHostelBlock, 
 from app.models.campus_parent import PtmSlot
 from app.models.campus_student import CampusNotice
 from app.models.campus_transport import CampusTransportAssignment, CampusTransportRoute, CampusTransportStop
-from app.models.institution import InstitutionBatchMember
+from app.models.institution import InstitutionBatchMember, InstitutionMember
 from tests.test_campus_admin_a1 import _h, world  # noqa: F401  (world is a fixture)
 from tests.test_parent_guardian_api import P, _join, family  # noqa: F401  (family is a fixture)
 
@@ -121,6 +121,8 @@ def test_a_hosteller_and_bus_rider_reach_their_own_warden_and_the_transport_desk
     db.commit()
     contacts = client.get(_url(family, "contacts"), headers=family["h"]).json()
     assert [c["user_id"] for c in contacts if c["role"] == "HOSTEL"] == [warden.id], contacts
-    assert [c["user_id"] for c in contacts if c["role"] == "TRANSPORT"] == [driver.id], contacts
+    desk = {c["user_id"] for c in contacts if c["role"] == "TRANSPORT"}
+    managers = {m.user_id for m in db.query(InstitutionMember).filter_by(institution_id=inst.id, role="manager", status="active")}
+    assert managers and desk == {driver.id} | managers, contacts  # the Transport Manager answers parents too
     child = next(c for c in client.get(f"{P}/children", headers=family["h"]).json() if c["student_id"] == family["a"])
     assert child["hosteller"] is True and child["rides_bus"] is True

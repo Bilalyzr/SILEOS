@@ -22,6 +22,11 @@ def parent_link_rights(institution_id: int, parent_member_id: int, student_membe
     return service.set_flags(db, institution_id, user, parent_member_id, student_member_id, data)
 
 
+@router.get(P + "/ptm-teachers")
+def ptm_teachers(institution_id: int, db: Session = Depends(get_db), user=Current):
+    return service.teachers(db, institution_id, user)
+
+
 @router.get(P + "/ptm-slots")
 def ptm_slots(institution_id: int, db: Session = Depends(get_db), user=Current):
     return service.slots(db, institution_id, user)

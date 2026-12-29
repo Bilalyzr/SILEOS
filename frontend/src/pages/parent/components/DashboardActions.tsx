@@ -31,9 +31,11 @@ export function DashboardActions({ data }: { data: ParentDashboardData }) {
   return (
     <div className="space-y-2">
       {consent.isError && <p role="alert" className="text-sm text-red-600">{errorMessage(consent.error, "Could not record your consent.")}</p>}
-      <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
         <ActionStripCard title="Pending Parent Actions" items={rows(data.pending_actions, "todo")} emptyMessage="Nothing is waiting for you."
           viewAllTo={PAGE[data.pending_actions[0]?.type ?? ""] ?? "/parent/communication"} />
+        <ActionStripCard title="Today's Schedule" emptyMessage="No classes or due work today." viewAllTo="/parent/academics"
+          items={(data.today ?? []).map((t, i) => ({ id: `today-${i}`, primary: t.title, secondary: [t.time, t.detail].filter(Boolean).join(" · ") }))} />
         <ActionStripCard title="Recent Activity & Campus Updates" items={rows(data.recent ?? [], "recent")} emptyMessage="Nothing recent."
           viewAllTo="/parent/communication" />
       </div>

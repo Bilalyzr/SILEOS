@@ -218,6 +218,7 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
       { key: 'hostel-gatepasses', label: 'Gate Passes', icon: ClipboardList, route: '/hostel/gate-passes', permission: 'hostel.gatepass.view' },
       { key: 'hostel-mess', label: 'Mess & Dining', icon: Layers, route: '/hostel/mess', permission: 'hostel.mess.view' },
       { key: 'hostel-complaints', label: 'Complaints & Maintenance', icon: Megaphone, route: '/hostel/complaints', permission: 'hostel.complaints.view' },
+      { key: 'hostel-parent-desk', label: 'Parent Desk', icon: Megaphone, route: '/guardian-desk', permission: 'parent.desk.view' },
     ],
   },
   {
@@ -232,6 +233,7 @@ export const WORKSPACE_BRANCHES: readonly CampusNavBranch[] = [
       { key: 'transport-allocation', label: 'Pass allocation', icon: UserPlus, route: '/transport/allocation', permission: 'transport.assignments.view' },
       { key: 'transport-triplogs', label: 'Trip logs', icon: CalendarDays, route: '/transport/trip-logs', permission: 'transport.trips.view' },
       { key: 'transport-maintenance', label: 'Maintenance', icon: Wrench, route: '/transport/maintenance', permission: 'transport.maintenance.view' },
+      { key: 'transport-parent-desk', label: 'Parent Desk', icon: Megaphone, route: '/guardian-desk', permission: 'parent.desk.view' },
     ],
   },
   {
@@ -261,6 +263,7 @@ export const TEACHER_PORTAL_BRANCH: readonly CampusNavNode[] = [
   { key: 'teacher-exams', label: 'Exams & Grading', icon: ClipboardList, route: '/teacher/exams', permission: 'exams.marks.enter' },
   { key: 'teacher-progress', label: 'Student Progress', icon: BarChart3, route: '/teacher/progress', permission: 'progress.mentees.view' },
   { key: 'teacher-resources', label: 'Resources & Bookings', icon: FolderOpen, route: '/teacher/resources', permission: 'resources.bookings.view' },
+  { key: 'teacher-parent-desk', label: 'Parent Desk', icon: Megaphone, route: '/guardian-desk', permission: 'parent.desk.view' },
   { key: 'teacher-profile', label: 'My Leave & Profile', icon: UserCheck, route: '/teacher/profile', permission: 'staff.leave.view' },
 ];
 

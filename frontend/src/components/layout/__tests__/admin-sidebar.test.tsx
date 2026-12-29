@@ -17,7 +17,7 @@ const flat = (role: CampusRoleKey) => nav(role).flatMap((n) => (n.children ? n.c
 afterEach(() => { cleanup(); useAuthStore.setState({ user: null } as never); });
 
 const ADMIN_GROUPS = {
-  "Core Operations": ["Approvals Hub /approvals/desk", "Admissions /admissions/desk", "People & Certificates /people/desk", "Batches & Programs /batches/desk", "Staff & HR /staff/desk"],
+  "Core Operations": ["Approvals Hub /approvals/desk", "Admissions /admissions/desk", "People & Certificates /people/desk", "Batches & Programs /batches/desk", "Staff & HR /staff/desk", "Parent Desk /guardian-desk"],
   "Academic Control": ["Academics & Timetable /academics/desk", "Exams & Results /exams/desk", "Resources & Notices /resources/desk"],
   "Department Oversight": ["Finance /finance/dashboard", "Hostel /hostel/dashboard", "Transport /transport/dashboard"],
   "Campus Administration": ["People & Access /administration/people-access", "Campus Settings /administration/desk", "Institution /administration/institution",

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { parentService } from "@/api/parent";
 import type { AttendanceView, ParentChild, SubjectAttendance } from "@/types/parent";
 import { Figure, Loaded, Note, useChildQuery } from "./parts";
+import { AttendanceCalendar } from "./AttendanceCalendar";
 import { SubjectDrawer } from "./SubjectDrawer";
 
 function Subjects({ data, open }: { data: AttendanceView; open: (s: SubjectAttendance) => void }) {
@@ -44,6 +45,7 @@ export function AttendanceTab({ child }: { child: ParentChild }) {
             <Figure label="Subjects Below 75%" value={data.below_75} warn={data.below_75 > 0} />
           </dl>
           <Subjects data={data} open={setSubject} />
+          <AttendanceCalendar records={data.records} />
           <SubjectDrawer subject={subject} records={data.records} onClose={() => setSubject(null)} />
         </div>
       )}

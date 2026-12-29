@@ -14,11 +14,16 @@ const FIELD = "mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2
 export function LeaveForm({ child, open, onClose }: { child: ParentChild; open: boolean; onClose: () => void }) {
   const client = useQueryClient();
   const [form, setForm] = useState(EMPTY);
+  const [file, setFile] = useState<File | null>(null);
   const send = useMutation({
-    mutationFn: () => parentService.applyLeave(child.student_id, child.institution_id, { ...form, attachment_url: form.attachment_url.trim() || null }),
+    mutationFn: async () => {
+      const proof = file ? (await parentService.uploadLeaveProof(child.student_id, child.institution_id, file)).proof : form.attachment_url.trim();
+      return parentService.applyLeave(child.student_id, child.institution_id, { ...form, attachment_url: proof || null });
+    },
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["parent-child", childKey(child), "leaves"] });
       setForm(EMPTY);
+      setFile(null);
       onClose();
     },
   });
@@ -39,7 +44,10 @@ export function LeaveForm({ child, open, onClose }: { child: ParentChild; open: 
           <label className="block">To<input type="date" required min={form.from_date} value={form.to_date} onChange={set("to_date")} className={FIELD} /></label>
         </div>
         <label className="block">Reason<textarea required minLength={5} maxLength={500} rows={3} value={form.reason} onChange={set("reason")} className={FIELD} /></label>
-        <label className="block">Supporting document link (optional)
+        <label className="block">Proof document (optional · PDF or photo, up to 5 MB)
+          <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className={FIELD} />
+        </label>
+        <label className="block">Or a document link
           <input type="url" pattern="https://.*" placeholder="https://" maxLength={500} value={form.attachment_url} onChange={set("attachment_url")} className={FIELD} />
         </label>
         {send.isError && <p role="alert" className="text-red-600">{errorMessage(send.error, "Could not submit the application.")}</p>}

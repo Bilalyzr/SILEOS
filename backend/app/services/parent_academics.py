@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from app.models.campus_admin import CampusAcademicYear
 from app.models.campus_operations import CampusAttendance
-from app.models.campus_student import ExamCycle
+from app.models.campus_student import ExamCycle, StudentExamSchedule
 from app.models.institution import InstitutionBatch, InstitutionBatchMember
 from app.services import campus_exams, campus_metrics, campus_student
 
@@ -80,8 +80,17 @@ def assignments(db, child):
     return campus_student.list_assignments(db, child.institution.id, child.member.id)
 
 
+def _seat(seats, exam_id, paper):
+    """(seat, hall) from the exam desk's allocation for this child; the paper's own room when none was made."""
+    rows = [r for r in seats if r.exam_id == exam_id and r.course_name == paper["subject"]]
+    if len(rows) > 1:  # two papers of one subject in a cycle: tell them apart by date
+        rows = [r for r in rows if r.date.isoformat() == str(paper["starts_at"])[:10]]
+    return (rows[0].seat_no, rows[0].hall_no or paper["room"]) if rows else ("", paper["room"])
+
+
 def exams(db, child):
     """Scheduled and published cycles, with the child's marks where results are out."""
+    seats = db.query(StudentExamSchedule).filter_by(institution_id=child.institution.id, student_member_id=child.member.id).all()
     out = []
     for exam in campus_exams.list_exams(db, child.institution.id, child.parent, None, child.student.id):
         result = None
@@ -92,6 +101,8 @@ def exams(db, child):
             except HTTPException:
                 result = None
         papers = [{k: p[k] for k in ("subject", "starts_at", "ends_at", "room", "max_marks")} for p in exam["papers"]]
+        for paper in papers:
+            paper["seat_no"], paper["room"] = _seat(seats, exam["id"], paper)
         out.append({"id": exam["id"], "name": exam["name"], "kind": exam["kind"], "status": exam["status"], "published_at": exam["published_at"],
                     "papers": papers, "result": result})
     return out

@@ -1,7 +1,7 @@
 /** Parent portal client: /api/v1/parent. The server takes the parent from the session, so none is ever sent. */
 import { api } from "./axios";
 import type {
-  FeeSummary, GatePass, ParentChild, ParentContact, ParentDashboardData, ParentNotice, ParentPrefs, ParentThread, PickupPerson, PtmSlot,
+  ClassNotice, FeeSummary, GatePass, ParentChild, ParentContact, ParentDashboardData, ParentNotice, ParentPrefs, ParentThread, PickupPerson, PtmSlot,
   RecipientRole, AttendanceView, ChildAssignment, ChildExam, EnrolledCourse, ExamReadiness, LeaveBody, LeaveEntry, Mentoring,
   GuardianProfile, ParentPeriod, TermResult, TimetableSlot, ChildFees, FeeStatement, GatewayResult, HostelView, OnlineCheckoutStart, RideRequest, TransportView,
 } from "@/types/parent";
@@ -25,6 +25,14 @@ export const parentService = {
   leaves: read<LeaveEntry[]>("leaves"),
   applyLeave: (studentId: number, institutionId: number, body: LeaveBody) =>
     data(api.post<LeaveEntry>(`${child(studentId)}/leaves`, body, at(institutionId))),
+  uploadLeaveProof: (studentId: number, institutionId: number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return data(api.post<{ proof: string }>(`${child(studentId)}/leaves/proof`, form, at(institutionId)));
+  },
+  leaveProof: (studentId: number, institutionId: number, name: string) =>
+    data(api.get<Blob>(`${child(studentId)}/leaves/proof/${name}`, { ...at(institutionId), responseType: "blob" })),
+  classNotices: read<ClassNotice[]>("class-notices"),
   exams: read<ChildExam[]>("exams"),
   results: read<TermResult[]>("results"),
   examReadiness: read<ExamReadiness>("exam-readiness"),

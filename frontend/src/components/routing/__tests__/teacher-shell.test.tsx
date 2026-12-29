@@ -15,11 +15,11 @@ afterEach(() => { cleanup(); useAuthStore.setState({ user: null } as never); });
 const EXPECTED = [
   ["Dashboard", "/teacher/dashboard"], ["Timetable & Attendance", "/teacher/academics"], ["Courses & Assignments", "/teacher/courses"],
   ["My Batches & Students", "/teacher/batches"], ["Exams & Grading", "/teacher/exams"], ["Student Progress", "/teacher/progress"],
-  ["Resources & Bookings", "/teacher/resources"], ["My Leave & Profile", "/teacher/profile"],
+  ["Resources & Bookings", "/teacher/resources"], ["Parent Desk", "/guardian-desk"], ["My Leave & Profile", "/teacher/profile"],
 ];
 
 describe("camp_teacher sidebar", () => {
-  it("shows exactly the eight dedicated pages, in order, and no legacy items", () => {
+  it("shows exactly the nine dedicated pages, in order, and no legacy items", () => {
     const items = itemsForRole("camp_teacher", 7, (p) => hasPermission("camp_teacher", p));
     expect(items.map((i) => [i.label, (i as { to: string }).to])).toEqual(EXPECTED);
     expect(TEACHER_PORTAL_BRANCH.map((n) => n.label)).toEqual(EXPECTED.map((e) => e[0]));
@@ -69,7 +69,7 @@ describe("camp_teacher front-end permission boundary", () => {
     const held = ALL_PERMISSIONS.filter((p) => /^(finance|hostel|transport|admissions|administration)\./.test(p) && hasPermission("camp_teacher", p));
     expect(held).toEqual([]);
   });
-  it("holds the permission behind each of its eight pages", () => {
+  it("holds the permission behind each of its nine pages", () => {
     for (const n of TEACHER_PORTAL_BRANCH) expect(hasPermission("camp_teacher", n.permission)).toBe(true);
   });
 });

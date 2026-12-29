@@ -20,6 +20,12 @@ export function LinkedChildrenCard({ linked, onView }: { linked: ParentChild[]; 
               {c.name}
             </p>
             <p className="text-xs text-slate-500">Roll No {c.roll_no || "not assigned"} · {[c.program, c.batches.join(", ")].filter(Boolean).join(" · ") || "No batch yet"}</p>
+            <p className="mt-1">Blood group: {c.blood_group || "Not recorded"}</p>
+            {(c.other_guardians ?? []).map((g) => (
+              <p key={`${g.name}-${g.phone}`} className="mt-1">
+                Also linked: {g.name} ({g.relation.toLowerCase()}){g.phone && <> · <a className="underline" href={`tel:${g.phone}`}>{g.phone}</a></>}
+              </p>
+            ))}
             <p className="mt-1">Class Mentor: {c.mentor ? <>{c.mentor.name} · <a className="underline" href={`mailto:${c.mentor.email}`}>Email</a></> : "Not assigned"}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {c.hosteller && <Badge variant="neutral">Hostel</Badge>}

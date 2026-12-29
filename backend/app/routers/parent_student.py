@@ -1,7 +1,7 @@
 """Everything about one linked child. Every route depends on the guard, so none can be reached without a link."""
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Query, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -54,6 +54,18 @@ def leaves(child=ANY, db: Session = Depends(get_db)):
 @router.post("/leaves", status_code=201)
 def apply_leave(data: LeaveIn, child=ANY, db: Session = Depends(get_db)):
     return parent_leave.apply(db, child, data)
+
+
+@router.post("/leaves/proof", status_code=201)
+def upload_leave_proof(file: UploadFile = File(...), child=ANY, db: Session = Depends(get_db)):
+    return parent_leave.upload(db, child, file.file)
+
+
+@router.get("/leaves/proof/{name}")
+def leave_proof(name: str, child=ANY):
+    path, media = parent_leave.proof(child, name)
+    return FileResponse(path, media_type=media, headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+                                                         "Content-Disposition": f'inline; filename="{name}"'})
 
 
 @router.get("/exam-readiness")
@@ -144,6 +156,11 @@ def create_ride_request(data: RideRequestIn, child=BUS, db: Session = Depends(ge
 @router.get("/notices")
 def notices(child=NOTICES, db: Session = Depends(get_db)):
     return parent_family.notices(db, child)
+
+
+@router.get("/class-notices")
+def class_notices(child=NOTICES, db: Session = Depends(get_db)):
+    return parent_family.class_notices(db, child)
 
 
 @router.get("/notices/{notice_id}/attachment")

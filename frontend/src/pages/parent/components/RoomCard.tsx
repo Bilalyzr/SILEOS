@@ -14,7 +14,7 @@ export function RoomCard({ data }: { data: HostelView }) {
         <p className="tabular-nums">Curfew {data.details?.curfew_time || "not set"}</p>
         <h3 className="mt-3 font-semibold text-[#0F172A]">Warden</h3>
         {warden ? (
-          <p>{warden.name}{warden.email && <> · <a className="underline" href={`mailto:${warden.email}`}>Email</a></>}</p>
+          <p>{warden.name}{warden.phone && <> · <a className="underline" href={`tel:${warden.phone}`}>Call {warden.phone}</a></>}{warden.email && <> · <a className="underline" href={`mailto:${warden.email}`}>Email</a></>}</p>
         ) : (
           <p className="text-slate-500">No warden assigned.</p>
         )}

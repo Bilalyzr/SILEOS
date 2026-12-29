@@ -18,6 +18,7 @@ const GROUPS: readonly Group[] = [
     { label: "People & Certificates", to: "/people/desk", icon: Users, permission: "people.members.view" },
     { label: "Batches & Programs", to: "/batches/desk", icon: Layers, permission: "batches.batches.view" },
     { label: "Staff & HR", to: "/staff/desk", icon: Briefcase, permission: "staff.leave.view" },
+    { label: "Parent Desk", to: "/guardian-desk", icon: Users, permission: "parent.desk.view" },
   ] },
   { label: "Academic Control", icon: GraduationCap, entries: [
     { label: "Academics & Timetable", to: "/academics/desk", icon: CalendarDays, permission: "academics.timetable.manage" },

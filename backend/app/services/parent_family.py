@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 
 from app.models.campus_parent import ParentNoticeAck, ParentNotificationPrefs, ParentPickupPerson
+from app.models.campus_pilot import CampusAnnouncement
 from app.models.campus_student import CampusNotice
 from app.schemas.parent import PrefsIn
 from app.services import campus_admin_notices, campus_teacher_profile, institution_service as institution_svc
@@ -39,6 +40,21 @@ def notices(db, child):
              "attachment_url": r.attachment_url if (r.attachment_url or "").startswith("https://") else None,
              "attachment_file": r.attachment_url[7:] if (r.attachment_url or "").startswith("notice:") else None,
              "acknowledged_at": acked[r.id].isoformat() if r.id in acked else None} for r in rows]
+
+
+def class_notices(db, child):
+    """What the child's own class teachers posted. Copies of campus notices are left to the circulars list."""
+    batch_ids = campus_admin_notices.student_batch_ids(db, child.member.id)
+    if not batch_ids:
+        return []
+    mirrored = {i for ids, in db.query(CampusNotice.mirror_ids).filter_by(institution_id=child.institution.id) for i in (ids or [])}
+    rows = (db.query(CampusAnnouncement)
+            .filter(CampusAnnouncement.institution_id == child.institution.id, CampusAnnouncement.batch_id.in_(batch_ids))
+            .order_by(CampusAnnouncement.id.desc()).limit(100))
+    return [{"id": r.id, "title": r.title, "body": r.body, "priority": r.priority,
+             "published_at": r.created_at.isoformat() if r.created_at else None,
+             "attachment_url": r.attachment_url if (r.attachment_url or "").startswith("https://") else None}
+            for r in rows if r.id not in mirrored][:30]
 
 
 def acknowledge(db, child, notice_id):

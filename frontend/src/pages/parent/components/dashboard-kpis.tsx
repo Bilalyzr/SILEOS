@@ -47,7 +47,7 @@ export function dashboardKpis({ kpis }: ParentDashboardData): CanvasKpi[] {
     {
       label: "Safety & Action Alerts",
       value: <span className={needed > 0 ? "text-amber-700" : "text-emerald-700"}>{needed > 0 ? `${needed} Action Needed` : "All clear"}</span>,
-      detail: [plural(count(acts?.gate_passes), "gate pass").replace("passs", "passes"), plural(count(acts?.bus_delays), "bus delay"), plural(count(acts?.unread_notices), "unread notice")].join(" · "),
+      detail: [...(acts?.absent ? ["absent today"] : []), plural(count(acts?.gate_passes), "gate pass").replace("passs", "passes"), plural(count(acts?.bus_delays), "bus delay"), plural(count(acts?.unread_notices), "unread notice")].join(" · "),
     },
   ];
 }

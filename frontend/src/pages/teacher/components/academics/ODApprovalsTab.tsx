@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Download } from "lucide-react";
 import { DataTable } from "@/components/shared/DataTable";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
+import { ProofLink } from "@/pages/student/components/academics/ProofLink";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { CampusOsLoading, CampusOsError } from "@/components/institutions/CampusOsPrimitives";
 import type { StudentLeaveRequest } from "./academics-types";
@@ -133,9 +134,11 @@ export function ODApprovalsTab({
             {odDrawer.attachment_url && (
               <div className="rounded-lg bg-white p-4" style={{ border: "1px solid #e4e7ec" }}>
                 <h4 className="text-sm font-semibold text-ink-900 mb-2">Attachment</h4>
-                <a href={odDrawer.attachment_url} target="_blank" rel="noopener noreferrer" className="text-sm text-indigo-600 hover:underline flex items-center gap-1">
-                  <Download size={14} /> View attachment
-                </a>
+                <p className="flex items-center gap-1 text-sm">
+                  <Download size={14} />
+                  <ProofLink institutionId={iid} proofFile={odDrawer.attachment_url.startsWith("proof:") ? odDrawer.attachment_url.slice(6) : null}
+                    link={odDrawer.attachment_url.startsWith("https://") ? odDrawer.attachment_url : null} />
+                </p>
               </div>
             )}
 

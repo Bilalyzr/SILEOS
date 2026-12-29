@@ -106,6 +106,13 @@ def sessions_for(db, institution, user, block_ids, day):
 # ------------------------------------------------------------- student view
 
 
+def _phone(db, user_id):
+    from app.models.user import UserProfile
+
+    row = db.query(UserProfile.phone).filter_by(user_id=user_id).first()
+    return (row and row[0]) or ""
+
+
 def room_details(db, institution, allocation):
     """What a resident sees about their own room: place, warden, curfew, roommates (names only) and fee state."""
     from app.models.institution import InstitutionMember
@@ -128,7 +135,8 @@ def room_details(db, institution, allocation):
         "floor": room.floor if room else "",
         "room_type": room.room_type if room else "",
         "curfew_time": block.curfew_time if block else None,
-        "warden": {"name": _member_name(db, warden.id), "email": warden_user.user_email if warden_user else ""} if warden else None,
+        "warden": {"name": _member_name(db, warden.id), "email": warden_user.user_email if warden_user else "",
+                   "phone": _phone(db, warden.user_id)} if warden else None,
         "roommates": [n for n in roommates if n],
         "fee_status": status,
         "fee_balance": float(balance),

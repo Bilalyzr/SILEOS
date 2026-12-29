@@ -41,8 +41,13 @@ def _dir(institution_id: int) -> Path:
 
 def save_proof(db: Session, institution_id: int, user, stream: BinaryIO) -> Dict:
     institution, member = institution_svc.scope(db, institution_id, user, ("student",))
-    folder = _dir(institution.id)
-    if len(list(folder.glob(f"{member.id}-*"))) >= MAX_PER_STUDENT:
+    return store(institution.id, member.id, stream)
+
+
+def store(institution_id: int, member_id: int, stream: BinaryIO) -> Dict:
+    """Keep one checked proof file for a student. The caller has already authorised who is asking."""
+    folder = _dir(institution_id)
+    if len(list(folder.glob(f"{member_id}-*"))) >= MAX_PER_STUDENT:
         raise HTTPException(429, "Too many proof files uploaded. Submit a request with an existing one.")
     data = stream.read(MAX_BYTES + 1)
     if not data:
@@ -52,7 +57,7 @@ def save_proof(db: Session, institution_id: int, user, stream: BinaryIO) -> Dict
     kind = _kind(data[:16])
     if not kind:
         raise HTTPException(415, "Upload a PDF, PNG, JPG or WEBP file.")
-    name = f"{member.id}-{uuid.uuid4().hex}.{kind}"
+    name = f"{member_id}-{uuid.uuid4().hex}.{kind}"
     (folder / name).write_bytes(data)
     return {"proof": f"proof:{name}", "name": name, "size": len(data)}
 
@@ -70,6 +75,15 @@ def check_attachment(db: Session, institution_id: int, member_id: int, value: Op
     if value.startswith("https://") and len(value) <= 500:
         return value
     raise HTTPException(422, "Attach an uploaded file or an https link.")
+
+
+def member_file(institution_id: int, member_id: int, name: str):
+    """One student's stored proof, for a caller already authorised for that student."""
+    m = NAME_RE.match(name)
+    path = _dir(institution_id) / name if m and int(m.group(1)) == member_id else None
+    if not path or not path.is_file():
+        raise HTTPException(404, "Proof not found.")
+    return path, MEDIA[m.group(3)]
 
 
 def open_proof(db: Session, institution_id: int, user, name: str):

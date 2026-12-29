@@ -14,6 +14,8 @@ export interface ParentChild {
   modules: Record<"finance" | "hostel" | "transport" | "exams" | "notices", boolean>;
   batches: string[];
   program?: string;
+  blood_group?: string;
+  other_guardians?: { name: string; relation: GuardianRelation; phone: string }[];
   roll_no?: string;
   mentor?: { name: string; email: string } | null;
   hosteller?: boolean;
@@ -80,6 +82,7 @@ export interface LeaveEntry {
   to_date: string;
   reason: string;
   attachment_url: string | null;
+  proof_file?: string | null;
   status: "PENDING" | "APPROVED" | "REJECTED";
   review_remark: string;
 }
@@ -88,7 +91,16 @@ export type LeaveBody = Pick<LeaveEntry, "leave_type" | "from_date" | "to_date" 
 export interface ChildExam {
   id: number;
   name: string;
-  papers: { subject: string; starts_at: string; ends_at: string; room: string | null; max_marks: number }[];
+  papers: { subject: string; starts_at: string; ends_at: string; room: string | null; seat_no?: string; max_marks: number }[];
+}
+
+export interface ClassNotice {
+  id: number;
+  title: string;
+  body: string;
+  priority: string;
+  published_at: string | null;
+  attachment_url: string | null;
 }
 
 export interface TermResult {
@@ -138,7 +150,7 @@ export interface ParentDashboardData {
     finance_enabled?: boolean;
     can_pay_fees?: boolean;
     action_needed?: number;
-    actions?: { gate_passes: number; bus_delays: number; unread_notices: number };
+    actions?: { absent?: number; gate_passes: number; bus_delays: number; unread_notices: number };
   };
   academic_year?: string;
   recent?: ParentAction[];
@@ -269,7 +281,7 @@ export interface HostelView {
   resident: boolean;
   can_approve_gate_pass: boolean;
   allocation: { room_number: string | null; block_name: string | null; bed_code: string | null } | null;
-  details: { curfew_time: string | null; warden: { name: string; email: string } | null } | null;
+  details: { curfew_time: string | null; warden: { name: string; email: string; phone?: string } | null } | null;
   passes: GatePass[];
   roll_calls: { date: string; session: string; status: string }[];
   mess: { menu: { day_of_week: number; breakfast: string; lunch: string; snacks: string; dinner: string }[] } | null;

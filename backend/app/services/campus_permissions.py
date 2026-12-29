@@ -83,7 +83,7 @@ AUDIENCES = {
     "ANY_MEMBER": ALL_ROLES,
     "PARTICIPANT": ALL_ROLES,
     "PLATFORM": (),
-    "PARENT_DESK": ("owner", "admin", "teacher", "warden", "transport"),
+    "PARENT_DESK": ("owner", "admin", "teacher", "warden", "transport", "manager"),
 }
 
 ENDPOINT_AUDIENCE = {
@@ -91,6 +91,7 @@ ENDPOINT_AUDIENCE = {
     ("GET", "/parent-links"): "OPERATIONS",
     ("PUT", "/parent-links/{parent_member_id}/{student_member_id}"): "OPERATIONS",
     ("GET", "/ptm-slots"): "STAFF",
+    ("GET", "/ptm-teachers"): "STAFF",
     ("POST", "/ptm-slots"): "STAFF",
     ("PATCH", "/ptm-slots/{slot_id}"): "STAFF",
     ("GET", "/parent-threads"): "PARENT_DESK",

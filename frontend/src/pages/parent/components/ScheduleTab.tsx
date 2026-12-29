@@ -30,7 +30,8 @@ export function ScheduleTab({ child }: { child: ParentChild }) {
               { key: "exam", header: "Exam" },
               { key: "subject", header: "Subject" },
               { key: "starts_at", header: "Date and time", className: "tabular-nums", render: (p) => day(p.starts_at, "d MMM yyyy, h:mm a") },
-              { key: "room", header: "Room", render: (p) => p.room || "—" },
+              { key: "room", header: "Hall / room", render: (p) => p.room || "—" },
+              { key: "seat_no", header: "Seat", className: "tabular-nums", render: (p) => p.seat_no || "—" },
               { key: "max_marks", header: "Max marks", className: "tabular-nums" },
             ]}
           />

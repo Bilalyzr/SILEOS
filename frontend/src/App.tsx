@@ -412,6 +412,7 @@ const ParentFees = lazyPage(() => import("@/pages/parent/ParentFees"));
 const ParentSafety = lazyPage(() => import("@/pages/parent/ParentSafety"));
 const ParentCommunication = lazyPage(() => import("@/pages/parent/ParentCommunication"));
 const ParentProfile = lazyPage(() => import("@/pages/parent/ParentProfile"));
+const ParentDesk = lazyPage(() => import("@/pages/parent-desk/ParentDesk"));
 const EditCourse = lazyPage(() =>
   import("@/pages/instructor/edit-course").then((m) => ({
     default: m.EditCourse,
@@ -1466,6 +1467,7 @@ function App() {
                         <Route path="/teacher/progress" element={<CampusRoute><RbacProtectedRoute requiredPermission="progress.mentees.view"><TeacherProgress /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/teacher/resources" element={<CampusRoute><RbacProtectedRoute requiredPermission="resources.bookings.view"><TeacherResources /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/teacher/profile" element={<CampusRoute><RbacProtectedRoute requiredPermission="staff.leave.view"><TeacherProfile /></RbacProtectedRoute></CampusRoute>} />
+                        <Route path="/guardian-desk" element={<CampusRoute><RbacProtectedRoute requiredPermission="parent.desk.view"><ParentDesk /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/student" element={<Navigate to="/student/dashboard" replace />} />
                         <Route path="/student/dashboard" element={<CampusRoute><RbacProtectedRoute requiredPermission="academics.timetable.view"><StudentDashboard /></RbacProtectedRoute></CampusRoute>} />
                         <Route path="/student/academics" element={<CampusRoute><RbacProtectedRoute requiredPermission="academics.timetable.view"><StudentAcademics /></RbacProtectedRoute></CampusRoute>} />

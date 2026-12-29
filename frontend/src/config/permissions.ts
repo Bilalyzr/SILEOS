@@ -168,6 +168,7 @@ const MODULE_PAGES: Record<CampusModule, PermissionSpec> = {
   },
   parent: {
     portal: ['view'],
+    desk: ['view'], // campus staff answering parents (/guardian-desk)
   },
   profile: {
     view: ['view', 'edit'],
@@ -213,6 +214,7 @@ const SUPERADMIN: readonly PermissionKey[] = ALL_PERMISSIONS.filter((key) => key
  *  Hostel and Transport; Campus Settings view/edit in Administration. */
 const ADMIN: readonly PermissionKey[] = (
   [
+    'parent.desk.view',
     // Admissions — full
     'admissions.applications.view', 'admissions.applications.edit', 'admissions.applications.convert',
     'admissions.programs.view', 'admissions.programs.manage',
@@ -323,6 +325,8 @@ const CAMP_TEACHER: readonly PermissionKey[] = (
     'people.members.view',
     // Self leave/profile
     'staff.leave.view', 'staff.leave.apply',
+    // Parents: messages and meeting slots
+    'parent.desk.view',
   ] as PermissionKey[]
 ).sort();
 
@@ -391,6 +395,7 @@ const HOSTEL: readonly PermissionKey[] = (
     'hostel.rollcall.view', 'hostel.rollcall.mark',
     'hostel.mess.view', 'hostel.mess.manage',
     'hostel.complaints.view', 'hostel.complaints.manage',
+    'parent.desk.view',
   ] as PermissionKey[]
 ).sort();
 
@@ -405,6 +410,7 @@ const MANAGER: readonly PermissionKey[] = (
     'transport.trips.view', 'transport.trips.manage',
     'transport.maintenance.view', 'transport.maintenance.manage',
     'transport.riderfees.badge',
+    'parent.desk.view',
   ] as PermissionKey[]
 ).sort();
 
