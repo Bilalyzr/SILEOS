@@ -77,8 +77,8 @@ export function AuthLayout({ children }: { children: ReactNode }) {
   const location = useLocation();
   const reduce = useCalmMotion();
   const path = location.pathname.replace(/\/$/, "") || "/";
-  const mode: Mode = path === "/register" ? "signup" : "signin";
-  const switchable = path === "/login" || path === "/register";
+  const mode: Mode = path === "/signup/lms" || path === "/register" ? "signup" : "signin";
+  const switchable = path === "/login/lms" || path === "/signup/lms";
   const story = STORY[mode];
 
   // Direction of travel for the panel turn
@@ -208,7 +208,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
                 {(["signin", "signup"] as Mode[]).map((m) => (
                   <Link
                     key={m}
-                    to={m === "signin" ? "/login" : "/register"}
+                    to={m === "signin" ? "/login/lms" : "/signup/lms"}
                     state={location.state}
                     replace
                     className={`ag-switch-tab${mode === m ? " is-active" : ""}`}

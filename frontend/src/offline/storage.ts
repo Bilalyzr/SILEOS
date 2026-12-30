@@ -1,3 +1,4 @@
+import { activeSession } from "@/auth-portal/product"
 import type { LabDetail } from "@/api/labs";
 export interface OfflineLesson {
   id: number;
@@ -29,7 +30,7 @@ const database = "sasha-offline-learning";
 export function ownerId(): number | null {
   try {
     return (
-      JSON.parse(localStorage.getItem("auth-storage") || "{}").state?.user
+      activeSession()?.user
         ?.id || null
     );
   } catch {

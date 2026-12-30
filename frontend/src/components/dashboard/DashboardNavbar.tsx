@@ -1,3 +1,4 @@
+import { PORTALS, activeProduct } from '@/auth-portal/product'
 /**
  * Unified dashboard top navigation. Replaces the public marketing
  * navbar (PublicHeader) on logged-in dashboard routes — those should
@@ -131,7 +132,7 @@ export const DashboardNavbar: React.FC<DashboardNavbarProps> = ({
 
   const handleLogout = () => {
     logout()
-    navigate('/login', { replace: true })
+    navigate(`/login/${PORTALS[activeProduct()].slug}`, { replace: true })
   }
 
   return (

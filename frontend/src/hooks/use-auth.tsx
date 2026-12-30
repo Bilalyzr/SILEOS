@@ -1,3 +1,4 @@
+import { loginPathFor } from '@/auth-portal/product'
 import React from 'react'
 import { useAuthStore } from '@/store/auth'
 import { getAvatarUrl } from '@/utils/media'
@@ -148,7 +149,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const canAccessRoute = React.useCallback((route: string): boolean => {
     if (!user) {
       // Public routes
-      const publicRoutes = ['/', '/courses', '/categories', '/about', '/contact', '/login', '/register']
+      const publicRoutes = ['/', '/courses', '/categories', '/about', '/contact', '/login', '/register', '/login/campus', '/login/lms', '/signup/campus', '/signup/lms']
       return publicRoutes.some(publicRoute => route.startsWith(publicRoute))
     }
 
@@ -204,7 +205,7 @@ export const withAuth = <P extends object>(
 
     if (!isAuthenticated) {
       // Redirect to login
-      window.location.href = '/login'
+      window.location.href = loginPathFor(window.location.pathname)
       return null
     }
 
@@ -230,7 +231,7 @@ export const useRequireAuth = (requiredRole?: string) => {
 
   React.useEffect(() => {
     if (!isLoading && !isAuthenticated) {
-      window.location.href = '/login'
+      window.location.href = loginPathFor(window.location.pathname)
     }
   }, [isAuthenticated, isLoading])
 

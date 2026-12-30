@@ -12,7 +12,7 @@ const renderAt = () =>
     <MemoryRouter initialEntries={["/institutions"]}>
       <Routes>
         <Route path="/institutions" element={<CampusRoute><div>campus workspace</div></CampusRoute>} />
-        <Route path="/campus/login" element={<div>campus sign in</div>} />
+        <Route path="/login/campus" element={<div>campus sign in</div>} />
         <Route path="/admin/dashboard" element={<div>lms admin dashboard</div>} />
         <Route path="/superadmin/dashboard" element={<div>lms superadmin dashboard</div>} />
       </Routes>

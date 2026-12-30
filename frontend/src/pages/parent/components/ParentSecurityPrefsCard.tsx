@@ -59,7 +59,7 @@ export function ParentSecurityPrefsCard() {
           )}
         </Loaded>
         {save.isError && <p role="alert" className="text-red-600">{errorMessage(save.error, "Could not save that choice.")}</p>}
-        <Button variant="outline" className="mt-4" onClick={() => { logout(); navigate("/login", { replace: true }); }}>Sign Out</Button>
+        <Button variant="outline" className="mt-4" onClick={() => { logout(); navigate("/login/campus", { replace: true }); }}>Sign Out</Button>
       </div>
       <ChangePasswordForm />
     </section>

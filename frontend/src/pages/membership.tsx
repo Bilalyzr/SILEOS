@@ -79,7 +79,7 @@ export default function MembershipPage() {
 
   const handleSubscribe = async (plan: MembershipPlan) => {
     if (!isAuthenticated) {
-      navigate("/login?redirect=/membership");
+      navigate("/login/lms?redirect=/membership");
       return;
     }
     setBusyPlan(plan.id);

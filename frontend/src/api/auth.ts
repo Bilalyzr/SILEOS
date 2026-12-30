@@ -1,4 +1,8 @@
 import { api } from './axios'
+import { PORTALS, activeProduct, rememberPortal, type Product } from '@/auth-portal/product'
+import { refusalFrom, usePortalState } from '@/auth-portal/portal-state'
+
+const portalPath = (product: Product, step: string) => `/auth/${PORTALS[product].slug}/${step}`
 import { User,UserProfile,InstructorProfile,LoginForm,RegisterForm } from '@/types'
 
 interface AuthResponse {
@@ -14,26 +18,26 @@ interface RefreshTokenResponse {
   refreshToken: string
 }
 
-async function establishSharedSession(refreshToken: string): Promise<void> {
-  // Best-effort only: the backend also seeds the shared-domain cookie
-  // directly on /auth/login, so a failure here (e.g. a 429 from the rate
-  // limiter) must never discard an otherwise successful login.
+/** Google sign-in answers with combined tokens: exchange them for this portal's own, or be refused. */
+async function scopeToPortal<T extends { accessToken: string; refreshToken: string }>(signedIn: T): Promise<T> {
+  const product = activeProduct()
   try {
-    await api.post('/auth/sso', { refresh_token: refreshToken })
-  } catch (error: any) {
-    console.warn(
-      'Shared-session seeding skipped:',
-      error?.response?.status ?? error?.message,
-    )
+    const scoped = await authAPI.refreshToken(signedIn.refreshToken, product)
+    rememberPortal(product)
+    return { ...signedIn, ...scoped }
+  } catch (error) {
+    const refusal = refusalFrom(error)
+    usePortalState.setState({ refusal })
+    throw refusal ? new Error(refusal.message) : error
   }
 }
 
 export const authAPI = {
   // Login user
-  login: async (credentials: LoginForm): Promise<AuthResponse> => {
-    const response = await api.post(`/auth/login`, credentials)
+  login: async (credentials: LoginForm, product: Product, institutionSlug?: string): Promise<AuthResponse> => {
+    const slug = product === 'CAMPUS_OS' && institutionSlug ? { institution_slug: institutionSlug } : {}
+    const response = await api.post(portalPath(product, 'login'), { ...credentials, ...slug })
     const data = response.data
-    await establishSharedSession(data.refresh_token)
 
     return {
       user: data.user,
@@ -60,7 +64,7 @@ export const authAPI = {
       if (data.designation) body.designation = data.designation
     }
 
-    const response = await api.post(`/auth/register`, body)
+    const response = await api.post(portalPath('SASHALMS', 'signup'), body)
     const result = response.data
 
     return {
@@ -79,11 +83,12 @@ export const authAPI = {
   // keepalive lets the request finish even when the caller immediately
   // navigates away (window.location redirects abort a normal request).
   logout: async (
-    accessToken?: string | null,
-    refreshToken?: string | null
+    accessToken: string | null | undefined,
+    refreshToken: string | null | undefined,
+    product: Product
   ): Promise<void> => {
     const base = String(api.defaults.baseURL || '/api/v1').replace(/\/$/, '')
-    await fetch(`${base}/auth/logout`, {
+    await fetch(`${base}${portalPath(product, 'logout')}`, {
       method: 'POST',
       credentials: 'include',
       keepalive: true,
@@ -91,13 +96,13 @@ export const authAPI = {
         'Content-Type': 'application/json',
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
-      body: JSON.stringify(refreshToken ? { refresh_token: refreshToken } : {}),
+      body: JSON.stringify({ refresh_token: refreshToken ?? null }),
     })
   },
 
   // Refresh access token
-  refreshToken: async (refreshToken?: string | null): Promise<RefreshTokenResponse> => {
-    const response = await api.post(`/auth/refresh`, refreshToken ? { refresh_token: refreshToken } : {})
+  refreshToken: async (refreshToken: string | null | undefined, product: Product): Promise<RefreshTokenResponse> => {
+    const response = await api.post(portalPath(product, 'refresh'), { refresh_token: refreshToken ?? null })
     const data = response.data
 
     return {
@@ -198,15 +203,14 @@ export const authAPI = {
         return { new_user: true, email: data.email, name: data.name, picture: data.picture, token: originalToken || idToken }
       }
 
-      await establishSharedSession(data.refresh_token)
 
-      return {
+      return scopeToPortal({
         user: data.user,
         profile: data.profile || {} as UserProfile,
         instructorProfile: data.instructorProfile || undefined,
         accessToken: data.access_token,
         refreshToken: data.refresh_token,
-      }
+      })
     } catch (error: any) {
       console.error('[DEBUG] /auth/google error:', error.response?.status, error.response?.data)
       throw error
@@ -242,14 +246,13 @@ export const authAPI = {
       phone: data.phone
     })
     const result = response.data.data || response.data
-    await establishSharedSession(result.refresh_token)
-    return {
+    return scopeToPortal({
       user: result.user,
       profile: result.profile || {} as UserProfile,
       instructorProfile: result.instructorProfile || undefined,
       accessToken: result.access_token,
       refreshToken: result.refresh_token,
-    }
+    })
   },
 
   // Save the mobile number for the logged-in user. Used by the one-time

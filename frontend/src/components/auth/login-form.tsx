@@ -1,3 +1,4 @@
+import { activeProduct, allowsReturnTo } from "@/auth-portal/product"
 import * as React from "react"
 import { Link, useNavigate, useLocation, useSearchParams } from "react-router-dom"
 import { useForm } from "react-hook-form"
@@ -76,11 +77,10 @@ export const LoginForm: React.FC<LoginFormProps> = ({ portal = "lms" }) => {
   // 2) the react-router "from" location (set by ProtectedRoute-style guards);
   // 3) undefined, so callers fall back to the role-based default ('/dashboard').
   const getRedirectTarget = React.useCallback((): string | undefined => {
-    const redirectParam = searchParams.get("redirect")
-    if (redirectParam && redirectParam.startsWith("/") && !redirectParam.startsWith("//")) {
-      return redirectParam
-    }
-    return (location.state as any)?.from?.pathname
+    // A return address belonging to the other product is dropped: it would bounce straight back.
+    const usable = (path?: string | null) => (path && allowsReturnTo(path, activeProduct()) ? path : undefined)
+    return usable(searchParams.get("returnUrl") || searchParams.get("redirect"))
+      ?? usable((location.state as any)?.from?.pathname)
   }, [searchParams, location.state])
 
 
@@ -105,7 +105,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ portal = "lms" }) => {
   } = useForm<LoginFormType>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: "",
+      email: searchParams.get("email") ?? "",
       password: "",
       remember: false,
     },

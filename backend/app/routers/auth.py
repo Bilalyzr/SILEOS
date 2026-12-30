@@ -139,8 +139,17 @@ async def login(
     db: Session = Depends(get_db)
 ) -> Any:
     """
-    User login endpoint (handles both /login and /login/)
-    Returns access token and refresh token
+    Deprecated combined sign-in, kept for the mobile app and health checks. The web app uses
+    /auth/campus/login and /auth/lms/login (routers/product_auth.py). Tokens carry no product.
+    """
+    return sign_in(request, http_request, response, db)
+
+
+def sign_in(request: LoginRequest, http_request: Request, response: Response, db: Session, admit=None) -> Any:
+    """
+    Verify the password and second factor, then issue tokens. `admit(user)`, when given, runs only
+    after both passed: it returns (token claims, set_session) or raises, so nothing about which
+    accounts exist is revealed to someone without the password.
     """
     # Failed sign-ins are counted per account and address (core/login_throttle.py); refuse early
     # when this address has used up its allowance. Successes and the 2FA prompt cost nothing.
@@ -244,12 +253,14 @@ async def login(
     # Signed in: forget this account's earlier mistakes from this address.
     login_throttle.clear(client_ip, request.email)
 
+    scope_claims, set_session = admit(user) if admit else ({}, _set_shared_session)
+
     # Create tokens
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
-        data={"sub": str(user.id)}, expires_delta=access_token_expires
+        data={"sub": str(user.id), **scope_claims}, expires_delta=access_token_expires
     )
-    refresh_token = create_refresh_token(data={"sub": str(user.id)})
+    refresh_token = create_refresh_token(data={"sub": str(user.id), **scope_claims})
 
     # Get user profile
     profile = db.query(UserProfile).filter(UserProfile.user_id == user.id).first()
@@ -269,7 +280,7 @@ async def login(
     # only set by the refresh/SSO flows, so a user who logged in and hopped
     # straight to a sibling subdomain (dev.sashainfinity.com ->
     # seyappaduporuldev.sashainfinity.com) had no session there.
-    _set_shared_session(response, http_request, refresh_token)
+    set_session(response, http_request, refresh_token)
 
     return {
         "access_token": access_token,
@@ -827,8 +838,9 @@ async def refresh_token(
 
         # Create new access token
         access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+        kept = {k: claims[k] for k in ("product", "role", "institution_id") if k in claims}
         access_token = create_access_token(
-            data={"sub": str(user.id)}, expires_delta=access_token_expires
+            data={"sub": str(user.id), **kept}, expires_delta=access_token_expires
         )
 
         _set_shared_session(response, request, supplied_token)

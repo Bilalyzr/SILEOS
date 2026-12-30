@@ -1,6 +1,7 @@
 import axios, { AxiosResponse, AxiosError } from 'axios'
 import toast from 'react-hot-toast'
 import { useAuthStore, isImpersonating } from '@/store/auth'
+import { loginPathFor } from '@/auth-portal/product'
 import { isOutageFailure, reportApiFailure, reportApiSuccess } from '@/pages/status/outage-store'
 import { reportMaintenance } from '@/pages/status/maintenance-store'
 
@@ -57,7 +58,7 @@ api.interceptors.request.use(
         '/templates',
 
         // Auth endpoints
-        '/auth/logout', '/auth/refresh', '/auth/me', '/auth/profile',
+        '/auth/campus/', '/auth/lms/', '/auth/logout', '/auth/refresh', '/auth/me', '/auth/profile',
         '/auth/change-password', '/auth/forgot-password', '/auth/reset-password',
         '/auth/verify-email', '/auth/resend-verification', '/auth/check-email',
         '/auth/roles', '/auth/instructor-profile',
@@ -347,6 +348,7 @@ api.interceptors.response.use(
     // Only attempt token refresh for non-auth endpoints
     // Skip token refresh for auth endpoints to prevent infinite loops
     const isAuthEndpoint = originalRequest.url?.includes('/auth/login') ||
+      /\/auth\/(campus|lms)\/(login|refresh|signup|logout)/.test(originalRequest.url || '') ||
       originalRequest.url?.includes('/auth/refresh') ||
       originalRequest.url?.includes('/auth/register') ||
       originalRequest.url?.includes('/auth/google')
@@ -365,7 +367,7 @@ api.interceptors.response.use(
     // to the console as a "Production API Error" on every page load.
     const isSilentRefreshProbe =
       error.response?.status === 401 &&
-      originalRequest?.url?.includes('/auth/refresh')
+      /\/auth\/(campus|lms)?\/?refresh/.test(originalRequest?.url || '')
 
     // GET /memberships/me answers 404 "No membership" for accounts without
     // one; fetchMyMembership maps it to null (the card's empty state). That
@@ -446,8 +448,8 @@ api.interceptors.response.use(
         useAuthStore.getState().logout()
 
         // Redirect to login page
-        if (window.location.pathname !== '/login') {
-          window.location.href = '/login'
+        if (!window.location.pathname.startsWith('/login')) {
+          window.location.href = loginPathFor(window.location.pathname, window.location.pathname + window.location.search)
         }
 
         return Promise.reject(refreshError)

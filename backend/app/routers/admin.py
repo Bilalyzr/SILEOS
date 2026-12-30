@@ -50,6 +50,7 @@ from app.services import invoice_service
 from app.services import refund_service
 from app.services.invoice_pdf import ensure_invoice_pdf, render_invoice_pdf
 from app.services.auth_service import AuthService
+from app.services import product_scope
 from app.services.user_service import UserService
 from app.services.course_service import CourseService
 from app.routers import memberships
@@ -4334,8 +4335,8 @@ async def start_impersonation(
         )
 
     token = create_impersonation_token(
-        target_user_id=target.id,
-        admin_id=current_user.id,
+        target_user_id=target.id, admin_id=current_user.id,
+        extra=product_scope.impersonation_claims(target, current_user),
     )
 
     logger.info(
@@ -4393,6 +4394,7 @@ async def impersonate_company(
         "sub": str(owner.id),
         "type": "impersonation_access",
         "impersonated_by": current_user.id,
+        **product_scope.impersonation_claims(owner, current_user),
     }
     access_token = create_access_token(
         data=token_data,
@@ -4453,6 +4455,7 @@ async def impersonate_spoc(
         "sub": str(spoc.id),
         "type": "impersonation_access",
         "impersonated_by": current_user.id,
+        **product_scope.impersonation_claims(spoc, current_user),
     }
     access_token = create_access_token(
         data=token_data,
@@ -4517,6 +4520,7 @@ async def impersonate_student(
         "sub": str(student.id),
         "type": "impersonation_access",
         "impersonated_by": current_user.id,
+        **product_scope.impersonation_claims(student, current_user),
     }
     access_token = create_access_token(
         data=token_data,

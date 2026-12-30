@@ -17,7 +17,7 @@ export function ChangePasswordForm() {
   const [again, setAgain] = useState("");
   const change = useMutation({
     mutationFn: () => authAPI.changePassword({ currentPassword: current, newPassword: next }),
-    onSuccess: () => { logout(); navigate("/login", { replace: true }); },
+    onSuccess: () => { logout(); navigate("/login/campus", { replace: true }); },
   });
   const mismatch = !!again && next !== again;
   const submit = (e: FormEvent) => { e.preventDefault(); if (next === again) change.mutate(); };

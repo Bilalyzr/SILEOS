@@ -225,6 +225,7 @@ from .operations import ServiceHeartbeat, CourseTransfer  # noqa: F401
 
 from .exam_paper import ExamPriceSlab, ExamPaper  # noqa: F401
 from .learning_release import LabInvestigationAttempt, OfflineSyncReceipt  # noqa: F401
+from .product_membership import ProductMembership  # noqa: F401
 from .institution import (
     Institution,
     InstitutionMember,

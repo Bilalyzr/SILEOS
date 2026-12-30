@@ -37,7 +37,7 @@ def is_login_path(path: str) -> bool:
     with endswith('/auth/login') covers all of those (and nothing else:
     '/auth/logout' or '/auth/loginx' do not end in '/auth/login').
     """
-    return (path.rstrip("/").endswith("/auth/login")
+    return (path.rstrip("/").endswith(("/auth/login", "/auth/campus/login", "/auth/lms/login"))
             or path.rstrip("/").endswith("/auth/check-email"))
 
 
@@ -444,6 +444,10 @@ class IPWhitelistMiddleware(BaseHTTPMiddleware):
             "/health",
             "/auth/login",
             "/auth/register",
+            "/auth/campus/login",
+            "/auth/campus/signup",
+            "/auth/lms/login",
+            "/auth/lms/signup",
             "/auth/verify-email",
             "/auth/forgot-password",
             "/auth/reset-password",

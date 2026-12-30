@@ -24,7 +24,7 @@ window.matchMedia = ((q: string) => ({
 
 function Switch() {
   const go = useNavigate();
-  return <button onClick={() => go("/register")}>to-register</button>;
+  return <button onClick={() => go("/signup/lms")}>to-register</button>;
 }
 
 describe("auth layout canvas", () => {
@@ -32,10 +32,10 @@ describe("auth layout canvas", () => {
     mounts.mockClear();
     // Same shape as App.tsx: one Route per page, each wrapping its own AuthLayout.
     render(
-      <MemoryRouter initialEntries={["/login"]}>
+      <MemoryRouter initialEntries={["/login/lms"]}>
         <Routes>
-          <Route path="/login" element={<AuthLayout><Switch /></AuthLayout>} />
-          <Route path="/register" element={<AuthLayout><div>register page</div></AuthLayout>} />
+          <Route path="/login/lms" element={<AuthLayout><Switch /></AuthLayout>} />
+          <Route path="/signup/lms" element={<AuthLayout><div>register page</div></AuthLayout>} />
         </Routes>
       </MemoryRouter>,
     );

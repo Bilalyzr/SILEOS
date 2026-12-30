@@ -41,7 +41,7 @@ export function RbacProtectedRoute({
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/campus/login" state={{ from: location }} replace />;
+    return <Navigate to={`/login/campus?returnUrl=${encodeURIComponent(location.pathname + location.search)}`} state={{ from: location }} replace />;
   }
 
   // Only the seven Campus accounts enter Campus workspaces. A signed-in LMS

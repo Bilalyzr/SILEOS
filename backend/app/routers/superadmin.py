@@ -43,6 +43,7 @@ from app.models.enrollment import Enrollment, LessonProgress, StudentCourseActiv
 from app.models.certificate import IssuedCertificate
 from app.models.payment import Order, OrderItem, OrderStatus
 from app.models.page_view import PageView
+from app.services import product_scope
 from app.services.auth_service import AuthService
 
 logger = logging.getLogger(__name__)
@@ -129,7 +130,8 @@ async def superadmin_impersonate(
     db.refresh(log_row)
 
     token = create_impersonation_token(
-        target_user_id=target.id, admin_id=current_user.id
+        target_user_id=target.id, admin_id=current_user.id,
+        extra=product_scope.impersonation_claims(target, current_user),
     )
 
     return {

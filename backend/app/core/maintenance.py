@@ -21,6 +21,7 @@ CACHE_SECONDS = 5  # each worker notices a toggle within this
 TOUCH_SECONDS = 60
 OPEN_PREFIXES = (
     "/api/health", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/me", "/api/v1/auth/logout", "/api/v1/auth/2fa",
+    *(f"/api/v1/auth/{product}/{step}" for product in ("campus", "lms") for step in ("login", "refresh", "logout")),
     "/api/v1/auth/session", "/api/v1/superadmin", "/api/v1/administration", "/api/v1/internal/", "/api/v1/admin/impersonate/end",
 )
 _cache = {"at": 0.0, "state": None}

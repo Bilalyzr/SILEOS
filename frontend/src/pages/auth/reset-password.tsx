@@ -25,7 +25,7 @@ export const ResetPasswordPage = () => {
 
   const token = searchParams.get('token')
   // Campus setup links come back to the Campus sign-in. Only that one destination is honoured.
-  const signIn = searchParams.get('next') === 'campus' ? '/campus/login' : '/login'
+  const signIn = searchParams.get('next') === 'campus' ? '/login/campus' : '/login'
 
   const {
     register,

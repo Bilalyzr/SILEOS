@@ -57,7 +57,7 @@ export function ModelPurchaseCard({ modelId, onUnlocked }: { modelId: number; on
 
   async function buy() {
     if (!isAuthenticated) {
-      navigate(`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`)
+      navigate(`/login/lms?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`)
       return
     }
     setBusy(true)

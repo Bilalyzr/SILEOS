@@ -4,6 +4,7 @@ from typing import Any, Dict, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app.core.database import get_db
+from app.services import product_scope
 from app.services.auth_service import AuthService
 from app.services import campus_csv, campus_export
 from app.services import institution_service as svc
@@ -327,7 +328,10 @@ def campus_impersonate(
     db.add(log_row)
     svc.save(db)
 
-    token = create_impersonation_token(target_user_id=target.id, admin_id=user.id)
+    token = create_impersonation_token(
+        target_user_id=target.id, admin_id=user.id,
+        extra=product_scope.impersonation_claims(target, user),
+    )
     return {
         "access_token": token,
         "token_type": "bearer",

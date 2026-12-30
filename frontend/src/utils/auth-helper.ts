@@ -1,19 +1,7 @@
-/**
- * Get authentication token from localStorage
- * Used by admin pages and other components that need direct token access
- */
-export const getAuthToken = (): string => {
-  const authStorage = localStorage.getItem('auth-storage')
-  if (authStorage) {
-    try {
-      const { state } = JSON.parse(authStorage)
-      return state?.accessToken || ''
-    } catch {
-      return ''
-    }
-  }
-  return ''
-}
+import { activeSession } from '@/auth-portal/product'
+
+/** The active product's access token, for code that needs it directly. */
+export const getAuthToken = (): string => activeSession()?.accessToken || ''
 
 /**
  * Get authorization headers for API requests

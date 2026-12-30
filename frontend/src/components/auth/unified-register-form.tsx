@@ -106,7 +106,7 @@ export const UnifiedRegisterForm = () => {
 
       // Redirect to login after 3 seconds
       setTimeout(() => {
-        navigate('/login')
+        navigate('/login/lms')
       }, 3000)
 
     } catch (error: any) {
@@ -170,7 +170,7 @@ export const UnifiedRegisterForm = () => {
 
       // Redirect to login after delay
       setTimeout(() => {
-        navigate('/login', { state: { message: 'Account created successfully! Please sign in.' } })
+        navigate('/login/lms', { state: { message: 'Account created successfully! Please sign in.' } })
       }, 3000)
     } catch (err: any) {
       console.error('Complete Google auth error:', err)

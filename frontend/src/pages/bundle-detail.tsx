@@ -92,7 +92,7 @@ export default function BundleDetailPage() {
     if (!bundle) return;
     if (!isAuthenticated) {
       navigate(
-        `/login?redirect=${encodeURIComponent(`/bundles/${bundle.slug}`)}`,
+        `/login/lms?redirect=${encodeURIComponent(`/bundles/${bundle.slug}`)}`,
       );
       return;
     }

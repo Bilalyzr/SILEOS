@@ -35,6 +35,7 @@ from app.core.security_middleware import (
     RequestContextMiddleware,
     log_security_event
 )
+from app.routers import product_auth
 from app.routers import auth, courses, lessons, users, payments, payments_proxy, certificates, admin, dashboard, uploads, wishlist, instructor_reviews, quizzes, assignments, orders, blog, coupons, video, video_streaming, embed, youtube_embed, checkout, categories, tags, instructors, memberships, bundles, payouts
 from app.routers import player, progress as progress_router, bunny, analytics, internships
 from app.routers import lab_studio
@@ -1375,6 +1376,8 @@ async def internal_error_handler(request: Request, exc):
 
 # Include Routers with /api/v1 prefix
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
+app.include_router(product_auth.campus, prefix="/api/v1/auth/campus", tags=["Campus OS sign-in"])
+app.include_router(product_auth.lms, prefix="/api/v1/auth/lms", tags=["SashaLMS sign-in"])
 app.include_router(notifications_router.router, prefix="/api/v1/notifications", tags=["Notifications"])
 app.include_router(course_type_capabilities.router, prefix="/api/v1", tags=["Course Types"])
 app.include_router(courses.router, prefix="/api/v1/courses", tags=["Courses"])

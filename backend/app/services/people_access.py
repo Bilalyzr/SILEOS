@@ -11,6 +11,7 @@ from app.models.campus_subscription import GovCampusRolePermission
 from app.models.institution import Institution, InstitutionInvite, InstitutionMember
 from app.models.user import User
 from app.schemas.institution import CampAccountCreate, InviteCreate
+from app.services import campus_invites
 from app.services import governance, institution_service as institution_svc, subscription
 from app.services.governance_audit import record_audit_event
 
@@ -221,10 +222,11 @@ def _pending(db, invite_id) -> InstitutionInvite:
 
 
 def resend_invitation(db, actor, invite_id):
-    """Invitations are answered in the invitee's account inbox (no email is sent), so resending restarts the 7 days."""
+    """Restarts the 7 days and emails the activation link again."""
     row = _pending(db, invite_id)
     row.expires_at = datetime.now(timezone.utc) + timedelta(days=7)
     institution_svc.audit(db, row.institution_id, actor, "invitation.resent", row.email)
+    campus_invites.queue_email(db, row)
     db.commit()
     return {"id": row.id, "expiresAt": governance.iso(row.expires_at)}
 

@@ -172,7 +172,7 @@ describe("ModelPurchaseCard", () => {
     useAuthStore.setState({ isAuthenticated: false, user: null });
     renderCard();
     fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
-    expect(navigate).toHaveBeenCalledWith(expect.stringContaining("/login?redirect="));
+    expect(navigate).toHaveBeenCalledWith(expect.stringContaining("/login/lms?redirect="));
     expect(threeD.offer).not.toHaveBeenCalled();
     expect(threeD.createOrder).not.toHaveBeenCalled();
   });

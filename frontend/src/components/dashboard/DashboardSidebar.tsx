@@ -1,3 +1,4 @@
+import { PORTALS, activeProduct } from '@/auth-portal/product'
 /**
  * Unified light side rail used across all role dashboards.
  *
@@ -262,7 +263,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
 
   const handleLogout = () => {
     logout()
-    navigate('/login', { replace: true })
+    navigate(`/login/${PORTALS[activeProduct()].slug}`, { replace: true })
   }
 
   return (

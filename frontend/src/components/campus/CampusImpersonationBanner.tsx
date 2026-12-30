@@ -52,7 +52,7 @@ export function CampusImpersonationBanner() {
         navigate("/institutions");
       } else {
         toast.error("No session to restore — please sign in again");
-        navigate("/campus/login");
+        navigate("/login/campus");
       }
     } finally {
       setExiting(false);

@@ -15,6 +15,8 @@ from app.models.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 optional_oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
+from app.services import product_scope
+
 
 class AuthService:
     """Authentication service class"""
@@ -100,6 +102,13 @@ class AuthService:
         if user is None or not user.is_active:
             raise credentials_exception
 
+        if request is not None and product_scope.out_of_scope(payload, request.url.path):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"code": "WRONG_PRODUCT_SCOPE", "message": "This sign-in is for the other SILEOS product."},
+            )
+        user._product = payload.get("product")
+
         if request is not None:
             request.state.actor_role = user.role
             user._request_state = request.state
@@ -122,7 +131,8 @@ class AuthService:
     @staticmethod
     def get_optional_current_user(
         token: Optional[str] = Depends(optional_oauth2_scheme),
-        db: Session = Depends(get_db)
+        db: Session = Depends(get_db),
+        request: Request = None,
     ) -> Optional[User]:
         """
         Get current user if authenticated, None otherwise (for optional auth)
@@ -143,6 +153,10 @@ class AuthService:
 
             # Global logout (see get_current_user).
             if is_session_revoked(payload):
+                return None
+
+            # The other product's token is a visitor here, not an error.
+            if request is not None and product_scope.out_of_scope(payload, request.url.path):
                 return None
 
             user = db.query(User).filter(User.id == int(user_id)).first()

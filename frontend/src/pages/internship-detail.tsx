@@ -56,7 +56,7 @@ export const InternshipDetailPage: React.FC = () => {
   const handleEnroll = async () => {
     if (!internship) return;
     if (!isAuthenticated) {
-      navigate(`/login?redirect=${encodeURIComponent(`/internships/${slug}`)}`);
+      navigate(`/login/lms?redirect=${encodeURIComponent(`/internships/${slug}`)}`);
       return;
     }
     try {

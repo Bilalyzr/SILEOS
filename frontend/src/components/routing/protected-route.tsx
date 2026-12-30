@@ -3,6 +3,7 @@ import { Navigate, useLocation } from "react-router-dom"
 import { useAuth, useAuthContext } from "@/hooks/use-auth"
 import { roleHomePath, isNonStudentRole } from "@/utils/role-routing"
 import { isCampOnlyRole } from "@/utils/camp-roles"
+import { loginPathFor } from "@/auth-portal/product"
 import { InfinityTrace } from "@/components/loading/InfinityTrace"
 
 interface ProtectedRouteProps {
@@ -43,7 +44,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   if (!isAuthenticated) {
     return (
       <Navigate
-        to="/login"
+        to={loginPathFor(location.pathname, location.pathname + location.search)}
         state={{ from: location }}
         replace
       />

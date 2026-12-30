@@ -121,7 +121,7 @@ describe("RbacProtectedRoute + PermissionGate", () => {
               </RbacProtectedRoute>
             }
           />
-          <Route path="/campus/login" element={<div>campus sign in</div>} />
+          <Route path="/login/campus" element={<div>campus sign in</div>} />
           <Route path="*" element={<div>home</div>} />
         </Routes>
       </MemoryRouter>,

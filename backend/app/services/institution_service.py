@@ -369,6 +369,9 @@ def invite(db, institution_id, user, data, commit=True):
     row.role, row.department, row.status = data.role, data.department, "pending"
     row.expires_at = datetime.now(timezone.utc) + timedelta(days=7)
     audit(db, institution_id, user, "member.invited", f"{email} · {data.role}")
+    from app.services.campus_invites import queue_email
+
+    queue_email(db, row)
     if commit:
         save(db)
     else:

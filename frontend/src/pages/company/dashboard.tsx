@@ -132,7 +132,7 @@ export function CompanyDashboardPage() {
 
   const handleLogout = () => {
     logout();
-    navigate("/login", { replace: true });
+    navigate("/login/lms", { replace: true });
   };
 
   const companyName = company?.name || "Loading…";

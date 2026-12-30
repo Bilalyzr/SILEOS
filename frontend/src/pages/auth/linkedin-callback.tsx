@@ -1,3 +1,4 @@
+import { PORTALS, setActiveProduct } from '@/auth-portal/product'
 import { useEffect } from 'react'
 
 export const LinkedInCallbackPage = () => {
@@ -8,12 +9,12 @@ export const LinkedInCallbackPage = () => {
     const storedState = localStorage.getItem('linkedin_state')
 
     if (!code) {
-      window.location.href = '/login?error=linkedin_failed'
+      window.location.href = '/login/lms?error=linkedin_failed'
       return
     }
 
     if (state !== storedState) {
-      window.location.href = '/login?error=invalid_state'
+      window.location.href = '/login/lms?error=invalid_state'
       return
     }
 
@@ -26,19 +27,20 @@ export const LinkedInCallbackPage = () => {
     .then(res => res.json())
     .then(data => {
       if (data.access_token) {
-        const existing = JSON.parse(localStorage.getItem('auth-storage') || '{"state":{}}')
+        const existing = JSON.parse(localStorage.getItem(PORTALS.SASHALMS.storageKey) || '{"state":{}}')
         existing.state.accessToken = data.access_token
-        existing.state.refreshToken = null
+        existing.state.refreshToken = data.refresh_token || null
         existing.state.isAuthenticated = true
         existing.state.user = data.user || null
-        localStorage.setItem('auth-storage', JSON.stringify(existing))
+        localStorage.setItem(PORTALS.SASHALMS.storageKey, JSON.stringify(existing))
+        setActiveProduct('SASHALMS')
         window.location.href = '/dashboard'
       } else {
-        window.location.href = '/login?error=linkedin_failed'
+        window.location.href = '/login/lms?error=linkedin_failed'
       }
     })
     .catch(() => {
-      window.location.href = '/login?error=linkedin_failed'
+      window.location.href = '/login/lms?error=linkedin_failed'
     })
   }, [])
 

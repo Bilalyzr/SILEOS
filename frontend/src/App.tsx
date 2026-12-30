@@ -1,3 +1,4 @@
+import { ProductSessionSync } from "@/auth-portal/ProductSessionSync";
 import { lazyPage } from "@/components/routing/lazy-page";
 import { PermissionSync } from "@/auth/rbac/PermissionSync";
 import { StudentLiveProvider } from '@/components/live/StudentLiveClasses';
@@ -137,7 +138,11 @@ const InstructorPayoutsPage = lazyPage(() => import("@/pages/instructor/payouts"
 const AdminPayoutsPage = lazyPage(() => import("@/pages/admin/payouts"));
 const AdminAiProvidersPage = lazyPage(() => import("@/pages/admin/ai-providers"));
 const CampusForInstitutionsPage = lazyPage(() => import("@/pages/campus-for-institutions"));
-const CampusLoginPage = lazyPage(() => import("@/pages/campus-login"));
+const CampusLoginPage = lazyPage(() => import("@/pages/auth/portal/CampusLoginPage"));
+const CampusSignupPage = lazyPage(() => import("@/pages/auth/portal/CampusSignupPage"));
+const LmsLoginPage = lazyPage(() => import("@/pages/auth/portal/LmsLoginPage"));
+const LmsSignupPage = lazyPage(() => import("@/pages/auth/portal/LmsSignupPage"));
+const SileosAuthGateway = lazyPage(() => import("@/pages/auth/portal/SileosAuthGateway"));
 const HelpPage = lazyPage(() => import("@/pages/help"));
 const AccessibilityPage = lazyPage(() => import("@/pages/accessibility"));
 const LabWorkspace = lazyPage(() => import("@/pages/lab-workspace"));
@@ -206,12 +211,6 @@ const CourseDetailPage = lazyPage(() =>
 );
 const CategoriesPage = lazyPage(() =>
   import("@/pages/categories").then((m) => ({ default: m.CategoriesPage })),
-);
-const LoginPage = lazyPage(() =>
-  import("@/pages/auth/login").then((m) => ({ default: m.LoginPage })),
-);
-const RegisterPage = lazyPage(() =>
-  import("@/pages/auth/register").then((m) => ({ default: m.RegisterPage })),
 );
 const VerifyEmailPage = lazyPage(() =>
   import("@/pages/auth/verify-email").then((m) => ({
@@ -844,6 +843,7 @@ function App() {
       <AppErrorBoundary>
         <OutageGate healthEndpoint="/health">
         <Router>
+          <ProductSessionSync onSwitch={() => queryClient.clear()}>
           <AuthProvider>
             <StudentLiveProvider><CartProvider>
               <ConfirmProvider>
@@ -920,8 +920,11 @@ function App() {
                           path="/auth/linkedin/callback"
                           element={<LinkedInCallbackPage />}
                         />
+                        <Route path="/login" element={<SileosAuthGateway />} />
+                        <Route path="/campus/login" element={<Navigate to="/login/campus" replace />} />
+                        <Route path="/register" element={<Navigate to="/signup/lms" replace />} />
                         <Route
-                          path="/campus/login"
+                          path="/login/campus"
                           element={
                             <AuthLayout>
                               <CampusLoginPage />
@@ -929,18 +932,34 @@ function App() {
                           }
                         />
                         <Route
-                          path="/login"
+                          path="/login/campus/:slug"
                           element={
                             <AuthLayout>
-                              <LoginPage />
+                              <CampusLoginPage />
                             </AuthLayout>
                           }
                         />
                         <Route
-                          path="/register"
+                          path="/signup/campus"
                           element={
                             <AuthLayout>
-                              <RegisterPage />
+                              <CampusSignupPage />
+                            </AuthLayout>
+                          }
+                        />
+                        <Route
+                          path="/login/lms"
+                          element={
+                            <AuthLayout>
+                              <LmsLoginPage />
+                            </AuthLayout>
+                          }
+                        />
+                        <Route
+                          path="/signup/lms"
+                          element={
+                            <AuthLayout>
+                              <LmsSignupPage />
                             </AuthLayout>
                           }
                         />
@@ -2898,6 +2917,7 @@ function App() {
               </ConfirmProvider>
             </CartProvider></StudentLiveProvider>
           </AuthProvider>
+          </ProductSessionSync>
         </Router>
         </OutageGate>
       </AppErrorBoundary>

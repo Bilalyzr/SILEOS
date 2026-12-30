@@ -3,6 +3,9 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { User, UserProfile, InstructorProfile, LoginForm, RegisterForm } from '@/types'
 import { authAPI } from '@/api/auth'
+import { activeProduct, rememberPortal } from '@/auth-portal/product'
+import { productStorage } from '@/auth-portal/product-storage'
+import { refusalFrom, usePortalState } from '@/auth-portal/portal-state'
 
 // sessionStorage keys used to stash the admin's original tokens while a
 // "View as Instructor" impersonation session is active. Scoped per-tab so
@@ -121,7 +124,10 @@ export const useAuthStore = create<AuthState>()(
         try {
           set({ isLoading: true, error: null })
 
-          const response = await authAPI.login(credentials)
+          const product = activeProduct()
+          usePortalState.setState({ refusal: null })
+          const response = await authAPI.login(credentials, product, usePortalState.getState().institutionSlug)
+          rememberPortal(product)
 
           set({
             user: response.user,
@@ -134,7 +140,9 @@ export const useAuthStore = create<AuthState>()(
           })
         } catch (error: any) {
           // Extract error message from axios response
-          const errorMessage = error.response?.data?.detail || error.message || 'Login failed'
+          const refusal = refusalFrom(error)
+          usePortalState.setState({ refusal })
+          const errorMessage = refusal?.message || error.response?.data?.detail || error.message || 'Login failed'
           set({
             error: errorMessage,
             isLoading: false,
@@ -193,7 +201,9 @@ export const useAuthStore = create<AuthState>()(
             isLoading: false,
           })
         } catch (error: any) {
-          const errorMessage = error.response?.data?.detail || error.message || 'Google sign-in failed'
+          const refusal = refusalFrom(error)
+          usePortalState.setState({ refusal })
+          const errorMessage = refusal?.message || error.response?.data?.detail || error.message || 'Google sign-in failed'
           set({
             error: errorMessage,
             isLoading: false,
@@ -211,14 +221,14 @@ export const useAuthStore = create<AuthState>()(
           // server also clears the HttpOnly refresh cookie, which is what
           // silently restored the session on the next page load.
           const { accessToken, refreshToken } = get()
-          authAPI.logout(accessToken, refreshToken).catch(console.error)
+          authAPI.logout(accessToken, refreshToken, activeProduct()).catch(console.error)
         } catch (error) {
           console.error('Logout API error:', error)
         }
         // Drop the readable shared-session marker right away so the next
         // page load skips the cookie-restore probe even if the request
         // above never reaches the server (offline, tab closed).
-        if (typeof document !== 'undefined') {
+        if (typeof document !== 'undefined' && activeProduct() === 'SASHALMS') {
           const expire = 'sf_ss=; Max-Age=0; path=/'
           document.cookie = expire
           if (location.hostname.endsWith('sashainfinity.com')) {
@@ -245,7 +255,7 @@ export const useAuthStore = create<AuthState>()(
         refreshInFlight = (async () => {
           try {
             const { refreshToken } = get()
-            const response = await authAPI.refreshToken(refreshToken)
+            const response = await authAPI.refreshToken(refreshToken, activeProduct())
 
             set({
               accessToken: response.accessToken,
@@ -822,6 +832,7 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: 'auth-storage',
+      storage: productStorage,
       partialize: (state) => ({
         user: state.user,
         profile: state.profile,

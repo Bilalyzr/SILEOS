@@ -428,6 +428,17 @@ cd backend && pytest -q                                       # run tests on the
 
 ## 10. Changelog
 
+- 2026-12-30: Two sign-ins, Campus OS and SashaLMS (deployed; rollback: git bbe9ec6, images
+  sileos-rollback-{frontend,backend}:bbe9ec6). SILEOS only;
+  sashainfinity.com is a separate app and untouched.
+  - UI: /login is a chooser; /login/campus[/:slug], /signup/campus (invitation link only),
+    /login/lms, /signup/lms. /campus/login and /register redirect.
+  - API: /api/v1/auth/{campus,lms}/{login,signup,refresh,logout}. Table product_memberships
+    (alembic 0067; backfill: python -m scripts.backfill_product_memberships). Accounts without a
+    row are resolved from role and institution membership (services/product_scope.py).
+  - Scoped tokens are refused on the other product's API paths (same file). Tokens without a
+    product, and the old /auth/login used by the mobile app, behave as before.
+  - Browser sessions: sileos_campus_auth and sileos_lms_auth (frontend/src/auth-portal/).
 - 2026-12-30: Visual polish spreadsheet applied (frontend deploy; rollback: git b9c9ece,
   image sileos-rollback-frontend:b9c9ece): 256px campus
   sidebar, 64px top bar, 24px page titles, 126px KPI cards. The site theme overrides these, so

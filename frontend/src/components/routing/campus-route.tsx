@@ -32,7 +32,7 @@ export const CampusRoute: React.FC<{ children: React.ReactNode }> = ({ children 
     return <InfinityTrace label="Checking your session" fullscreen />
   }
   if (!isAuthenticated) {
-    return <Navigate to="/campus/login" state={{ from: location }} replace />
+    return <Navigate to={`/login/campus?returnUrl=${encodeURIComponent(location.pathname + location.search)}`} state={{ from: location }} replace />
   }
   // Campus is for Campus accounts only (roles doc §8.3, decision R6).
   // Everyone else goes to their own home, LMS or otherwise.

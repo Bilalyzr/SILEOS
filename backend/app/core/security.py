@@ -48,14 +48,14 @@ def _get_revocation_redis():
         )
     return _revocation_redis
 
-def revoke_all_user_sessions(user_id: int) -> None:
+def revoke_all_user_sessions(user_id: int, product: Optional[str] = None) -> None:
     """Reject every token issued to `user_id` BEFORE now. Logout then takes
     effect instantly on every origin (sibling-subdomain sessions live in
     per-origin localStorage that a logout on one origin cannot clear) and
     every device, not just the client that called /auth/logout."""
     try:
         _get_revocation_redis().setex(
-            f"user_sessions_revoked:{user_id}",
+            f"user_sessions_revoked:{user_id}" + (f":{product}" if product else ""),
             REFRESH_TOKEN_EXPIRE_DAYS * 86400,
             str(int(datetime.utcnow().timestamp())),
         )
@@ -68,11 +68,13 @@ def is_session_revoked(payload: dict) -> bool:
     if not iat:
         return False  # tokens minted before this feature age out naturally
     try:
-        ts = _get_revocation_redis().get(f"user_sessions_revoked:{payload.get('sub')}")
+        key = f"user_sessions_revoked:{payload.get('sub')}"
+        keys = [key, f"{key}:{payload['product']}"] if payload.get("product") else [key]
+        stamps = [v for v in (_get_revocation_redis().get(k) for k in keys) if v]
         # >= (not >): a token minted in the SAME second as the logout must
         # die too — login→logout→refresh within one second otherwise slips
         # through the race window.
-        return bool(ts and int(ts) >= int(iat))
+        return any(int(ts) >= int(iat) for ts in stamps)
     except Exception:
         return False
 
@@ -199,7 +201,7 @@ def verify_token(
     return payload
 
 
-def create_impersonation_token(target_user_id: int, admin_id: int) -> str:
+def create_impersonation_token(target_user_id: int, admin_id: int, extra: Optional[dict] = None) -> str:
     """
     Mint a short-lived impersonation access token. `sub` is the TARGET
     instructor id (so downstream code treats the request as that user);
@@ -212,6 +214,7 @@ def create_impersonation_token(target_user_id: int, admin_id: int) -> str:
         "sub": str(target_user_id),
         "type": "impersonation_access",
         "impersonated_by": admin_id,
+        **(extra or {}),
         "exp": expire,
         # iat lets logout / password change / global revoke kill it too.
         "iat": int(datetime.utcnow().timestamp()),

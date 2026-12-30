@@ -1,3 +1,4 @@
+import { PORTALS, activeProduct } from '@/auth-portal/product'
 import * as React from "react"
 import { Link,useNavigate,useLocation } from "react-router-dom"
 import {
@@ -49,7 +50,7 @@ export const Header: React.FC = () => {
 
   const handleLogout = () => {
     logout()
-    navigate('/login')
+    navigate(`/login/${PORTALS[activeProduct()].slug}`)
   }
 
   return (

@@ -25,7 +25,7 @@ export function ProfileTab({ iid }: { iid: number }) {
         <ContactForm iid={iid} p={p} />
         <div className="space-y-4"><NotificationsCard iid={iid} p={p} /><PasswordCard /></div>
       </div>
-      <Button type="button" variant="outline" onClick={() => { logout(); navigate("/campus/login", { replace: true }); }}><LogOut size={14} aria-hidden="true" /> Sign out</Button>
+      <Button type="button" variant="outline" onClick={() => { logout(); navigate("/login/campus", { replace: true }); }}><LogOut size={14} aria-hidden="true" /> Sign out</Button>
     </div>
   );
 }
