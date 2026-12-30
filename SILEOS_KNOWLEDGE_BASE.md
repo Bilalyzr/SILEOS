@@ -17,7 +17,12 @@ SILEOS is a learning management system with several product areas on one codebas
 - **Content:** Tamil-language category pages (Meiporul, Seyappaduporul, Utporul), blog, content libraries, Hall of Fame.
 - **Admin and superadmin tools:** course studio, certificate designer, analytics, AI layer, gradebook.
 
-Roles: Student, Instructor, Admin, Company, CompanyManager, plus superadmin.
+LMS roles: Student, Instructor, Admin, SPOC, Company, CompanyManager, plus superadmin. Campus OS roles:
+`camp_superadmin`, `camp_admin`, `camp_manager`, `camp_teacher`, `camp_student`, `camp_parent`,
+`camp_finance`, `camp_warden`, `camp_transport`.
+
+Two sign-in products share this codebase: **Campus OS** and **SashaLMS** (section 4.7). "SashaLMS" here
+means the learning side of SILEOS. sashainfinity.com is a separate app with its own database.
 
 ### Technology stack
 
@@ -89,7 +94,8 @@ sileos-dev/                     project root (this folder)
 │   ├── src/
 │   │   ├── App.tsx             route table
 │   │   ├── pages/              route-level components (admin/, instructor/, student/, company/, superadmin/, parent/, spoc/ …)
-│   │   ├── components/         feature folders: auth/gateway, sympho, labs, campus, ui, layout …
+│   │   ├── components/         feature folders: auth/gateway, analytics, dashboard, sympho, labs, campus, ui …
+│   │   ├── auth-portal/        which product a page belongs to, and each product's saved session
 │   │   ├── api/                one module per backend area, plus axios.ts
 │   │   ├── store/              Zustand stores (auth, cart, course, quiz)
 │   │   ├── hooks/ utils/ lib/ types/ config/ styles/
@@ -121,6 +127,7 @@ sileos-dev/                     project root (this folder)
 | `redis.py`, `redis_full.py` | Redis client. Redis stores sessions, revocations and rate-limit counters. |
 | `security.py`, `auth_security.py` | Password hashing, JWT creation and validation, lockout rules. |
 | `security_middleware.py` | Rate limiting, IP allow-list, request logging, security headers. |
+| `login_throttle.py` | Counts failed sign-ins per account and address. Covers both sign-in products and campus signup. |
 | `totp.py` | RFC 6238 TOTP helpers (`pyotp`). Enforcement lives in `routers/auth.py`. |
 | `cors.py`, `cache_headers.py` | CORS policy and cache-control headers. |
 | `secure_upload.py`, `csv_safety.py`, `input_validation.py` | Upload checks, CSV formula-injection protection, input sanitising. |
@@ -133,7 +140,7 @@ Each module is one feature area and is mounted in `main.py`, normally under `/ap
 
 | Group | Modules |
 |---|---|
-| Identity | `auth`, `users`, `admin`, `superadmin`, `platform_tenants` |
+| Identity | `auth`, `product_auth` (`/auth/campus/*`, `/auth/lms/*`), `users`, `admin`, `superadmin`, `platform_tenants` |
 | Learning | `courses`, `lessons`, `quizzes`, `assignments`, `progress`, `certificates`, `certificate_designer`, `gradebook`, `mastery`, `learning_planner`, `learning_signals`, `scorable_items`, `question_banks`, `exam_papers` |
 | Video and live | `video`, `video_streaming`, `player`, `bunny`, `youtube_embed`, `embed`, `live_classes`, `live_class_*`, `recording_lessons`, `jitsi` services |
 | Labs and 3D | `labs`, `lab_studio`, `virtual_labs`, `three_d`, `three_d_tasks`, `geogebra`, `h5p`, `coding_assessments`, `coding_judge_internal` |
@@ -150,7 +157,10 @@ Two mounts to remember: `chunked_upload` is not under `/api/v1`, and the WhatsAp
 
 Services hold business rules. Routers stay thin. Examples:
 
-- `auth_service`: account rules, login flow support.
+- `auth_service`: account rules, login flow support, product-scope check on every authenticated request.
+- `product_scope`: product memberships, token claims and which API paths belong to which product.
+- `product_sessions`: per-product refresh cookie, refresh and sign-out.
+- `campus_invites`: emailed activation link and account creation from it.
 - `course_service`, `course_access`, `course_ops_service`, `course_package_service`: enrolment and access checks.
 - `cart_checkout`, `coupon_service`, `fulfillment_service`, `invoice_service`, `invoice_pdf`: order-to-enrolment flow.
 - `certificate_service`, `certificate_html_renderer`: certificate generation.
@@ -162,7 +172,7 @@ Services hold business rules. Routers stay thin. Examples:
 
 ### 3.4 Models and schemas
 
-- `models/` holds about 79 SQLAlchemy models. Key ones: `user`, `course`, `enrollment`, `payment`, `certificate`, `quiz`, `assignment`, `company`, `internship`, `candidate`, `cohort`, `page_view`.
+- `models/` holds about 79 SQLAlchemy models. Key ones: `user`, `course`, `enrollment`, `payment`, `certificate`, `quiz`, `assignment`, `company`, `internship`, `candidate`, `cohort`, `page_view`, `institution` (members and invites), `product_membership`.
 - `schemas/` holds Pydantic request and response types. Keep them in step with the models.
 
 ### 3.5 Background workers
@@ -182,10 +192,13 @@ Services hold business rules. Routers stay thin. Examples:
 
 ### 3.7 Frontend (`frontend/src/`)
 
-- **Routing** (`App.tsx`): public pages (`/`, `/courses`, `/labs`, `/hall-of-fame`, `/bundles`, `/membership`), auth pages (`/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`), and role-based areas (`/dashboard`, `/admin/*`, `/instructor/*`, `/company/*`, `/parent/*`, `/superadmin/*`, `/spoc/*`).
+- **Routing** (`App.tsx`): public pages (`/`, `/courses`, `/labs`, `/hall-of-fame`, `/bundles`, `/membership`), sign-in pages (`/login`, `/login/campus[/:slug]`, `/signup/campus`, `/login/lms`, `/signup/lms`, `/verify-email`, `/forgot-password`, `/reset-password`; `/register` and `/campus/login` redirect), and role-based areas (`/dashboard`, `/admin/*`, `/instructor/*`, `/company/*`, `/superadmin/*`, `/institutions`, `/teacher/*`, `/student/*`, `/parent/*`, `/finance/*`, `/hostel/*`, `/transport/*`, `/administration/*`).
 - **API layer** (`api/`): one module per backend area, all using the shared `axios.ts`. Keep URL paths in these modules, not in components.
 - **State** (`store/`): Zustand for auth, cart, course and quiz state. TanStack Query handles server data.
-- **Auth gateway** (`components/auth/gateway/`): the sign-in and sign-up experience ("Infinity Gateway"). `auth-layout.tsx` wraps `/login` and `/register`, and `GatewayCanvas.tsx` draws the animated network behind them.
+- **Auth gateway** (`components/auth/gateway/`): the dark sign-in and sign-up design. `auth-layout.tsx` wraps the four portal forms; the Sign in / Create account tabs show on the SashaLMS pages only. The `/login` chooser is `pages/auth/portal/SileosAuthGateway.tsx` (light style, outside this layout).
+- **Portal pages** (`pages/auth/portal/`): chooser, `CampusLoginPage`, `CampusSignupPage`, `LmsLoginPage`, `LmsSignupPage`, `PortalHeader`, `WrongPortalCallout`, `InstitutionField`. Both logins reuse `components/auth/login-form.tsx`.
+- **Portal sessions** (`auth-portal/`): `product.ts` (paths, storage keys, return addresses), `product-storage.ts` (the auth store saves under the active product's key), `ProductSessionSync.tsx` (switches session before a page renders), `portal-state.ts` (wrong-portal refusal, institution code).
+- **Dashboard kit** (`components/analytics/`): see section 4.8.
 - **3D** (`components/sympho/`, `pages/meiporul-ar.tsx`): three.js scenes for the hero and the AR gallery. Models are GLB files in `frontend/public/models/ar/` and are meshopt-compressed for the gallery (decoder at `public/vendor/meshopt_decoder.js`).
 - **Lesson practice** (`components/coding/LessonPracticeBlocks.tsx`, `LessonPracticeEditor.tsx`): instructors attach challenges to video lessons in the curriculum editor. **New challenge** in that section (`ChallengeCreator.tsx`) creates and publishes a challenge without leaving the course builder, then adds it as a practice row; the instructor still clicks **Save practice**. The lesson player pauses at a timed block and opens `CodingWorkspace`. Data in `lesson_coding_blocks`; learner drafts in `coding_drafts`. See `docs/CODING_PLATFORM_PLAN.md`, Phase 2.
 - **Coding workspace editor** (`components/coding/`): Monaco, loaded lazily on `/coding/:slug`. `VITE_CODING_EDITOR=textarea` at build time restores the plain textarea. Error markers come from `errorLocations.ts`. See `docs/CODING_PLATFORM_PLAN.md`, Phase 1.
@@ -200,10 +213,10 @@ Services hold business rules. Routers stay thin. Examples:
 
 ### 4.1 Authentication and sessions
 
-- **Access and refresh tokens:** JWTs. Access tokens are short-lived. The refresh flow is `POST /api/v1/auth/refresh`.
+- **Access and refresh tokens:** JWTs. Access tokens are short-lived. The web app refreshes at `POST /api/v1/auth/{campus|lms}/refresh`; `/api/v1/auth/refresh` remains for the mobile app.
 - **Shared session cookie:** `sf_ss` is set by `_set_shared_session` in `routers/auth.py` so the LMS and SILEOS can recognise the same user.
-- **Revocation:** sessions are tracked in Redis. `revoke_all_user_sessions` runs on logout.
-- **Logout** (`POST /api/v1/auth/logout`) does not require a valid access token. It always clears the shared cookie and revokes sessions. It identifies the user from the bearer token or from the refresh token in the body or cookie. Impersonation tokens do not revoke all sessions. Before this rule, a refresh could bring back a logged-out session.
+- **Revocation:** tracked in Redis. A portal sign-out revokes that product only; the old `/auth/logout` revokes everything.
+- **Legacy logout** (`POST /api/v1/auth/logout`) does not require a valid access token. It always clears the shared cookie and revokes sessions. It identifies the user from the bearer token or from the refresh token in the body or cookie. Impersonation tokens do not revoke all sessions. Before this rule, a refresh could bring back a logged-out session.
 - **Admin 2FA:** mandatory for admins. The secret is stored on `User.totp_secret`, with `User.totp_enabled` as the flag. `_federated_totp_gate` applies the check to Google and LinkedIn sign-ins too.
 - **Lockout and rate limits:** governed by `MAX_LOGIN_ATTEMPTS`, `LOCKOUT_DURATION_MINUTES` and `RATE_LIMIT_*` in `.env`.
 - **OAuth:** Google (`/api/v1/auth/google/...`) and LinkedIn (`/api/v1/auth/linkedin/...`). The LinkedIn redirect is hard-coded to the LMS host, so check it before using LinkedIn on SILEOS.
@@ -236,7 +249,7 @@ Services hold business rules. Routers stay thin. Examples:
 
 ### 4.6 Campus OS
 
-- **Separate Campus administrators (2026-11-28).** Campus has its own sign-in, `/campus/login`, and its own platform role, `campus_admin`. LMS `admin` and `superadmin` have **no** Campus access: `CampusRoute` (`components/routing/campus-route.tsx`) sends them back to their own dashboard, the backend `PLATFORM_ADMIN_ROLES` (`services/institution_service.py`) is `("campus_admin",)`, and the plan-request and billing-recovery endpoints answer 403 to them. Campus members (owner, admin, teacher, student) get in through their institution membership. Signed-out visitors to `/institutions/*` go to `/campus/login`. The login form takes `portal="campus"`: LMS admin accounts are logged straight out with a message, everyone else lands on `/institutions`.
+- **Separate Campus administrators (2026-11-28).** Campus has its own sign-in (now `/login/campus`, section 4.7), and its own platform role, `campus_admin`. LMS `admin` and `superadmin` have **no** Campus access: `CampusRoute` (`components/routing/campus-route.tsx`) sends them back to their own dashboard, the backend `PLATFORM_ADMIN_ROLES` (`services/institution_service.py`) is `("campus_admin",)`, and the plan-request and billing-recovery endpoints answer 403 to them. Campus members (owner, admin, teacher, student) get in through their institution membership. Signed-out visitors to `/institutions/*` go to `/campus/login`. The login form takes `portal="campus"`: LMS admin accounts are logged straight out with a message, everyone else lands on `/institutions`.
 - **Campus role structure (2026-12-03).** The platform role `campus_admin` was renamed **`camp_superadmin`** (idempotent `UPDATE users` in `core/database.py`; script `backend/scripts/create_camp_superadmin.py`, same `CAMPUS_ADMIN_*` env names). It is now the **only account that may create institutions** (`INSTITUTION_CREATORS` in `institution_service.py`; no Create-institution button for anyone else), keeps owner powers in every campus through the `_PlatformAdminMember` stand-in (never a member row), and runs the plan queue and billing recovery. When it creates a campus there are no member rows; the **first Camp-Admin it mints becomes that campus's Owner**. A new **`camp_parent`** account role exists: hierarchy in `CAMP_ID_HIERARCHY` — Owner mints every kind, Admin mints teacher/parent/student, **Teacher and Parent mint students only**. A parent minting a student is auto-linked (`parent_students`), managers can link/unlink existing students (`POST|DELETE /institutions/{id}/parents/{mid}/children`). Students are managed via `GET /institutions/{id}/students` and `POST .../students/{mid}/reset-password` (teacher: any student; parent: own linked children; fresh one-time password, audit-logged). Parents see only Overview + "My children" in the campus sidebar and are **not mirrored into the platform tenant** (no `parent` in `TENANT_ROLES` — that CHECK constraint is why the mint 409'd before the skip). Tests keep the old "any verified user creates institutions" behaviour through the conftest `_open_campus_creation` fixture; the strict production guard has `strict_institution_creation`-based tests. Full matrix: `docs/CAMPUS_ROLE_PERMISSIONS_PLAN.md`.
 - **Campus admin has owner powers everywhere (2026-11-30).** The Campus platform admin acts as an Owner in every institution: it can create Camp-Admins, run billing and plan actions and change owner-only settings. This is a stand-in (`_PlatformAdminMember` in `institution_service.py`), not a member row, so each institution's own owner and member list are unchanged. A Camp-Admin does not get this. (2026-12-03: the role is now `camp_superadmin` and may also create institutions.)
 - **Campus superadmin account.** Create one with `backend/scripts/create_camp_superadmin.py` inside the backend container (`CAMPUS_ADMIN_EMAIL` and `CAMPUS_ADMIN_PASSWORD` from the environment; it refuses to convert an LMS admin). Unlike LMS admin and superadmin, a Campus superadmin is **not forced into 2FA**: 2FA is optional and can be turned on later in `/settings`, after which sign-in asks for the code. Do not put its password in docs.
@@ -246,6 +259,54 @@ Services hold business rules. Routers stay thin. Examples:
 - **Role flow check (2026-11-28).** Owner, teacher and student were driven through a real browser on dev: 66 of 66 checks passed (owner 18 tabs, teacher 14, student 12; restricted sections closed). Tabs by role: owner/admin all 18; teacher drops Admissions, Plan & usage, Settings, Trust; student also drops People and Staff. Clean up afterwards with `e2e/live-class/cleanup_campus_check.py` (removes only `Campus flow check %` institutions and `campchk-%` users). Login is limited to 5 attempts per IP per 5 minutes, so batch test sign-ins accordingly. Not yet verified in a browser: a real LMS admin being turned away (LMS admin sign-in needs 2FA); covered by unit and backend tests.
 - Admissions, tuition and fee collection, exams, transport, hostel, staff leave and substitution, parent portal and messaging. Each has a `campus_*` router and service.
 - Reminders are run by `tuition_reminders`. WhatsApp uses `whatsapp` and `campus_whatsapp`.
+
+---
+
+### 4.7 Two sign-ins: Campus OS and SashaLMS (2026-12-30)
+
+`/login` asks which product to use. Each product has its own sign-in, session and sign-out.
+
+| | Campus OS | SashaLMS |
+|---|---|---|
+| Pages | `/login/campus[/:slug]`, `/signup/campus` | `/login/lms`, `/signup/lms` |
+| API (under `/api/v1/auth`) | `campus/login`, `signup`, `refresh`, `logout` | `lms/login`, `signup`, `refresh`, `logout` |
+| Token claim `product` | `CAMPUS_OS` | `SASHALMS` |
+| Browser key | `sileos_campus_auth` | `sileos_lms_auth` |
+| Refresh cookie | `sileos_campus_refresh` | `sileos_lms_refresh` (also the older shared cookie) |
+| API paths only it may call | `/institutions`, `/parent`, `/administration`, `/access` | `/checkout`, `/orders`, `/memberships`, `/bundles`, `/wishlist`, `/coupons`, `/internships`, `/candidates`, `/companies`, `/cohorts`, `/spoc` |
+| Signup | emailed invitation link only | open self-service (student or instructor) |
+
+- **Membership** (`services/product_scope.py`): a `camp_*` role, an active institution membership or a
+  pending invite gives Campus OS; any other role gives SashaLMS. A row in `product_memberships` records
+  it, and a `SUSPENDED` row blocks it. An account with no row is resolved from those records, so a
+  missing row never locks anyone out.
+- **Refusals:** `403 WRONG_PORTAL` (the account belongs to the other product; only after the password and
+  2FA pass), `403 NO_PORTAL_ACCESS`, `403 WRONG_INSTITUTION`, `403 WRONG_PRODUCT_SCOPE` (token used on the
+  other product's API).
+- **Invitations:** single, admissions, bulk and resent invites email a 7-day link to
+  `/signup/campus#token=…` after the database commit. An existing account signs in and accepts instead.
+  Real email delivery has not been tested.
+- **Backfill** (safe to repeat; `--dry-run` previews), run inside the backend container:
+  `python -m scripts.backfill_product_memberships`. Run on live 2026-12-30: 63 accounts, 59 Campus OS,
+  4 SashaLMS, none without a membership.
+- **Tests:** `backend/tests/test_product_auth.py`, `frontend/src/auth-portal/__tests__/`.
+
+### 4.8 Dashboard design system (2026-12-30)
+
+All eight role dashboards (superadmin, admin, finance, hostel, transport, teacher, student, parent) use
+one kit.
+
+- **Theme:** `components/analytics/chartTheme.ts` (palette, axes, grid, bar and line settings) and
+  `ChartTooltip.tsx`.
+- **Parts:** `components/analytics/KpiCard.tsx` and `canvas/` (`layout`, `CanvasHeader`, `KpiStrip`,
+  `ChartTile`, `ActionStripCard`, loading skeletons).
+- **Sizes:** KPI cards 126px, chart cards 352px with a 240px plot, 256px sidebar, 64px top bar.
+- **Campus chrome:** `components/dashboard/campus-shell.css`, applied to `camp_*` roles only. It uses
+  `!important` because the site theme overrides headings, sidebar and header.
+- **Chart wrappers** inside `ResponsiveContainer` must pass `width` and `height` to the chart, or the card
+  draws blank (`components/analytics/__tests__/dashboard-charts-draw.test.tsx`).
+- The finance dashboard that is mounted is `pages/campus/CampusRoleDashboard.tsx`;
+  `pages/finance/components/FinanceDashboardPage.tsx` is not used by any route.
 
 ---
 
@@ -320,6 +381,10 @@ quality (lint, pytest, shellcheck) → build (images, local) → deploy (blue-sa
 
 Restarting nginx after a frontend rebuild is needed because nginx caches container IP addresses.
 
+On this VPS use `scripts/deploy-sileos.sh frontend|backend|all` instead: it builds, restarts, waits for the
+API, reloads nginx and checks the served bundle. A frontend-only deploy has no API gap; a backend restart
+gives about 20 seconds of 503.
+
 ### 6.3a Which container serves sileos.sashainfinity.com
 
 - `sileos.sashainfinity.com` and `dev.sashainfinity.com` are in `/etc/nginx/sites-available/sashainfinity-sileos.conf` and proxy to `127.0.0.1:8082`, which is Caddy.
@@ -356,7 +421,7 @@ Restarting nginx after a frontend rebuild is needed because nginx caches contain
 | API calls return 502 or 404 | Backend not up, or nginx holding an old container IP | `docker compose ps`, then `docker compose restart nginx`. |
 | Backend code change has no effect | Container not restarted | `docker compose restart backend`. |
 | Every institution page shows an error and `/api/v1/institutions/:id` returns 500 | `Institution` model missing `tenant_id` (the database column exists) | Keep `tenant_id` on `models/institution.py`; restart backend. |
-| A user cannot open Campus, or an LMS admin is sent to their dashboard | By design: LMS admin/superadmin have no Campus access | Use a `campus_admin` account at `/campus/login` (`backend/scripts/create_campus_admin.py`). |
+| A user cannot open Campus, or an LMS admin is sent to their dashboard | By design: LMS admin/superadmin have no Campus access | Use a `camp_superadmin` account at `/campus/login` (`backend/scripts/create_campus_admin.py`). |
 | Logout does not end session | Refresh token still valid, or sessions not revoked | Confirm `/auth/logout` returns 200 and Redis revocation keys exist. |
 | Admin 2FA code rejected | Phone clock drift, or secret replaced | Enable automatic time on the phone and retry. If the secret is lost, an admin with DB access re-enrols the user. Never share codes. |
 | Tokens invalid after restart | `SECRET_KEY` / `JWT_SECRET` left as placeholder (regenerated each boot) | Set real values in `.env`. |
@@ -412,6 +477,14 @@ cd backend && pytest -q                                       # run tests on the
 
 ## 9. Known gaps and open items
 
+- **Product separation is partial.** Shared API paths (auth, users, uploads, courses, live, labs) accept both
+  products. Tokens from the old `/auth/login` (mobile app) and from before 2026-12-30 carry no product.
+- There is no campus join code, only emailed invitations.
+- Campus screens admit `camp_*` roles only, so an LMS-role account with a campus membership lands on its
+  LMS dashboard. No live account was in that state on 2026-12-30.
+- Five backend test files do not load in the offline test container (they need Playwright or repo-root
+  scripts). On 2026-12-30 another 37 tests failed and 14 errored identically before and after the
+  two-sign-in change.
 - The LinkedIn OAuth redirect is hard-coded to the LMS host.
 - `apple-vision-pro.glb` is no longer used by the hero; the Meta Quest 3S model replaced it. Confirm before deleting.
 - The Meta Quest 3S model has no licence recorded. Confirm usage rights before public launch.
@@ -428,8 +501,11 @@ cd backend && pytest -q                                       # run tests on the
 
 ## 10. Changelog
 
+- 2026-12-30: Knowledge base updated for the dashboard kit and the two sign-ins (sections 1, 2.3, 3,
+  4.1, 4.7, 4.8, 6.3, 9).
 - 2026-12-30: Two sign-ins, Campus OS and SashaLMS (deployed; rollback: git bbe9ec6, images
-  sileos-rollback-{frontend,backend}:bbe9ec6). SILEOS only;
+  sileos-rollback-{frontend,backend}:bbe9ec6, dump /root/backups/sileos-before-portals-2026-12-30.dump;
+  4c30545, pushed to GitHub main and development). SILEOS only;
   sashainfinity.com is a separate app and untouched.
   - UI: /login is a chooser; /login/campus[/:slug], /signup/campus (invitation link only),
     /login/lms, /signup/lms. /campus/login and /register redirect.
@@ -439,11 +515,11 @@ cd backend && pytest -q                                       # run tests on the
   - Scoped tokens are refused on the other product's API paths (same file). Tokens without a
     product, and the old /auth/login used by the mobile app, behave as before.
   - Browser sessions: sileos_campus_auth and sileos_lms_auth (frontend/src/auth-portal/).
-- 2026-12-30: Visual polish spreadsheet applied (frontend deploy; rollback: git b9c9ece,
+- 2026-12-30: Visual polish spreadsheet applied (bbe9ec6, pushed; frontend deploy; rollback: git b9c9ece,
   image sileos-rollback-frontend:b9c9ece): 256px campus
   sidebar, 64px top bar, 24px page titles, 126px KPI cards. The site theme overrides these, so
   they are enforced in components/dashboard/campus-shell.css.
-- 2026-12-30: Dashboard visual pass (frontend deploy; rollback: git 1a33b9c, image
+- 2026-12-30: Dashboard visual pass (b9c9ece, pushed; frontend deploy; rollback: git 1a33b9c, image
   sileos-rollback-frontend:1a33b9c). Palette and chart chrome:
   frontend/src/components/analytics/chartTheme.ts. Primitives: components/analytics/canvas/.
   Campus chrome is scoped to camp_* roles in components/dashboard/campus-shell.css; the learning banner,
