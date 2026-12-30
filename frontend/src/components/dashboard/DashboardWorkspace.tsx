@@ -20,6 +20,7 @@ import { WorkspaceHeader } from "./WorkspaceHeader";
 
 const SIDEBAR_W = 224;
 const SIDEBAR_W_COLLAPSED = 72;
+const SIDEBAR_W_CAMPUS = 256;
 
 // Below this width the fixed side rail becomes an off-canvas drawer and the
 // content offset drops to 0 — otherwise the 240px paddingLeft crushes the
@@ -87,7 +88,8 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
 
   // On mobile the rail is a full-width drawer (never the 72px collapsed rail)
   // and the content sits flush (no left offset).
-  const offsetW = isMobile ? 0 : collapsed ? SIDEBAR_W_COLLAPSED : SIDEBAR_W;
+  const sidebarW = campus ? SIDEBAR_W_CAMPUS : SIDEBAR_W;
+  const offsetW = isMobile ? 0 : collapsed ? SIDEBAR_W_COLLAPSED : sidebarW;
 
   return (
     <div className={`dash-bg rd-workspace relative min-h-screen ${campus ? "campus-shell" : ""}`}>
@@ -99,7 +101,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
       <div className="dash-bg-shape dash-bg-shape-3" aria-hidden />
 
       <DashboardSidebar
-        width={SIDEBAR_W}
+        width={sidebarW}
         items={items}
         role={role}
         homeTo={homeTo}

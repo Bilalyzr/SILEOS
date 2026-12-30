@@ -428,6 +428,10 @@ cd backend && pytest -q                                       # run tests on the
 
 ## 10. Changelog
 
+- 2026-12-30: Visual polish spreadsheet applied (frontend deploy; rollback: git b9c9ece,
+  image sileos-rollback-frontend:b9c9ece): 256px campus
+  sidebar, 64px top bar, 24px page titles, 126px KPI cards. The site theme overrides these, so
+  they are enforced in components/dashboard/campus-shell.css.
 - 2026-12-30: Dashboard visual pass (frontend deploy; rollback: git 1a33b9c, image
   sileos-rollback-frontend:1a33b9c). Palette and chart chrome:
   frontend/src/components/analytics/chartTheme.ts. Primitives: components/analytics/canvas/.

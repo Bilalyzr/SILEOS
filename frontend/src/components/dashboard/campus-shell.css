@@ -26,6 +26,10 @@ body .rd-workspace.campus-shell .rd-sidebar nav a[aria-current="page"] {
 body .rd-workspace.campus-shell .rd-sidebar nav a[aria-current="page"] svg { color: #fff !important; }
 body .rd-workspace.campus-shell .rd-sidebar > div:last-child { border-top: 1px solid rgba(255, 255, 255, 0.1); }
 
+body .rd-workspace.campus-shell .rd-sidebar nav a:not([aria-current="page"]) { color: rgba(203, 213, 225, 0.85) !important; }
+body .rd-workspace.campus-shell .rd-sidebar nav a:not([aria-current="page"]):hover,
+body .rd-workspace.campus-shell .rd-sidebar nav button:hover { background: rgba(255, 255, 255, 0.06) !important; color: #fff !important; }
+
 /* The "Viewing as" banner is a fixed 40px bar; the sidebar starts below it. */
 body [data-impersonating] .rd-workspace.campus-shell .rd-sidebar { top: 2.5rem; height: calc(100dvh - 2.5rem); }
 
@@ -40,6 +44,11 @@ body .rd-workspace.campus-shell .rd-workspace-header {
   min-height: 4rem; margin: 0; border: 0; border-bottom: 1px solid rgba(226, 232, 240, 0.8); border-radius: 0;
   background: rgba(255, 255, 255, 0.95); box-shadow: none; backdrop-filter: blur(4px);
 }
+body .rd-workspace.campus-shell .rd-workspace-header svg { stroke-width: 1.75; }
+@media (min-width: 1024px) {
+  body .rd-workspace.campus-shell .rd-workspace-header { height: 4rem; padding-top: 0; padding-bottom: 0; }
+}
+
 /* Narrow screens: icon-only shortcuts so the bar never wraps or overlaps. */
 @media (max-width: 1023px) {
   body .rd-workspace.campus-shell .rd-workspace-header .rd-labs-link { white-space: nowrap; }
@@ -57,3 +66,13 @@ body .rd-workspace.campus-shell .rd-workspace-header {
 
 /* A dashboard brings its own page gutter. */
 body .rd-workspace.campus-shell .rd-workspace-content:has([data-canvas]) { padding: 0; margin: 0; max-width: none; }
+
+/* Dashboard type scale (!important: the site theme restyles headings and paragraphs). */
+body .rd-workspace.campus-shell [data-canvas] h1 {
+  margin: 0; font-size: 1.5rem !important; line-height: 2rem !important; font-weight: 600 !important; letter-spacing: -0.025em !important; color: #0f172a !important;
+}
+body .rd-workspace.campus-shell [data-canvas] h1 + p { font-size: 0.875rem !important; color: #64748b !important; }
+body .rd-workspace.campus-shell [data-canvas] :is(h2, h3) { font-size: 15px !important; font-weight: 600 !important; color: #0f172a !important; }
+body .rd-workspace.campus-shell .kpi-label { font-size: 0.75rem !important; line-height: 1rem !important; font-weight: 500 !important; color: #64748b !important; }
+body .rd-workspace.campus-shell .kpi-value { font-size: 26px !important; line-height: 2rem !important; font-weight: 700 !important; }
+body .rd-workspace.campus-shell .kpi-foot span, body .rd-workspace.campus-shell .kpi-foot { white-space: nowrap !important; line-height: 1rem !important; font-weight: 500 !important; }

@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { subscriptionApi } from "@/api/subscription";
-import { DashboardError, KpiStrip } from "@/components/analytics/DashboardCanvas";
+import { BandSkeleton, DashboardError, KpiStrip } from "@/components/analytics/DashboardCanvas";
 import { ConfirmModal } from "@/components/shared/ConfirmModal";
 import type { OneTimePassword, Subscription, SubscriptionDashboardData } from "@/types/subscription";
 import { DashboardCharts } from "./DashboardCharts";
@@ -65,19 +65,19 @@ function Body({ tenant }: { tenant: Subscription }) {
       {data ? (
         <>
           <DashboardCharts data={data} />
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <AdminCard data={data} />
             <section className={card} aria-label="Recent subscription events">
               <h2 className="mb-2 text-[15px] font-semibold text-slate-900">Recent plan changes</h2>
               {data.events.length ? (
                 <ul className="divide-y divide-slate-100 text-sm">
-                  {data.events.map((e) => <li key={e.id} className="py-2"><span className="font-medium">{words(e.action)}</span><span className="block text-xs text-slate-500">{e.targetLabel} · {e.actorName} · {day(e.createdAt)}</span></li>)}
+                  {data.events.slice(0, 5).map((e) => <li key={e.id} className="py-2"><span className="font-medium">{words(e.action)}</span><span className="block text-xs text-slate-500">{e.targetLabel} · {e.actorName} · {day(e.createdAt)}</span></li>)}
                 </ul>
               ) : <p className="text-sm text-slate-600">No changes recorded yet.</p>}
             </section>
           </div>
         </>
-      ) : null}
+      ) : <BandSkeleton />}
     </>
   );
 }

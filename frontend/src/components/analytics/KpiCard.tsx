@@ -36,9 +36,9 @@ export function KpiCard({ label, value, delta, deltaDirection, deltaTone = "neut
   const Arrow = deltaDirection === "down" ? TrendingDown : deltaDirection === "up" ? TrendingUp : null;
   const title = typeof value === "string" ? value : undefined;
   return (
-    <div className="flex h-full min-h-[126px] min-w-0 flex-col justify-between gap-1 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-slate-300/90" data-testid="kpi-card">
+    <div className="flex h-full min-h-[126px] min-w-0 flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-slate-300/90" data-testid="kpi-card">
       <div className="flex items-center justify-between gap-2">
-        <p title={label} className="m-0 min-w-0 !whitespace-nowrap truncate text-[13px] font-medium text-slate-500">{label}</p>
+        <p title={label} className="kpi-label m-0 min-w-0 !whitespace-nowrap truncate text-xs font-medium text-slate-500">{label}</p>
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-[#EA580C]" aria-hidden>
           {icon ?? <Fallback className="h-[18px] w-[18px]" strokeWidth={1.75} />}
         </span>
@@ -46,15 +46,15 @@ export function KpiCard({ label, value, delta, deltaDirection, deltaTone = "neut
       {loading ? (
         <div className="h-8 w-24 animate-pulse rounded-lg bg-slate-100" />
       ) : (
-        <p className="m-0 truncate text-[26px] font-bold leading-tight tracking-tight tabular-nums text-slate-900" title={title}>{value}</p>
+        <p className="kpi-value m-0 truncate text-[26px] font-bold leading-tight tracking-tight tabular-nums text-slate-900" title={title}>{value}</p>
       )}
       <div className="h-4 min-w-0">
         {loading ? null : delta ? (
-          <p className={`m-0 flex items-center gap-1 text-xs font-medium ${TONES[deltaTone]}`}>
-            {Arrow ? <Arrow size={12} className="shrink-0" /> : null} <span className="truncate" title={delta}>{delta}</span>
+          <p className={`kpi-foot m-0 flex items-center gap-1 text-xs font-medium ${TONES[deltaTone]}`}>
+            {Arrow ? <Arrow size={12} strokeWidth={1.75} className="shrink-0" /> : null} <span className="truncate" title={delta}>{delta}</span>
           </p>
         ) : detail ? (
-          <p className="m-0 truncate text-xs tabular-nums text-slate-500" title={detail}>{detail}</p>
+          <p className="kpi-foot m-0 truncate text-xs tabular-nums text-slate-500" title={detail}>{detail}</p>
         ) : null}
       </div>
     </div>

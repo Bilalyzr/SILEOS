@@ -21,7 +21,7 @@ export function ActionStripCard({ title, viewAllTo, viewAllLabel = "View all →
 }) {
   const top = items.slice(0, 5);
   return (
-    <div className="flex h-full min-w-0 flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]" data-testid="action-strip">
+    <div className="flex h-full min-w-0 flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-slate-300/90" data-testid="action-strip">
       <div className="mb-2 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <h3 className="truncate text-[15px] font-semibold text-slate-900" title={title}>{title}</h3>
@@ -34,14 +34,14 @@ export function ActionStripCard({ title, viewAllTo, viewAllLabel = "View all →
       ) : (
         <ul className="divide-y divide-slate-100">
           {top.map((item) => (
-            <li key={String(item.id)} className="-mx-2 flex items-center justify-between gap-3 rounded-xl px-2 py-3 text-sm transition-colors hover:bg-slate-50/90">
+            <li key={String(item.id)} className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-3 text-sm transition-colors hover:bg-slate-50/80">
               <span className="min-w-0">
                 <span className="block truncate font-medium text-slate-900" title={item.primary}>{item.primary}</span>
                 {item.secondary ? <span className="block truncate text-xs text-slate-500" title={item.secondary}>{item.secondary}</span> : null}
               </span>
               <span className="flex shrink-0 items-center gap-2">
                 {item.status}
-                {item.action ?? <ChevronRight size={14} className="text-slate-400" aria-hidden />}
+                {item.action ?? <ChevronRight size={14} strokeWidth={1.75} className="text-slate-400" aria-hidden />}
               </span>
             </li>
           ))}

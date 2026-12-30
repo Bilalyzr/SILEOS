@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { parentService } from "@/api/parent";
-import { CanvasHeader, DashboardCanvas, DashboardError, KpiStrip } from "@/components/analytics/DashboardCanvas";
+import { BandSkeleton, CanvasHeader, DashboardCanvas, DashboardError, KpiStrip } from "@/components/analytics/DashboardCanvas";
 import type { ParentPeriod } from "@/types/parent";
 import { ChildSwitcherBar } from "../context/ChildSwitcherBar";
 import { childKey, ParentChildProvider, useParentChild } from "../context/ParentChildContext";
@@ -42,7 +42,7 @@ function Home() {
         {data && data.children.length === 0 && (
           <p className={NOTE}>No student is linked to your account yet. Ask the campus office to link your child, or create a Camp ID on <Link to="/parent/profile" className="underline">your profile</Link>.</p>
         )}
-        {(finding || home.isLoading) && <KpiStrip items={[]} />}
+        {(finding || home.isLoading) && <><KpiStrip items={[]} /><BandSkeleton /></>}
         {ready && (
           <>
             <KpiStrip items={dashboardKpis(data)} />

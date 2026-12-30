@@ -15,7 +15,7 @@ export function ChartTile({ title, subtitle, aside, loading, empty, emptyMessage
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex h-[352px] min-w-0 flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]" data-testid="chart-card">
+    <div className="flex h-[352px] min-w-0 flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-slate-300/90" data-testid="chart-card">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="truncate text-[15px] font-semibold text-slate-900" title={title}>{title}</h3>

@@ -49,7 +49,7 @@ function Page({ ws, role }: { ws: WorkspaceContext; role: CampusRoleKey }) {
             </ChartTile>
           </ColSpan>
         </AnalyticsGrid>
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {d ? <PassQueueCard iid={iid} rows={d.pass_queue} onChanged={refresh} /> : <ActionStripCard title="Pending gate passes & overdue returns" items={[]} emptyMessage="Loading…" />}
           {d ? <TicketsStripCard rows={d.tickets} /> : <ActionStripCard title="Urgent maintenance tickets" items={[]} emptyMessage="Loading…" />}
         </div>

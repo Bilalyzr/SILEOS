@@ -18,22 +18,32 @@ export function ColSpan({ span, children }: { span: 4 | 5 | 6 | 7 | 8 | 12; chil
   return <div className={`${map[span]} min-w-0`}>{children}</div>;
 }
 
+const BLOCK = "animate-pulse rounded-2xl border border-slate-200/80 bg-white";
+
+/** Band 2 and band 3 placeholders: two charts and two lists. */
+export function BandSkeleton() {
+  return (
+    <>
+      <AnalyticsGrid>
+        <ColSpan span={8}><div className={`${BLOCK} h-[352px]`} /></ColSpan>
+        <ColSpan span={4}><div className={`${BLOCK} h-[352px]`} /></ColSpan>
+      </AnalyticsGrid>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2"><div className={`${BLOCK} h-56`} /><div className={`${BLOCK} h-56`} /></div>
+    </>
+  );
+}
+
 /** Same geometry as a loaded dashboard, so nothing jumps when the figures arrive. */
 export function DashboardSkeleton({ label = "Loading dashboard" }: { label?: string }) {
-  const block = "animate-pulse rounded-2xl border border-slate-200/80 bg-white";
   return (
     <DashboardCanvas>
       <div role="status" className="space-y-6">
         <span className="sr-only">{label}</span>
         <div className="h-[52px] w-2/3 max-w-sm animate-pulse rounded-xl bg-slate-200/70" />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:gap-5">
-          {[0, 1, 2, 3].map((i) => <div key={i} className={`${block} h-[126px]`} />)}
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => <div key={i} className={`${BLOCK} h-[126px]`} />)}
         </div>
-        <AnalyticsGrid>
-          <ColSpan span={8}><div className={`${block} h-[352px]`} /></ColSpan>
-          <ColSpan span={4}><div className={`${block} h-[352px]`} /></ColSpan>
-        </AnalyticsGrid>
-        <div className="grid gap-6 lg:grid-cols-2"><div className={`${block} h-56`} /><div className={`${block} h-56`} /></div>
+        <BandSkeleton />
       </div>
     </DashboardCanvas>
   );
