@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { parentService } from "@/api/parent";
-import { CanvasHeader, DashboardError, KpiStrip } from "@/components/analytics/DashboardCanvas";
+import { CanvasHeader, DashboardCanvas, DashboardError, KpiStrip } from "@/components/analytics/DashboardCanvas";
 import type { ParentPeriod } from "@/types/parent";
 import { ChildSwitcherBar } from "../context/ChildSwitcherBar";
 import { childKey, ParentChildProvider, useParentChild } from "../context/ParentChildContext";
@@ -15,7 +15,7 @@ import { ParentShell } from "../components/ParentShell";
 const PERIODS: { value: ParentPeriod; label: string }[] = [
   { value: "week", label: "This Week" }, { value: "term", label: "This Term" }, { value: "all", label: "All Terms" },
 ];
-const NOTE = "rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600";
+const NOTE = "rounded-2xl border border-slate-200/80 bg-white p-6 text-sm text-slate-600";
 
 function Home() {
   const { children, child, isLoading: finding } = useParentChild();
@@ -32,7 +32,7 @@ function Home() {
 
   return (
     <ParentShell child={child}>
-      <div className="space-y-6">
+      <DashboardCanvas>
         {children.length > 1 && <ChildSwitcherBar />}
         <CanvasHeader title="Parent Portal" subtitle={child ? [child.name, study, data?.academic_year].filter(Boolean).join(" • ") : "Your children"}
           range={period} onRangeChange={setPeriod} rangeOptions={PERIODS}
@@ -51,7 +51,7 @@ function Home() {
             <DashboardActions data={data} />
           </>
         )}
-      </div>
+      </DashboardCanvas>
     </ParentShell>
   );
 }

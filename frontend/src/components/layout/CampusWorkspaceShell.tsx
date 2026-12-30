@@ -8,13 +8,12 @@
  *   workspace groups; Plan & Usage / Trust / Audit logs are Superadmin-only
  *   (the admin role does not hold those permission keys).
  *
- * Also renders Workspace > Page breadcrumbs and the dev-only 7-role preview
+ * Also renders the dev-only 7-role preview
  * switcher (stripped from production builds). Preview swaps the rendered role
  * client-side — it never touches the session.
  */
 import { usePermissionsVersion } from "@/auth/rbac/usePermission";
 import * as React from "react";
-import { useLocation } from "react-router-dom";
 import { LayoutDashboard } from "lucide-react";
 import type { SidebarItem } from "@/components/dashboard/DashboardSidebar";
 import { DashboardWorkspace } from "@/components/dashboard/DashboardWorkspace";
@@ -117,7 +116,6 @@ export function CampusWorkspaceShell({
   children,
   hidden,
 }: CampusWorkspaceShellProps) {
-  const location = useLocation();
   const isDev = import.meta.env.DEV;
   const [preview, setPreview] = React.useState<CampusRoleKey | null>(null);
   const effectiveRole = preview ?? role;
@@ -133,20 +131,6 @@ export function CampusWorkspaceShell({
     () => itemsForRole(effectiveRole, institutionId, can).filter((item) => !("to" in item && hidden?.includes(item.to as string))),
     [effectiveRole, institutionId, can, hidden],
   );
-
-  // Breadcrumbs: Workspace > Page, matched from the active path.
-  const crumbs = React.useMemo(() => {
-    const flat = nav.flatMap((item) =>
-      "children" in item && Array.isArray(item.children) ? item.children : [item],
-    );
-    const match = flat.find(
-      (item) => "to" in item && location.pathname.startsWith(item.to as string),
-    );
-    const label = match && "label" in match ? match.label : "Overview";
-    return label === "Overview"
-      ? [institutionName]
-      : [institutionName, label];
-  }, [nav, location.pathname, institutionName]);
 
   const wsRole =
     effectiveRole === "superadmin"
@@ -166,7 +150,7 @@ export function CampusWorkspaceShell({
                 : "camp_manager";
 
   return (
-    <div data-role-preview={isDev && preview ? preview : undefined}>
+    <div data-role-preview={isDev && preview ? preview : undefined} data-impersonating={isImpersonating() || undefined}>
       <CampusImpersonationBanner />
       {isImpersonating() ? <div aria-hidden className="h-10" /> : null}
       {isDev ? (
@@ -187,15 +171,7 @@ export function CampusWorkspaceShell({
           <span className="text-ink-400">dev only — stripped in production</span>
         </div>
       ) : null}
-      <nav aria-label="Breadcrumb" className="px-4 py-2 text-xs text-ink-500">
-        {crumbs.map((c, i) => (
-          <span key={`${c}-${i}`}>
-            {i > 0 ? <span className="mx-1 text-ink-300">›</span> : null}
-            <span className={i === crumbs.length - 1 ? "text-ink-800" : undefined}>{c}</span>
-          </span>
-        ))}
-      </nav>
-      <DashboardWorkspace items={nav} role={wsRole as never} homeTo={effectiveRole === "superadmin" ? "/superadmin/dashboard" : effectiveRole === "parent" ? "/parent/dashboard" : "/institutions"}>
+      <DashboardWorkspace items={nav} campusName={institutionName} role={wsRole as never} homeTo={effectiveRole === "superadmin" ? "/superadmin/dashboard" : effectiveRole === "parent" ? "/parent/dashboard" : "/institutions"}>
         {role === "admin" && !preview ? <SeatWarning /> : null}
         {children}
       </DashboardWorkspace>

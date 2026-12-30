@@ -35,15 +35,15 @@ function AdminCard({ data }: { data: SubscriptionDashboardData }) {
   });
   return (
     <section className={card} aria-label="Connected campus admin">
-      <h2 className="mb-2 font-semibold">Connected campus admin</h2>
+      <h2 className="mb-2 text-[15px] font-semibold text-slate-900">Connected campus admin</h2>
       {admin ? (
         <div className="space-y-1 text-sm">
           <p className="font-medium">{admin.name}</p>
-          <p className="break-words text-ink-600">{admin.email}</p>
-          <p className="text-ink-600">{words(admin.status)} · last signed in {day(admin.lastActiveAt)}</p>
+          <p className="break-words text-slate-600">{admin.email}</p>
+          <p className="text-slate-600">{words(admin.status)} · last signed in {day(admin.lastActiveAt)}</p>
           <div className="flex flex-wrap gap-3 pt-2">
-            <button type="button" className="rounded-lg border border-ink-900/15 px-3 py-1.5" onClick={() => setAsking(true)}>Reset access</button>
-            <Link className="rounded-lg border border-ink-900/15 px-3 py-1.5" to={`/superadmin/campus-admins?campus=${subscription.institutionId}`}>Open linked admin status</Link>
+            <button type="button" className="rounded-xl border border-slate-200 px-3 py-1.5" onClick={() => setAsking(true)}>Reset access</button>
+            <Link className="rounded-xl border border-slate-200 px-3 py-1.5" to={`/superadmin/campus-admins?campus=${subscription.institutionId}`}>Open linked admin status</Link>
           </div>
         </div>
       ) : <p className="text-sm">No admin linked. <Link className="underline" to={`/superadmin/campus-admins?campus=${subscription.institutionId}`}>Provision one</Link></p>}
@@ -68,12 +68,12 @@ function Body({ tenant }: { tenant: Subscription }) {
           <div className="grid gap-4 lg:grid-cols-2">
             <AdminCard data={data} />
             <section className={card} aria-label="Recent subscription events">
-              <h2 className="mb-2 font-semibold">Recent plan changes</h2>
+              <h2 className="mb-2 text-[15px] font-semibold text-slate-900">Recent plan changes</h2>
               {data.events.length ? (
-                <ul className="divide-y divide-ink-900/10 text-sm">
-                  {data.events.map((e) => <li key={e.id} className="py-2"><span className="font-medium">{words(e.action)}</span><span className="block text-xs text-ink-500">{e.targetLabel} · {e.actorName} · {day(e.createdAt)}</span></li>)}
+                <ul className="divide-y divide-slate-100 text-sm">
+                  {data.events.map((e) => <li key={e.id} className="py-2"><span className="font-medium">{words(e.action)}</span><span className="block text-xs text-slate-500">{e.targetLabel} · {e.actorName} · {day(e.createdAt)}</span></li>)}
                 </ul>
-              ) : <p className="text-sm text-ink-600">No changes recorded yet.</p>}
+              ) : <p className="text-sm text-slate-600">No changes recorded yet.</p>}
             </section>
           </div>
         </>

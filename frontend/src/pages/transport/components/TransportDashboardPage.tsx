@@ -5,17 +5,8 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { transportService } from "@/services/transportService";
-import {
-  ActionStripCard,
-  AnalyticsGrid,
-  CanvasHeader,
-  ChartTile,
-  ColSpan,
-  DashboardError,
-  KpiStrip,
-} from "@/components/analytics/DashboardCanvas";
-import { ComparisonBarChart, DistributionDonutChart, TrendAreaChart } from "@/components/analytics";
-import { CampusOsLoading } from "@/components/institutions/CampusOsPrimitives";
+import { ActionStripCard, AnalyticsGrid, CanvasHeader, ChartTile, ColSpan, DashboardCanvas, DashboardSkeleton, DashboardError, KpiStrip } from "@/components/analytics/DashboardCanvas";
+import { CHART_COLORS, ComparisonBarChart, DistributionDonutChart, TrendAreaChart } from "@/components/analytics";
 import { transportKpis, complianceRows, openRepairs } from "./dashboard/transport-kpis";
 
 const MONTH_PREFIX = () => {
@@ -112,14 +103,13 @@ export function TransportDashboardPage({ iid }: { iid: number }) {
     }));
   }, [fuel.data, tickets.data]);
 
-  if (loading) return <CampusOsLoading label="Loading transport operations" />;
+  if (loading) return <DashboardSkeleton label="Loading transport operations" />;
 
   return (
-    <div className="space-y-6 px-5 py-5">
+    <DashboardCanvas>
       <CanvasHeader
         title="Transport Operations"
         subtitle="Fleet availability, seat utilization and costs across your campus routes."
-        range="30D"
         cta={{ label: "Allocate rider", to: `/transport/allocation` }}
       />
       {[
@@ -155,7 +145,7 @@ export function TransportDashboardPage({ iid }: { iid: number }) {
             empty={availability.length === 0}
             emptyMessage="No vehicles registered."
           >
-            <DistributionDonutChart data={availability} colors={["#059669", "#dc2626", "#94a3b8"]} />
+            <DistributionDonutChart data={availability} colors={[CHART_COLORS.green, CHART_COLORS.red, CHART_COLORS.slate]} />
           </ChartTile>
         </ColSpan>
         <ColSpan span={12}>
@@ -165,7 +155,7 @@ export function TransportDashboardPage({ iid }: { iid: number }) {
             empty={spendTrend.every((p) => p.value === 0)}
             emptyMessage="Log fuel entries and tickets to see the spend trend."
           >
-            <TrendAreaChart data={spendTrend} color="#f97316" label="Spend (₹)" />
+            <TrendAreaChart data={spendTrend} color={CHART_COLORS.accent} label="Spend (₹)" />
           </ChartTile>
         </ColSpan>
       </AnalyticsGrid>
@@ -185,11 +175,11 @@ export function TransportDashboardPage({ iid }: { iid: number }) {
         />
       </div>
 
-      <div className="flex gap-4 text-xs text-ink-400">
-        <Link className="hover:text-ink-600" to="/transport/vehicles">Fleet & compliance →</Link>
-        <Link className="hover:text-ink-600" to="/transport/trip-logs">Dispatch board →</Link>
-        <Link className="hover:text-ink-600" to="/transport/maintenance">Fuel & maintenance →</Link>
+      <div className="flex flex-wrap gap-4 text-xs text-slate-500">
+        <Link className="hover:text-slate-900" to="/transport/vehicles">Fleet & compliance →</Link>
+        <Link className="hover:text-slate-900" to="/transport/trip-logs">Dispatch board →</Link>
+        <Link className="hover:text-slate-900" to="/transport/maintenance">Fuel & maintenance →</Link>
       </div>
-    </div>
+    </DashboardCanvas>
   );
 }

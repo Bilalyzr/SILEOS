@@ -428,6 +428,14 @@ cd backend && pytest -q                                       # run tests on the
 
 ## 10. Changelog
 
+- 2026-12-30: Dashboard visual pass (frontend deploy; rollback: git 1a33b9c, image
+  sileos-rollback-frontend:1a33b9c). Palette and chart chrome:
+  frontend/src/components/analytics/chartTheme.ts. Primitives: components/analytics/canvas/.
+  Campus chrome is scoped to camp_* roles in components/dashboard/campus-shell.css; the learning banner,
+  wide-screen tab strip and shell breadcrumb no longer show on Campus OS pages (the campus name
+  leads the top-bar breadcrumb); the page Back button is hidden on dashboards only. Fixed: three Admin
+  and two Teacher charts drew blank because they dropped the size from ResponsiveContainer.
+  Orphaned, still unmounted: pages/finance/components/FinanceDashboardPage.tsx.
 - 2026-12-29: End-to-end verification fixes (deployed; rollback: git e685294, dump
   /root/backups/sileos-before-e2e-2026-12-29.dump, images sileos-rollback-{frontend,backend}:e685294). Teachers now write only for their own
   batches and courses (they keep passes for warden-less blocks and bus boarding); a campus admin typing a student or

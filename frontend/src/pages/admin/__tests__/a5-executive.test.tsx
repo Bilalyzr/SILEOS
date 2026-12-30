@@ -64,7 +64,7 @@ describe("/executive/dashboard (3-band canvas)", () => {
     expect(screen.getByText(/Academic Year 2026-27 • Live Campus Snapshot/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/NaN|undefined|null|\[object/);
     // Band 2: three chart frames, each a 240px canvas whose container is 240px tall
-    expect(document.querySelectorAll(".h-\\[340px\\]").length).toBe(3);
+    expect(document.querySelectorAll(".h-\\[352px\\]").length).toBe(3);
     expect(document.querySelectorAll(".h-\\[240px\\]").length).toBe(3);
     const containers = Array.from(document.querySelectorAll<HTMLElement>(".recharts-responsive-container"));
     expect(containers).toHaveLength(3);

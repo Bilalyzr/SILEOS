@@ -11,7 +11,7 @@ export const PERIOD_OPTIONS: readonly { value: Period; label: string }[] = [
 ];
 
 /** The semantic palette: navy for occupied beds, emerald for free, amber for maintenance. No other hues. */
-export const BED_COLORS = { occupied: "#454c58", available: "#3d8b5f", maintenance: "#d99a2b", reserved: "#8a93a0" } as const;
+export const BED_COLORS = { occupied: "#EA580C", available: "#10B981", maintenance: "#F59E0B", reserved: "#94A3B8" } as const;
 
 const pct = (value: number | null): string => (value === null ? "—" : `${value.toFixed(1)}%`);
 

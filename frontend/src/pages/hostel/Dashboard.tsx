@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { hostelApi } from "@/api/campus-hostel";
 import { usePermission } from "@/auth/rbac/usePermission";
-import { ActionStripCard, AnalyticsGrid, CanvasHeader, ChartTile, ColSpan, KpiStrip } from "@/components/analytics/DashboardCanvas";
+import { ActionStripCard, AnalyticsGrid, CanvasHeader, ChartTile, ColSpan, DashboardCanvas, KpiStrip } from "@/components/analytics/DashboardCanvas";
 import { CampusOsError } from "@/components/institutions/CampusOsPrimitives";
 import { CampusWorkspaceShell } from "@/components/layout/CampusWorkspaceShell";
 import { hasPermission } from "@/config/permissions";
@@ -28,7 +28,7 @@ function Page({ ws, role }: { ws: WorkspaceContext; role: CampusRoleKey }) {
   const cta = can("hostel.rollcall.mark") ? { label: "Start roll call", to: "/hostel/roll-call" } : { label: "+ Allocate bed", to: "/hostel/allocation" };
   return (
     <CampusWorkspaceShell role={role} institutionId={iid} institutionName={ws.institutionName}>
-      <div className="space-y-6 px-5 py-5">
+      <DashboardCanvas>
         <CanvasHeader<Period> title="Hostel Operations" subtitle="Beds, attendance, outings and maintenance across your blocks." range={period} onRangeChange={setPeriod} rangeOptions={PERIOD_OPTIONS} cta={cta} />
         {dash.isError && <CampusOsError message="The dashboard could not be loaded." retry={() => void dash.refetch()} />}
         <KpiStrip items={d ? kpisFrom(d) : []} loading={dash.isLoading} />
@@ -53,7 +53,7 @@ function Page({ ws, role }: { ws: WorkspaceContext; role: CampusRoleKey }) {
           {d ? <PassQueueCard iid={iid} rows={d.pass_queue} onChanged={refresh} /> : <ActionStripCard title="Pending gate passes & overdue returns" items={[]} emptyMessage="Loading…" />}
           {d ? <TicketsStripCard rows={d.tickets} /> : <ActionStripCard title="Urgent maintenance tickets" items={[]} emptyMessage="Loading…" />}
         </div>
-      </div>
+      </DashboardCanvas>
     </CampusWorkspaceShell>
   );
 }

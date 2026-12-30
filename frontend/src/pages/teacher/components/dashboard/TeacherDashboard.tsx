@@ -4,11 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/axios";
 import { AccessDenied } from "@/auth/rbac/AccessDenied";
 import { usePermission } from "@/auth/rbac/usePermission";
-import { InfinityTrace } from "@/components/loading/InfinityTrace";
 import { CampusWorkspaceShell } from "@/components/layout/CampusWorkspaceShell";
 import { hasPermission } from "@/config/permissions";
 import { useWorkspace } from "@/pages/campus/workspace-helpers";
-import { AnalyticsGrid, CanvasHeader, ChartTile, ColSpan, DashboardError, KpiStrip } from "@/components/analytics/DashboardCanvas";
+import { AnalyticsGrid, CanvasHeader, ChartTile, ColSpan, DashboardCanvas, DashboardError, DashboardSkeleton, KpiStrip } from "@/components/analytics/DashboardCanvas";
 import { AttendanceChart } from "./AttendanceChart";
 import { QueueCard, ScheduleCard } from "./Band3";
 import { ScoreChart } from "./ScoreChart";
@@ -26,7 +25,7 @@ export function TeacherDashboard() {
     queryFn: async () => (await api.get<TeacherDashboardData>(`/institutions/${iid}/teacher/dashboard`, { params: { period } })).data,
   });
 
-  if (loading || !ws) return <InfinityTrace label="Opening your teaching day" fullscreen />;
+  if (loading || !ws) return <DashboardSkeleton label="Opening your teaching day" />;
   if (!hasPermission(role, "academics.timetable.view")) return <AccessDenied permission="academics.timetable.view" />;
 
   const d = q.data;
@@ -34,7 +33,7 @@ export function TeacherDashboard() {
   const bands = d?.score_distribution ?? [];
   return (
     <CampusWorkspaceShell role={role} institutionId={ws.institutionId} institutionName={ws.institutionName}>
-      <div className="space-y-6 px-5 py-5">
+      <DashboardCanvas>
         <CanvasHeader<Period>
           title={greetingLine(d)}
           subtitle={subtitleLine(d)}
@@ -63,7 +62,7 @@ export function TeacherDashboard() {
           <ScheduleCard schedule={d?.schedule ?? []} />
           <QueueCard queue={d?.queue ?? []} total={num(d?.queue_total)} />
         </div>
-      </div>
+      </DashboardCanvas>
     </CampusWorkspaceShell>
   );
 }

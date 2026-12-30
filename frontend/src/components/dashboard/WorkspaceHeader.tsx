@@ -18,11 +18,14 @@ export function WorkspaceHeader({
   items,
   onMenu,
   mobileOpen,
+  campusName,
 }: {
   role?: string;
   items: SidebarItem[];
   onMenu?: () => void;
   mobileOpen?: boolean;
+  /** Campus OS pages lead the breadcrumb with the campus rather than the role. */
+  campusName?: string;
 }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -42,7 +45,7 @@ export function WorkspaceHeader({
         </button>
       )}
       <nav aria-label="Breadcrumb" className="rd-breadcrumb">
-        <span className={isCampOnlyRole(role) ? "" : "capitalize"}>{isCampOnlyRole(role) ? campRoleLabel(role) : role || "Learning"}</span>
+        <span className={isCampOnlyRole(role) ? "" : "capitalize"}>{campusName || (isCampOnlyRole(role) ? campRoleLabel(role) : role || "Learning")}</span>
         <ChevronRight size={13} />
         <strong>
           {active?.section === "Overview"

@@ -1,0 +1,59 @@
+/* Campus OS chrome. Everything here is scoped to .campus-shell (camp_* roles), so LMS workspaces are untouched.
+   The `body .rd-workspace.campus-shell` prefix outranks the site-wide .astra-theme sidebar and header rules. */
+body .rd-workspace.campus-shell { background: #f8fafc; }
+body .rd-workspace.campus-shell .dash-bg-shape,
+body:has(.campus-shell [data-canvas]) .astra-page-back { display: none; }
+body .rd-workspace.campus-shell .tabular-nums { font-family: inherit; font-variant-numeric: tabular-nums; }
+
+/* Sidebar (!important: the site theme forces its own navy, pill and label styles) */
+body .rd-workspace.campus-shell .rd-sidebar {
+  top: 0; left: 0; bottom: 0; height: 100vh; height: 100dvh; margin: 0; border: 0; border-radius: 0; background: #0f172a !important;
+}
+body .rd-workspace.campus-shell .rd-sidebar nav a,
+body .rd-workspace.campus-shell .rd-sidebar nav button {
+  border-radius: 0.75rem !important; padding-top: 0.625rem; padding-bottom: 0.625rem; font-size: 13.5px !important; font-weight: 500 !important;
+}
+body .rd-workspace.campus-shell .rd-sidebar nav svg { width: 18px; height: 18px; stroke-width: 1.75; }
+body .rd-workspace.campus-shell .rd-sidebar nav button[aria-expanded] span { font-size: inherit !important; text-transform: inherit !important; }
+body .rd-workspace.campus-shell .rd-sidebar nav span { white-space: normal; line-height: 1.3; }
+body .rd-workspace.campus-shell .rd-sidebar nav button[aria-expanded] {
+  margin-top: 0.75rem; font-size: 10.5px !important; font-weight: 600 !important; letter-spacing: 0.06em !important; text-transform: uppercase !important;
+  color: rgba(148, 163, 184, 0.9) !important; background: transparent !important;
+}
+body .rd-workspace.campus-shell .rd-sidebar nav a[aria-current="page"] {
+  background: #ea580c !important; background-image: none !important; color: #fff !important; box-shadow: 0 1px 2px rgba(234, 88, 12, 0.25) !important;
+}
+body .rd-workspace.campus-shell .rd-sidebar nav a[aria-current="page"] svg { color: #fff !important; }
+body .rd-workspace.campus-shell .rd-sidebar > div:last-child { border-top: 1px solid rgba(255, 255, 255, 0.1); }
+
+/* The "Viewing as" banner is a fixed 40px bar; the sidebar starts below it. */
+body [data-impersonating] .rd-workspace.campus-shell .rd-sidebar { top: 2.5rem; height: calc(100dvh - 2.5rem); }
+
+/* The account menu pops out of the sidebar onto white, so it must not inherit the sidebar's light text. */
+body .rd-workspace.campus-shell .rd-sidebar .dash-card { background: #fff !important; }
+body .rd-workspace.campus-shell .rd-sidebar .dash-card :is(a, button) { color: #0f172a !important; }
+body .rd-workspace.campus-shell .rd-sidebar .dash-card :is(a, button):hover { background: #f1f5f9 !important; }
+body .rd-workspace.campus-shell .rd-sidebar .dash-card button { color: #be123c !important; }
+
+/* Top bar: one flat 64px bar */
+body .rd-workspace.campus-shell .rd-workspace-header {
+  min-height: 4rem; margin: 0; border: 0; border-bottom: 1px solid rgba(226, 232, 240, 0.8); border-radius: 0;
+  background: rgba(255, 255, 255, 0.95); box-shadow: none; backdrop-filter: blur(4px);
+}
+/* Narrow screens: icon-only shortcuts so the bar never wraps or overlaps. */
+@media (max-width: 1023px) {
+  body .rd-workspace.campus-shell .rd-workspace-header .rd-labs-link { white-space: nowrap; }
+  body .rd-workspace.campus-shell .rd-workspace-header a.rd-labs-link[href="/school"],
+  body .rd-workspace.campus-shell .rd-workspace-header a.rd-labs-link span { display: none; }
+}
+@media (max-width: 639px) {
+  body .rd-workspace.campus-shell .rd-workspace-header .rd-breadcrumb > span,
+  body .rd-workspace.campus-shell .rd-workspace-header .rd-breadcrumb > svg { display: none; }
+}
+/* The sidebar already lists these pages on wide screens; the tab strip is for narrow ones. */
+@media (min-width: 1024px) {
+  body .rd-workspace.campus-shell .rd-section-nav { display: none; }
+}
+
+/* A dashboard brings its own page gutter. */
+body .rd-workspace.campus-shell .rd-workspace-content:has([data-canvas]) { padding: 0; margin: 0; max-width: none; }

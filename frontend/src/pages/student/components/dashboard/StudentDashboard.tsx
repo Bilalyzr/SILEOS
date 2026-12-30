@@ -3,8 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/axios";
 import { AccessDenied } from "@/auth/rbac/AccessDenied";
 import { usePermission } from "@/auth/rbac/usePermission";
-import { AnalyticsGrid, CanvasHeader, ChartTile, ColSpan, DashboardError, KpiStrip } from "@/components/analytics/DashboardCanvas";
-import { InfinityTrace } from "@/components/loading/InfinityTrace";
+import { AnalyticsGrid, CanvasHeader, ChartTile, ColSpan, DashboardCanvas, DashboardError, DashboardSkeleton, KpiStrip } from "@/components/analytics/DashboardCanvas";
 import { useAuthStore } from "@/store/auth";
 import { CampusWorkspaceShell } from "@/components/layout/CampusWorkspaceShell";
 import { hasPermission } from "@/config/permissions";
@@ -30,7 +29,7 @@ export function StudentDashboard() {
   const assignments = useQuery({ queryKey: ["student-assignments", iid], enabled: !!iid, queryFn: async () => (await api.get<AssignmentRow[]>(`${root(iid!)}/student/assignments`)).data });
   const fees = useQuery({ queryKey: ["student-fee-accounts", iid], enabled: !!iid, queryFn: async () => (await api.get<FeeAccounts>(`${root(iid!)}/fees/me`)).data });
 
-  if (loading || !ws) return <InfinityTrace label="Opening your campus day" fullscreen />;
+  if (loading || !ws) return <DashboardSkeleton label="Opening your campus day" />;
   if (!hasPermission(role, "academics.timetable.view")) return <AccessDenied permission="academics.timetable.view" />;
 
   const d = today.data;
@@ -42,8 +41,8 @@ export function StudentDashboard() {
   const kpis = blueprintKpis({ metrics: d?.metrics, attendance: attendance.data, progress: progress.data, assignments: assignments.data, fees: fees.data });
   return (
     <CampusWorkspaceShell role={role} institutionId={ws.institutionId} institutionName={ws.institutionName}>
-      <div className="space-y-6 px-5 py-5">
-        <CanvasHeader title="My campus day" subtitle={`${d?.greeting ?? "Welcome"}${name ? `, ${name}` : ""}. ${d?.headline ?? "Today's classes, tasks and notices."}`} range="30D" />
+      <DashboardCanvas>
+        <CanvasHeader title="My campus day" subtitle={`${d?.greeting ?? "Welcome"}${name ? `, ${name}` : ""}. ${d?.headline ?? "Today's classes, tasks and notices."}`} />
         {errors.map(([what, q]) => q.isError ? <DashboardError key={what} what={what} error={q.error} onRetry={() => void q.refetch()} /> : null)}
         <KpiStrip items={kpis} loading={today.isLoading} />
         <AnalyticsGrid>
@@ -62,7 +61,7 @@ export function StudentDashboard() {
           <ActionsCard actions={actions} />
           <TodayCard schedule={schedule} notices={notices} />
         </div>
-      </div>
+      </DashboardCanvas>
     </CampusWorkspaceShell>
   );
 }

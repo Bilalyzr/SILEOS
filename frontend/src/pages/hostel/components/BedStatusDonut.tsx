@@ -1,4 +1,5 @@
-import { Cell, Legend, Pie, PieChart, Tooltip } from "recharts";
+import { Cell, Label, Legend, Pie, PieChart, Tooltip } from "recharts";
+import { DONUT, LEGEND_STYLE, PALETTE } from "@/components/analytics/chartTheme";
 import { ChartTooltip } from "@/components/analytics/ChartTooltip";
 import type { HostelDashboard } from "@/api/campus-hostel";
 import { BED_COLORS } from "../dashboard-helpers";
@@ -15,13 +16,11 @@ export function BedStatusDonut({ occupancy, width, height }: { occupancy: Hostel
   return (
     <PieChart width={width as number} height={height as number}>
       <Tooltip content={<ChartTooltip />} />
-      <Pie data={slices as unknown[]} dataKey="value" nameKey="label" innerRadius="72%" outerRadius="90%" paddingAngle={2} cornerRadius={4} stroke="none" label={false}>
+      <Pie data={slices as unknown[]} dataKey="value" nameKey="label" {...DONUT} paddingAngle={slices.filter((s) => s.value > 0).length > 1 ? 3 : 0} label={false}>
         {slices.map((s) => <Cell key={s.label} fill={s.color} />)}
+        <Label value={occupancy.pct === null ? "—" : `${Math.round(occupancy.pct)}%`} position="center" style={{ fontSize: 26, fontWeight: 700, fill: PALETTE.navy }} />
       </Pie>
-      <text x="50%" y="46%" textAnchor="middle" dominantBaseline="central" style={{ fontSize: 26, fontWeight: 650, fill: "#111827", fontVariantNumeric: "tabular-nums" }}>
-        {occupancy.pct === null ? "—" : `${Math.round(occupancy.pct)}%`}
-      </text>
-      <Legend verticalAlign="bottom" height={36} wrapperStyle={{ fontSize: 11 }} formatter={(value: string) => `${value} ${slices.find((s) => s.label === value)?.value ?? 0}`} />
+      <Legend verticalAlign="bottom" height={36} iconType="circle" iconSize={8} wrapperStyle={LEGEND_STYLE} formatter={(value: string) => `${value} ${slices.find((s) => s.label === value)?.value ?? 0}`} />
     </PieChart>
   );
 }

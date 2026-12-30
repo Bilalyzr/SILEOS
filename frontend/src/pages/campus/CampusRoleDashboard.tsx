@@ -12,164 +12,13 @@ import { institutionApi } from "@/api/institutions";
 import { CampusWorkspaceShell } from "@/components/layout/CampusWorkspaceShell";
 import { AccessDenied } from "@/auth/rbac/AccessDenied";
 import { usePermission } from "@/auth/rbac/usePermission";
-import {
-  ActionStripCard,
-  AnalyticsGrid,
-  CanvasHeader,
-  ChartTile,
-  ColSpan,
-  DashboardError,
-  KpiStrip,
-  type CanvasKpi,
-} from "@/components/analytics/DashboardCanvas";
-import { TrendAreaChart, FunnelBarChart, DistributionDonutChart, type TimeRange } from "@/components/analytics";
-import { hasPermission, type PermissionKey } from "@/config/permissions";
+import { ActionStripCard, AnalyticsGrid, CanvasHeader, ChartTile, ColSpan, DashboardCanvas, DashboardError, DashboardSkeleton, KpiStrip, type CanvasKpi } from "@/components/analytics/DashboardCanvas";
+import { CHART_COLORS, TrendAreaChart, FunnelBarChart, DistributionDonutChart, type TimeRange } from "@/components/analytics";
+import { hasPermission } from "@/config/permissions";
 import { WORKSPACE_BRANCHES } from "@/config/navigation";
 import type { CampusRoleKey } from "@/config/roles";
-import { InfinityTrace } from "@/components/loading/InfinityTrace";
-import { DashboardAlerts, type DashAlert } from "./DashboardAlerts";
-
-type DashKey = "finance" | "hostel" | "transport" | "teacher" | "student";
-
-interface DashConfig {
-  /** Role handed to the backend analytics endpoint ("" = the caller's own: owner/admin get the campus-wide view). */
-  analyticsRole: string;
-  /** The permission this dashboard requires (and the account holds). */
-  permission: PermissionKey;
-  title: string;
-  subtitle: string;
-  branch: string;
-  /** KPI strip definition (tile-key fragments + display labels). */
-  kpis: { match: string[]; label: string }[];
-  /** Action strip: title + the workspace page it links to. */
-  strip: { title: string; to: string };
-}
-
-const CONFIG: Record<DashKey, DashConfig> = {
-  finance: {
-    analyticsRole: "finance",
-    permission: "finance.reports.view",
-    title: "Finance workspace",
-    subtitle: "Fee collection, dues and payment operations for your campus.",
-    branch: "finance",
-    kpis: [
-      { match: ["collected"], label: "Total collected" },
-      { match: ["outstanding"], label: "Pending dues" },
-      { match: ["receipts", "received"], label: "Today's collection" },
-      { match: ["net_surplus"], label: "Net surplus" },
-    ],
-    strip: { title: "Top overdue accounts", to: "/finance/dues" },
-  },
-  hostel: {
-    analyticsRole: "warden",
-    permission: "hostel.blocks.view",
-    title: "Hostel workspace",
-    subtitle: "Occupancy, out-passes and resident operations.",
-    branch: "hostel",
-    kpis: [
-      { match: ["occupancy", "blocks"], label: "Occupancy" },
-      { match: ["passes"], label: "Passes" },
-      { match: ["visitors"], label: "Visitors" },
-      { match: ["rooms"], label: "Rooms" },
-    ],
-    strip: { title: "Pending gate passes", to: "/hostel/gate-passes" },
-  },
-  transport: {
-    analyticsRole: "transport",
-    permission: "transport.routes.view",
-    title: "Transport workspace",
-    subtitle: "Routes, boarding and fleet operations.",
-    branch: "transport",
-    kpis: [
-      { match: ["routes"], label: "Routes" },
-      { match: ["boarded", "boarding"], label: "Boarded today" },
-      { match: ["without", "missing"], label: "Without boarding" },
-      { match: ["students"], label: "Students" },
-    ],
-    strip: { title: "Routes without boarding today", to: "/transport/trip-logs" },
-  },
-  teacher: {
-    analyticsRole: "teacher",
-    permission: "courses.courses.view",
-    title: "Teacher portal",
-    subtitle: "Your teaching day: batches, attendance, grading and progress.",
-    branch: "staff",
-    kpis: [
-      { match: ["classes", "sessions"], label: "Classes" },
-      { match: ["attendance"], label: "Attendance" },
-      { match: ["grading", "marks"], label: "Grading" },
-      { match: ["students", "mentees"], label: "Students" },
-    ],
-    strip: { title: "Today's schedule", to: "/teacher/academics" },
-  },
-  student: {
-    analyticsRole: "student",
-    permission: "academics.timetable.view",
-    title: "Student portal",
-    subtitle: "Your day: classes, tasks, results and services.",
-    branch: "batches",
-    kpis: [
-      { match: ["attendance"], label: "My attendance" },
-      { match: ["tasks", "actions"], label: "Open tasks" },
-      { match: ["exams"], label: "Upcoming exams" },
-      { match: ["notices"], label: "New notices" },
-    ],
-    strip: { title: "Today's schedule", to: "/student/academics" },
-  },
-};
-
-const ROLE_TO_DASH: Record<string, DashKey> = {
-  finance: "finance",
-  hostel: "hostel",
-  manager: "transport",
-  camp_teacher: "teacher",
-  teacher: "teacher",
-  camp_student: "student",
-  student: "student",
-};
-
-interface Tile {
-  key: string;
-  label: string;
-  value: string;
-  detail?: string;
-  tone?: string;
-}
-interface Trend {
-  key: string;
-  title: string;
-  unit?: string;
-  points?: { label: string; value: number }[];
-}
-interface Bar {
-  key: string;
-  title: string;
-  items?: { label: string; value: number }[];
-}
-interface QueueTable {
-  key: string;
-  title: string;
-  columns: string[];
-  rows: unknown[][];
-  href?: string;
-  empty?: string;
-}
-interface Payload {
-  tiles?: Tile[];
-  trends?: Trend[];
-  bars?: Bar[];
-  tables?: QueueTable[];
-  alerts?: DashAlert[];
-}
-
-/** Match a tile to its KPI slot by key fragments. */
-function pickTile(tiles: Tile[], match: string[]): Tile | null {
-  for (const frag of match) {
-    const tile = tiles.find((t) => t.key.toLowerCase().includes(frag));
-    if (tile) return tile;
-  }
-  return null;
-}
+import { DashboardAlerts } from "./DashboardAlerts";
+import { CONFIG, ROLE_TO_DASH, pickTile, rupeeSign, type Bar, type DashKey, type Payload, type Trend } from "./campus-dashboard-config";
 
 export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
   const cfg = CONFIG[dash];
@@ -194,7 +43,7 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
   });
 
   if (list.isLoading) {
-    return <InfinityTrace label="Opening your campus" fullscreen />;
+    return <DashboardSkeleton label="Opening your campus" />;
   }
   if (list.isError) {
     return <DashboardError what="your campus" error={list.error} onRetry={() => void list.refetch()} />;
@@ -229,9 +78,8 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
     return tile
       ? {
           label,
-          value: tile.value,
-          delta: tile.detail,
-          deltaTone: tile.tone === "green" ? "good" : tile.tone === "amber" ? "neutral" : "neutral",
+          value: rupeeSign(tile.value),
+          detail: tile.detail ? rupeeSign(tile.detail) : undefined,
         }
       : { label, value: "0" };
   });
@@ -251,7 +99,7 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
           secondary: cols.slice(1, -1).map(String).join(" · ") || undefined,
           status:
             cols.length > 1 ? (
-              <span className="text-xs text-ink-500">{String(cols[cols.length - 1])}</span>
+              <span className="text-xs text-slate-500">{String(cols[cols.length - 1])}</span>
             ) : undefined,
         };
   });
@@ -262,7 +110,7 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
       institutionId={iid}
       institutionName={list.data?.[0]?.name ?? "Campus"}
     >
-      <div className="space-y-6 px-5 py-5">
+      <DashboardCanvas>
         <CanvasHeader
           title={cfg.title}
           subtitle={cfg.subtitle}
@@ -283,7 +131,7 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
                 empty={(trend.points ?? []).length === 0 || (trend.points ?? []).every((p) => p.value === 0)}
                 emptyMessage={dash === "finance" ? "No transactions recorded for this period" : "No activity in this period yet."}
               >
-                <TrendAreaChart data={trend.points ?? []} color="#ff751f" label={trend.unit ?? "Value"} />
+                <TrendAreaChart data={trend.points ?? []} color={CHART_COLORS.accent} label={trend.unit ?? "Value"} />
               </ChartTile>
             </ColSpan>
           ))}
@@ -298,7 +146,7 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
                 {bar.key === "payment_mix" ? (
                   <DistributionDonutChart data={bar.items ?? []} />
                 ) : (
-                  <FunnelBarChart data={bar.items ?? []} color="#20345b" />
+                  <FunnelBarChart data={bar.items ?? []} color={CHART_COLORS.navy} />
                 )}
               </ChartTile>
             </ColSpan>
@@ -318,7 +166,7 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
                 id: i,
                 primary: String(cells[0] ?? "—"),
                 secondary: String(cells[1] ?? ""),
-                status: <span className="text-xs text-ink-500">{String(cells[2] ?? "")}</span>,
+                status: <span className="text-xs text-slate-500">{String(cells[2] ?? "")}</span>,
               }))}
               viewAllTo="/finance/scholarships"
               emptyMessage="Nothing is waiting for approval."
@@ -332,7 +180,7 @@ export function CampusRoleDashboard({ dash }: { dash: DashKey }) {
             />
           ) : null}
         </div>
-      </div>
+      </DashboardCanvas>
     </CampusWorkspaceShell>
   );
 }

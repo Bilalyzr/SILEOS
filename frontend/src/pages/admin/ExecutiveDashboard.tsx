@@ -7,8 +7,7 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CampusWorkspaceShell } from "@/components/layout/CampusWorkspaceShell";
-import { InfinityTrace } from "@/components/loading/InfinityTrace";
-import { CanvasHeader, DashboardError } from "@/components/analytics/DashboardCanvas";
+import { CanvasHeader, DashboardCanvas, DashboardError, DashboardSkeleton } from "@/components/analytics/DashboardCanvas";
 import { usePermission } from "@/auth/rbac/usePermission";
 import { campusOps } from "@/api/campus-admin-ops";
 import { useWorkspace } from "@/pages/campus/workspace-helpers";
@@ -30,12 +29,12 @@ export default function ExecutiveDashboard() {
   const iid = ws?.institutionId;
   const allowed = hasPermission(role, "administration.campussettings.view");
   const query = useQuery({ queryKey: ["executive", iid, period], queryFn: () => campusOps.executive(iid as number, period), enabled: !!iid && allowed, refetchInterval: 120_000 });
-  if (loading || !ws) return <InfinityTrace label="Opening the dashboard" fullscreen />;
+  if (loading || !ws) return <DashboardSkeleton label="Opening the dashboard" />;
   if (!allowed) return <AccessDenied permission="administration.campussettings.view" />;
   const year = query.data?.overview.academic_year;
   return (
     <CampusWorkspaceShell role={role} institutionId={ws.institutionId} institutionName={ws.institutionName}>
-      <div className="space-y-6 px-5 py-5">
+      <DashboardCanvas>
         <CanvasHeader<DashboardPeriod>
           title="Campus Operations" subtitle={`${year ? `Academic Year ${year}` : "No active academic year"} • Live Campus Snapshot`}
           range={period} onRangeChange={setPeriod} rangeOptions={PERIODS} cta={{ label: "Review Approvals", to: "/approvals/desk" }}
@@ -44,7 +43,7 @@ export default function ExecutiveDashboard() {
         <KpiRow data={query.data} loading={query.isLoading} />
         <AnalyticsBand data={query.data} loading={query.isLoading} />
         <ActionStrips data={query.data} />
-      </div>
+      </DashboardCanvas>
     </CampusWorkspaceShell>
   );
 }

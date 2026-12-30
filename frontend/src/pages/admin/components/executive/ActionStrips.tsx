@@ -10,13 +10,13 @@ const MONEY = new Set(["concession", "refund", "expense"]);
 export function ActionStrips({ data }: { data: AdminDashboard | undefined }) {
   const approvals = (data?.top_approvals ?? []).slice(0, 5).map((a) => ({
     id: a.key, primary: a.title, secondary: `${a.requested_by || "Finance office"}${MONEY.has(a.kind) ? ` · ${rupees(a.amount)}` : ""}`,
-    status: <span className="rounded-full bg-limestone-200 px-2 py-0.5 text-xs text-ink-700">{a.module}</span>,
-    action: <Link to="/approvals/desk" className="text-xs font-medium text-copper-600 hover:underline">Review →</Link>,
+    status: <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">{a.module}</span>,
+    action: <Link to="/approvals/desk" className="text-xs font-medium text-[#EA580C] hover:underline">Review →</Link>,
   }));
   const alerts = (data?.top_alerts ?? []).slice(0, 5).map((a) => ({
     id: a.key, primary: a.text,
     status: <span className={`rounded-full px-2 py-0.5 text-xs ${TONE[a.tone]}`}>{a.tone === "red" ? "Urgent" : "Watch"}</span>,
-    action: <Link to={a.href} className="text-xs font-medium text-copper-600 hover:underline">Open →</Link>,
+    action: <Link to={a.href} className="text-xs font-medium text-[#EA580C] hover:underline">Open →</Link>,
   }));
   return (
     <div className="grid gap-6 lg:grid-cols-2">

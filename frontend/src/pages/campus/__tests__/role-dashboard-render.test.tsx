@@ -39,8 +39,8 @@ describe("finance dashboard", () => {
         </QueryClientProvider>
       </MemoryRouter>,
     );
-    await waitFor(() => expect(screen.getByText("INR 2,172,750")).toBeTruthy());
-    expect(screen.getByText("INR 408,750")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("₹2,172,750")).toBeTruthy());
+    expect(screen.getByText("₹408,750")).toBeTruthy();
     expect(screen.getByText("Net surplus")).toBeTruthy();
     for (const t of ["Total collected", "Pending dues", "Today's collection", "Net surplus"]) expect(screen.getByText(t)).toBeTruthy();
     expect(screen.getAllByTestId("kpi-card")).toHaveLength(4);

@@ -15,6 +15,7 @@ import {
 } from "./DashboardSidebar";
 import { ImpersonationBanner } from "@/components/admin/ImpersonationBanner";
 import "./theme.css";
+import "./campus-shell.css";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 
 const SIDEBAR_W = 224;
@@ -45,6 +46,7 @@ export interface DashboardWorkspaceProps {
   items: SidebarItem[];
   role?: Role;
   homeTo?: string;
+  campusName?: string;
   /** Page-level wrapper; default true wraps content in max-w container w/ padding. */
   contained?: boolean;
   children: React.ReactNode;
@@ -54,10 +56,13 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
   items,
   role,
   homeTo,
+  campusName,
   contained = true,
   children,
 }) => {
   const { pathname } = useLocation();
+  // Campus OS roles get the flat enterprise chrome and no learning-site banner.
+  const campus = !!role?.startsWith("camp_");
   const isMobile = useIsMobile();
   // Persist collapsed state in localStorage; controlled here, passed to sidebar.
   const [collapsed, setCollapsed] = React.useState<boolean>(
@@ -85,7 +90,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
   const offsetW = isMobile ? 0 : collapsed ? SIDEBAR_W_COLLAPSED : SIDEBAR_W;
 
   return (
-    <div className="dash-bg rd-workspace relative min-h-screen">
+    <div className={`dash-bg rd-workspace relative min-h-screen ${campus ? "campus-shell" : ""}`}>
       {/* Admin impersonation banner - shows on all dashboards */}
       <ImpersonationBanner />
 
@@ -119,12 +124,13 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
       >
         <WorkspaceHeader
           role={role}
+          campusName={campusName}
           items={items}
           onMenu={isMobile ? () => setMobileOpen((v) => !v) : undefined}
           mobileOpen={mobileOpen}
         />
         <WorkspaceNavigation items={items} />
-        <WorkspaceBanner pathname={pathname} role={role || "student"} />
+        {campus ? null : <WorkspaceBanner pathname={pathname} role={role || "student"} />}
         {contained ? (
           <div className="rd-workspace-content">
             <PageTransition pathname={pathname}>{children}</PageTransition>
