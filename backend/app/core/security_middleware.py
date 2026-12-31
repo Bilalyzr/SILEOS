@@ -448,6 +448,7 @@ class IPWhitelistMiddleware(BaseHTTPMiddleware):
             "/auth/campus/signup",
             "/auth/lms/login",
             "/auth/lms/signup",
+            "/documents/verify/",
             "/auth/verify-email",
             "/auth/forgot-password",
             "/auth/reset-password",

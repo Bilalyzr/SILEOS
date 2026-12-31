@@ -1,9 +1,10 @@
 /** Invoice DetailDrawer (Tab 1): itemized line items, applied concessions,
  * late fees, linked receipts, ledger mini-timeline, and actions. */
-import { useState } from "react";
+import { ExportButtons } from "@/lib/documents/ExportButtons";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "react-hot-toast";
-import { Printer, AlertTriangle, Trash2 } from "lucide-react";
+import { AlertTriangle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ConfirmModal } from "@/components/shared/ConfirmModal";
@@ -33,6 +34,7 @@ export function InvoiceDetailDrawer({
     enabled: !!invoice.academic_year,
   });
 
+  const printed = useRef<HTMLDivElement>(null);
   const runAction = async () => {
     if (!action) return;
     if (action === "void" && invoice.status !== "DRAFT" && invoice.balance_due > 0) {
@@ -81,9 +83,8 @@ export function InvoiceDetailDrawer({
       footer={
         <div className="flex justify-end gap-2">
           <PermissionGate permission="finance.fees.collect">
-            <Button variant="outline" size="sm" onClick={() => window.print()}>
-              <Printer size={14} /> Print
-            </Button>
+            <ExportButtons contentRef={printed} label="Print" docCode="FIN" documentTitle={`Invoice ${invoice.invoice_number}`}
+              sourceEntityType="invoiceId" sourceEntityId={String(invoice.id)} />
           </PermissionGate>
           <PermissionGate permission="finance.fees.verify">
             <Button variant="outline" size="sm" onClick={() => setAction("late_fee")}>
@@ -101,7 +102,7 @@ export function InvoiceDetailDrawer({
         </div>
       }
     >
-      <div className="space-y-5">
+      <div ref={printed} className="space-y-5">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>

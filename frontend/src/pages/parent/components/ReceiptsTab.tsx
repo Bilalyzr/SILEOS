@@ -31,7 +31,7 @@ export function ReceiptsTab({ money }: { money: ChildMoney[] }) {
         ]}
       />
       {money.map((m) => <LedgerTable key={m.child.student_id} name={m.child.name} lines={m.statement.ledger} />)}
-      <PrintDialog open={!!open} title="Receipt" onClose={() => setOpen(null)}>
+      <PrintDialog open={!!open} title="Receipt" docCode="FIN" onClose={() => setOpen(null)}>
         {open && (
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm text-slate-900 tabular-nums">
             <dt>Campus</dt><dd>{open.child.institution_name}</dd>

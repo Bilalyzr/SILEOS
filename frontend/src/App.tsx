@@ -304,6 +304,8 @@ const NotFoundPage = lazyPage(() =>
   import("@/pages/not-found").then((m) => ({ default: m.NotFoundPage })),
 );
 const VerifyCertificate = lazyPage(() => import("@/pages/verify-certificate"));
+const VerifyReport = lazyPage(() => import("@/pages/verify-report"));
+const DocumentDesignSystem = lazyPage(() => import("@/pages/design-system/documents"));
 const BlogPage = lazyPage(() =>
   import("@/pages/blog").then((m) => ({ default: m.BlogPage })),
 );
@@ -1077,6 +1079,15 @@ function App() {
                             <MainLayout>
                               <ContactPage />
                             </MainLayout>
+                          }
+                        />
+                        <Route path="/verify/:reportId" element={<VerifyReport />} />
+                        <Route
+                          path="/design-system/documents"
+                          element={
+                            <ProtectedRoute allowCampus>
+                              <DocumentDesignSystem />
+                            </ProtectedRoute>
                           }
                         />
                         <Route

@@ -1,0 +1,30 @@
+.sileos-doc { background: #fff; color: #334155; font-family: "Plus Jakarta Sans", Inter, sans-serif; font-size: 13px; position: relative; max-width: 794px; margin: 0 auto; padding: 0 28px 24px; border: 1px solid #e2e8f0; }
+.sileos-ribbon { height: 4px; margin: 0 -28px 18px; }
+.sileos-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.sileos-head .right { text-align: right; }
+.sileos-lockup { display: inline-flex; align-items: center; gap: 8px; }
+.sileos-pill { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: 700; }
+.sileos-mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.sileos-strip { display: flex; flex-wrap: wrap; gap: 6px 22px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; margin: 14px 0; }
+.sileos-watermark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 110px; font-weight: 800; color: #0f172a; opacity: 0.06; transform: rotate(-30deg); pointer-events: none; }
+.sileos-doc h1 { color: #0f172a; font-size: 22px; margin: 6px 0 2px; }
+.sileos-doc table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+.sileos-doc th { background: #0f172a; color: #fff; text-align: left; padding: 6px 8px; }
+.sileos-doc td { border: 1px solid #e2e8f0; padding: 6px 8px; }
+.sileos-doc tbody tr:nth-child(even) { background: #f8fafc; }
+.sileos-doc.ink-saver th { background: #f1f5f9; color: #0f172a; }
+.sileos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+.sileos-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; }
+.sileos-sign { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-top: 32px; }
+.sileos-sign .line { border-top: 1px solid #0f172a; padding-top: 4px; min-width: 160px; text-align: center; }
+.sileos-foot { border-top: 1px solid #e2e8f0; margin-top: 20px; padding-top: 6px; font-size: 11px; color: #64748b; }
+@media print {
+  @page { size: A4 portrait; margin: 16mm 15mm; }
+  @page sileos-landscape { size: A4 landscape; }
+  .page-landscape { page: sileos-landscape; }
+  .sileos-doc, .sileos-doc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .sileos-doc { border: 0; max-width: none; padding: 0; }
+  .sileos-ribbon { margin: 0 0 14px; }
+  .sileos-doc thead { display: table-header-group; }
+  .sileos-doc tr, .sileos-doc .doc-card, .sileos-doc .signature-block { break-inside: avoid; }
+}

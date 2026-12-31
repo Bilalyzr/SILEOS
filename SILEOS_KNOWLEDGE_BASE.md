@@ -310,6 +310,25 @@ one kit.
 
 ---
 
+### 4.9 Report IDs and document branding (2026-12-31)
+
+Every stamped PDF, print and Word export carries the signed-in account's name and role and a report ID
+`SIL-{CMP|LMS}-{DOC_CODE}-{YYYYMMDD}-{RAND6}`, checkable at `/verify/<id>`.
+
+- **Log:** `document_export_logs` (alembic 0068, created at startup). Append-only, no foreign keys.
+- **Backend PDFs:** `services/pdf_stamp_middleware.py` stamps any signed-in PDF download whose path is in
+  `services/pdf_registry.py`. **A new PDF report needs a rule there.** The page is shrunk about 8% to make
+  room; certificates keep their layout and get one line. Under "View as" the admin is recorded.
+- **Browser prints:** `lib/documents/pdf/printProvenance.ts` puts provenance in the page margins (Chromium);
+  other browsers get a closing line. **Word:** `lib/documents/docx/`. Buttons: `ExportButtons.tsx`.
+- **API:** `POST /api/v1/documents/issue-meta`, `GET /api/v1/documents/verify/{id}` (public).
+- **Preview:** `/design-system/documents` (administrators).
+- **Limits:** verification proves an ID was issued, not that the content is unaltered. For browser exports
+  (`origin=CLIENT`) the title and content come from the browser. Public certificate links, emailed
+  attachments and CSV/Excel files are not stamped.
+
+---
+
 ## 5. Setup
 
 ### 5.1 Local development (Docker, recommended)
@@ -501,6 +520,10 @@ cd backend && pytest -q                                       # run tests on the
 
 ## 10. Changelog
 
+- 2026-12-31: SILEOS report IDs, provenance and branded PDF/Word exports (section 4.9). New
+  packages: docx, and jszip for tests. SILEOS only.
+  Deployed; rollback: git b84a912, images sileos-rollback-{frontend,backend}:b84a912, dump
+  /root/backups/sileos-before-reports-2026-12-31.dump.
 - 2026-12-30: Knowledge base updated for the dashboard kit and the two sign-ins (sections 1, 2.3, 3,
   4.1, 4.7, 4.8, 6.3, 9).
 - 2026-12-30: Two sign-ins, Campus OS and SashaLMS (deployed; rollback: git bbe9ec6, images

@@ -1,8 +1,10 @@
 /** Digital / Printable Bus Pass (T3): clean pass card — Pass ID, rider name
  * & ID, route code, boarding stop, pickup time, shift, valid term and the
  * pass QR code (deterministic checker pattern from the pass number). */
+import { useRef } from "react";
+import { ExportButtons } from "@/lib/documents/ExportButtons";
 import { Button } from "@/components/ui/button";
-import { Printer, X } from "lucide-react";
+import { X } from "lucide-react";
 import type { RiderAllocation } from "@/services/transportService";
 
 /** 21×21 deterministic pseudo-QR derived from the pass number (visual pass
@@ -36,12 +38,13 @@ export function BusPassModal({
   rider: RiderAllocation | null;
   onClose: () => void;
 }) {
+  const printed = useRef<HTMLDivElement>(null);
   if (!rider) return null;
   const cells = qrCells(rider.pass_number);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/40 p-4 print:bg-white" role="dialog" aria-modal>
-      <div className="w-full max-w-md rounded-2xl bg-white p-5" style={{ border: "1px solid #e4e7ec" }}>
+      <div ref={printed} className="w-full max-w-md rounded-2xl bg-white p-5" style={{ border: "1px solid #e4e7ec" }}>
         <div className="flex items-start justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">Campus OS · Bus pass</p>
@@ -83,9 +86,8 @@ export function BusPassModal({
           <Button variant="outline" size="sm" onClick={onClose}>
             Close
           </Button>
-          <Button size="sm" onClick={() => window.print()}>
-            <Printer size={14} /> Print pass
-          </Button>
+          <ExportButtons contentRef={printed} docCode="TRN" documentTitle="Bus Pass"
+            sourceEntityType="passNumber" sourceEntityId={rider.pass_number} />
         </div>
       </div>
     </div>

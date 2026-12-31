@@ -1,3 +1,4 @@
+import { reportName } from '@/lib/documents/reportName'
 import api from './axios';
 
 export const growthRoot = '/platform/growth';
@@ -25,7 +26,7 @@ export const growthAPI = {
   invoice: async (id: number) => {
     const response = await api.get(`${growthRoot}/invoices/${id}/document`, { responseType: 'blob' });
     const url = URL.createObjectURL(response.data); const link = document.createElement('a');
-    link.href = url; link.download = `SashaInfinity-invoice-${id}.pdf`; link.click();
+    link.href = url; link.download = reportName(response.data, `SILEOS-invoice-${id}.pdf`); link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
 };

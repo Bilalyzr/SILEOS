@@ -1,3 +1,4 @@
+import { reportName } from '@/lib/documents/reportName'
 import { api } from './axios'
 
 // ============================================================================
@@ -108,7 +109,7 @@ export const downloadInvoicePdf = async (invoiceId: number, filename?: string): 
   const url = window.URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = filename || `invoice-${invoiceId}.pdf`
+  link.download = reportName(data, filename || `invoice-${invoiceId}.pdf`)
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)

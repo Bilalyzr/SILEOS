@@ -1,3 +1,4 @@
+import { reportName } from "@/lib/documents/reportName";
 import { api } from "./axios";
 
 const root = (id: number) => `/institutions/${id}/exams`;
@@ -155,7 +156,7 @@ export function openBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = filename;
+  link.download = reportName(blob, filename);
   link.rel = "noopener";
   document.body.appendChild(link);
   link.click();

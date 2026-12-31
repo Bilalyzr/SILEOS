@@ -1,3 +1,4 @@
+import { reportName } from "@/lib/documents/reportName"
 import { PageLayout, PageHeader } from "@/components/design-system/PageLayout";
 import { useCallback } from "react";
 import React, { useState, useEffect } from "react";
@@ -84,7 +85,7 @@ async function downloadInvoicePdf(
   const url = window.URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = filename || `invoice-${invoiceId}.pdf`;
+  link.download = reportName(data, filename || `invoice-${invoiceId}.pdf`);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

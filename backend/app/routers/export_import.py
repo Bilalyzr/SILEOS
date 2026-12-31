@@ -55,10 +55,10 @@ router = APIRouter()
 
 # Company/Brand info for exports
 BRAND_INFO = {
-    "name": "SashaInfinity LMS",
+    "name": "SILEOS",
     # Kept in step with the report footer (app/services/report_theme.BRAND).
-    "website": "https://lms.sashainfinity.com",
-    "logo_text": "SashaInfinity"
+    "website": "https://sileos.sashainfinity.com",
+    "logo_text": "SILEOS"
 }
 
 # CSV Schema definitions for each section (Enhanced with additional columns)

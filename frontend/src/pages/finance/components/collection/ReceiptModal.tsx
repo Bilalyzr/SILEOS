@@ -1,7 +1,9 @@
 /** Printable fee receipt (F2 Tab 1): sequential Receipt No, campus header,
  * student details, itemized fee heads, payment mode, balance remaining and a
  * cashier signature line. Print CSS pattern copied from BusPassModal. */
-import { Printer, X } from "lucide-react";
+import { useRef } from "react";
+import { ExportButtons } from "@/lib/documents/ExportButtons";
+import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type PaymentReceipt, type StudentInvoice, type StudentSearchRow } from "@/services/financeService";
 import { PAYMENT_MODE_LABEL, formatInr, receiptTone } from "../finance-helpers";
@@ -20,6 +22,7 @@ export function ReceiptModal({
   campusName: string;
   onClose: () => void;
 }) {
+  const printed = useRef<HTMLDivElement>(null);
   if (!receipt) return null;
   // Remaining balance across the invoices this receipt touched.
   const remaining = receipt.invoice_allocations.reduce((sum, a) => {
@@ -35,7 +38,7 @@ export function ReceiptModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/40 p-4 print:bg-white" role="dialog" aria-modal>
-      <div className="w-full max-w-md rounded-2xl bg-white p-5" style={{ border: "1px solid #e4e7ec" }}>
+      <div ref={printed} className="w-full max-w-md rounded-2xl bg-white p-5" style={{ border: "1px solid #e4e7ec" }}>
         <div className="flex items-start justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-ink-400">{campusName} · Fee receipt</p>
@@ -99,9 +102,8 @@ export function ReceiptModal({
 
         <div className="mt-5 flex justify-end gap-2 print:hidden">
           <Button variant="outline" size="sm" onClick={onClose}>Close</Button>
-          <Button size="sm" onClick={() => window.print()}>
-            <Printer size={14} /> Print receipt
-          </Button>
+          <ExportButtons contentRef={printed} label="Print receipt" docCode="FIN" documentTitle="Fee Receipt"
+            sourceEntityType="receiptNumber" sourceEntityId={String(receipt.receipt_number)} />
         </div>
       </div>
     </div>

@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import { ExportButtons } from "@/lib/documents/ExportButtons";
 import { useQuery } from "@tanstack/react-query";
 import { hostelApi, type HostelPass } from "@/api/campus-hostel";
 import { Button } from "@/components/ui/button";
@@ -12,6 +14,7 @@ const when = (iso: string) => `${formatDate(iso)} ${formatTime(iso)}`;
 export function PassSlipModal({ iid, pass, onClose }: { iid: number; pass: HostelPass | null; onClose: () => void }) {
   const slip = useQuery({ queryKey: ["hostel", "slip", iid, pass?.id], queryFn: () => hostelApi.passSlip(iid, pass!.id), enabled: !!pass });
   const s = slip.data;
+  const printed = useRef<HTMLDivElement>(null);
   return (
     <GlassDialog open={!!pass} onOpenChange={(o) => !o && onClose()} title="Gate pass slip">
       {slip.isLoading && <CampusOsLoading label="Preparing slip" />}
@@ -19,7 +22,7 @@ export function PassSlipModal({ iid, pass, onClose }: { iid: number; pass: Hoste
       {s && (
         <>
           <style>{PRINT_ONLY_THE_SLIP}</style>
-          <div id="pass-slip" className="space-y-3 rounded-lg border border-ink-900/20 bg-white p-4 text-ink-900">
+          <div id="pass-slip" ref={printed} className="space-y-3 rounded-lg border border-ink-900/20 bg-white p-4 text-ink-900">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs uppercase tracking-wide text-ink-500">{s.institution_name} · hostel gate pass</p>
@@ -40,7 +43,8 @@ export function PassSlipModal({ iid, pass, onClose }: { iid: number; pass: Hoste
           </div>
           <div className="mt-3 flex justify-end gap-2">
             <Button variant="outline" onClick={onClose}>Close</Button>
-            <Button onClick={() => window.print()}>Print slip</Button>
+            <ExportButtons contentRef={printed} label="Print slip" docCode="HST" documentTitle="Hostel Gate Pass"
+              sourceEntityType="passCode" sourceEntityId={s.pass_code} />
           </div>
         </>
       )}

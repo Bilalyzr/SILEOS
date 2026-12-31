@@ -36,6 +36,8 @@ from app.core.security_middleware import (
     log_security_event
 )
 from app.routers import product_auth
+from app.routers import documents
+from app.services.pdf_stamp_middleware import stamp_pdf_responses
 from app.routers import auth, courses, lessons, users, payments, payments_proxy, certificates, admin, dashboard, uploads, wishlist, instructor_reviews, quizzes, assignments, orders, blog, coupons, video, video_streaming, embed, youtube_embed, checkout, categories, tags, instructors, memberships, bundles, payouts
 from app.routers import player, progress as progress_router, bunny, analytics, internships
 from app.routers import lab_studio
@@ -1376,6 +1378,7 @@ async def internal_error_handler(request: Request, exc):
 
 # Include Routers with /api/v1 prefix
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
+app.include_router(documents.router, prefix="/api/v1/documents", tags=["Documents"])
 app.include_router(product_auth.campus, prefix="/api/v1/auth/campus", tags=["Campus OS sign-in"])
 app.include_router(product_auth.lms, prefix="/api/v1/auth/lms", tags=["SashaLMS sign-in"])
 app.include_router(notifications_router.router, prefix="/api/v1/notifications", tags=["Notifications"])
@@ -1602,6 +1605,9 @@ app.include_router(tuition.router, prefix="/api/v1/institutions", tags=["Tuition
 
 from app.routers import brand_sharing
 app.include_router(brand_sharing.router, prefix="/api/v1/share", tags=["Public share banners"])
+
+app.middleware("http")(stamp_pdf_responses)
+
 
 @app.middleware("http")
 async def private_campus_responses(request, call_next):

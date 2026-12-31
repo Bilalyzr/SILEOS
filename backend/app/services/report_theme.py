@@ -38,8 +38,8 @@ LOGO_PATH = os.path.join(_ASSETS_DIR, "sasha-logo.png")
 LOGO_ASPECT = 299 / 440
 
 BRAND = {
-    "name": "SashaInfinity LMS",
-    "website": "https://lms.sashainfinity.com",
+    "name": "SILEOS",
+    "website": "https://sileos.sashainfinity.com",
     "legal": "SashaInfinity",
 }
 

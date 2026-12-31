@@ -1,3 +1,4 @@
+import { ExportButtons } from '@/lib/documents/ExportButtons';
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "react-hot-toast";
 import { api } from "@/api/axios";
@@ -385,7 +386,7 @@ export default function ExamPapers() {
                 <Button variant="outline" onClick={() => setAnswers(!answers)}>
                   {answers ? "Hide answers" : "Show answers"}
                 </Button>
-                <Button onClick={() => window.print()}>Print / Save PDF</Button>
+                <ExportButtons label="Print / Save PDF" docCode="EXM" documentTitle={selected.title} />
                 <ShareButton
                   url={`${window.location.origin}/exam-papers`}
                   title={selected.title}

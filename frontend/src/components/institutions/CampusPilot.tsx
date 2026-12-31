@@ -1,3 +1,4 @@
+import { reportName } from "@/lib/documents/reportName"
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -611,7 +612,7 @@ export function CampusReportCards({ data }: Props) {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `${report.data.student_name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-report-card.pdf`;
+      anchor.download = reportName(blob, `${report.data.student_name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-report-card.pdf`);
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       toast.success("Report card downloaded");

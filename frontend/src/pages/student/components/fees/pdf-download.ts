@@ -1,4 +1,5 @@
 /** Authenticated PDF download: the endpoints need the bearer token, so a plain link would 401. */
+import { reportName } from "@/lib/documents/reportName"
 import { api } from "@/api/axios";
 
 function readText(blob: Blob): Promise<string> {
@@ -35,7 +36,7 @@ export async function openPdf(path: string, filename: string): Promise<string | 
     if (!win) {
       const a = document.createElement("a");
       a.href = url;
-      a.download = filename;
+      a.download = reportName(res.data, filename);
       a.click();
     }
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);

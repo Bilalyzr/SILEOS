@@ -1,3 +1,4 @@
+import { downloadCertificate } from "@/lib/documents/downloadCertificate";
 import { PageLayout, PageHeader } from "@/components/design-system/PageLayout";
 import React, { useEffect, useState } from "react";
 import { DigiLockerButton } from "@/components/flywheel/DigiLockerButton";
@@ -96,7 +97,7 @@ export const CertificatePage: React.FC = () => {
       certificate.secure_certificate_id && certificate.certificate_hash
         ? `/api/v1/certificates/download-html-pdf/${certificate.secure_certificate_id}/${certificate.certificate_hash}.pdf`
         : `/api/v1/certificates/download/${certificate.id}?token=${certificate.certificate_hash}`;
-    window.open(downloadUrl, "_blank");
+    void downloadCertificate(downloadUrl);
   };
 
   const handleViewOriginal = () => {

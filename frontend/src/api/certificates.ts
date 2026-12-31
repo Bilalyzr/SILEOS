@@ -1,3 +1,4 @@
+import { reportName } from '@/lib/documents/reportName'
 import { api } from './axios'
 
 export interface Certificate {
@@ -123,7 +124,7 @@ export const certificatesAPI = {
     const url = window.URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `certificate-${certificateId}.pdf`
+    link.download = reportName(response.data, `certificate-${certificateId}.pdf`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)

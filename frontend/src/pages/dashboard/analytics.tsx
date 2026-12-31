@@ -17,6 +17,7 @@
  *   - Quiz + assignment performance
  *   - Certificates earned (each shareable to LinkedIn)
  */
+import { useDocumentExport } from '@/lib/documents/useDocumentExport'
 import * as React from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -151,6 +152,7 @@ export const StudentAnalyticsPage = () => {
 
   // The print stylesheet keys off this body class, so it can never affect
   // printing any other page that happens to have loaded this chunk.
+  const { exportPdf } = useDocumentExport()
   const handlePrint = () => {
     document.body.classList.add('printing-report')
     const cleanup = () => {
@@ -158,9 +160,8 @@ export const StudentAnalyticsPage = () => {
       window.removeEventListener('afterprint', cleanup)
     }
     window.addEventListener('afterprint', cleanup)
-    window.print()
     // Safari fires afterprint unreliably — belt and braces.
-    setTimeout(cleanup, 1000)
+    void exportPdf({ docCode: 'REP', documentTitle: 'Learning Progress Report' }).then(() => setTimeout(cleanup, 1000))
   }
 
   const handleExportCsv = () => {

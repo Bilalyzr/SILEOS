@@ -1,3 +1,4 @@
+import { downloadCertificate } from "@/lib/documents/downloadCertificate";
 import { PageLayout, PageHeader } from "@/components/design-system/PageLayout";
 import React, { useState, useEffect } from "react";
 import { confirmDialog, promptDialog } from "@/components/ui/confirm";
@@ -452,7 +453,7 @@ export const AdminCertificates: React.FC = () => {
                                   certificate.certificate_hash
                                     ? `/api/v1/certificates/download-html-pdf/${certificate.secure_certificate_id}/${certificate.certificate_hash}.pdf`
                                     : `/api/v1/certificates/download/${certificate.id}?token=${certificate.certificate_hash}`;
-                                window.open(downloadUrl, "_blank");
+                                void downloadCertificate(downloadUrl);
                               }}
                               className="text-green-600 hover:text-green-900"
                               title="Download PDF"

@@ -1,6 +1,7 @@
 /** Report card preview. A copy is placed on <body> so printing gives the card alone. */
+import { useRef } from "react";
+import { ExportButtons } from "@/lib/documents/ExportButtons";
 import { createPortal } from "react-dom";
-import { Button } from "@/components/ui/button";
 import { GlassDialog } from "@/components/ui/dialog";
 import type { ParentChild, TermResult } from "@/types/parent";
 import { SubjectMarks } from "./SubjectMarks";
@@ -18,12 +19,13 @@ function Card({ child, result }: { child: ParentChild; result: TermResult }) {
 }
 
 export function ReportCardModal({ child, result, open, onClose }: { child: ParentChild; result: TermResult; open: boolean; onClose: () => void }) {
+  const printed = useRef<HTMLDivElement>(null);
   return (
     <>
       <GlassDialog open={open} onOpenChange={(o) => { if (!o) onClose(); }} title="Report card" size="lg">
-        <Card child={child} result={result} />
+        <div ref={printed}><Card child={child} result={result} /></div>
         <div className="mt-4 flex justify-end">
-          <Button onClick={() => window.print()}>Print / Save as PDF</Button>
+          <ExportButtons contentRef={printed} docCode="EXM" documentTitle={`Report Card - ${result.term_label}`} />
         </div>
       </GlassDialog>
       {open && createPortal(<div className="parent-report-print"><Card child={child} result={result} /></div>, document.body)}

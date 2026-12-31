@@ -25,7 +25,9 @@ export const MobileNumberGate: React.FC = () => {
 
   // Only students are gated: staff roles (instructor/admin/company/spoc) are
   // onboarded through flows that already capture contact details.
+  // The public report check must stay readable for anyone who scans its QR code.
   const needsPhone =
+    !window.location.pathname.startsWith('/verify/') &&
     isAuthenticated &&
     !!user &&
     user.role === 'student' &&

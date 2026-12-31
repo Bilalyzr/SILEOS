@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Campus accounts (camp_*) belong in /institutions. Every private LMS page is wrapped
- * in ProtectedRoute, which sends them there; only Profile and Settings opt back in.
+ * in ProtectedRoute, which sends them there; only Profile and Settings opt back in,
+ * plus the document preview, which campus administrators share.
  * This reads App.tsx so a new LMS page added without the wrapper fails here.
  */
 const source = readFileSync(resolve(__dirname, "../App.tsx"), "utf8");
@@ -34,9 +35,10 @@ describe("LMS pages and Campus accounts", () => {
     expect(element).toMatch(/<ProtectedRoute\b/);
   });
 
-  it("only Profile and Settings let Campus accounts in", () => {
+  it("only Profile, Settings and the document preview let Campus accounts in", () => {
     const allowed = [...source.matchAll(/<ProtectedRoute allowCampus>/g)].length;
-    expect(allowed).toBe(2);
+    expect(allowed).toBe(3);
+    expect(elementOf("/design-system/documents")).toMatch(/<ProtectedRoute allowCampus>/);
     expect(elementOf("/profile")).toMatch(/<ProtectedRoute allowCampus>/);
     expect(elementOf("/settings")).toMatch(/<ProtectedRoute allowCampus>/);
     for (const path of LMS_PAGES.filter((p) => p !== "/profile" && p !== "/settings")) {

@@ -1,6 +1,8 @@
+import { domContent } from "@/lib/documents/domContent";
 /** Accounting & Collection Registers (Tab 2 of Reports): interactive date-range
  * reports with CSV/Print export — Daily Cash Book, Fee Head Summary,
  * Income vs Expense Net Surplus Statement. */
+import { useDocumentExport } from "@/lib/documents/useDocumentExport";
 import { useState } from "react";
 import { toast } from "react-hot-toast";
 import { Button } from "@/components/ui/button";
@@ -84,9 +86,7 @@ export function AccountingRegistersTab({
     URL.revokeObjectURL(url);
   };
 
-  const printReport = () => {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) return;
+  const reportHtml = () => {
     let html = `<html><head><title>Report</title><style>body{font-family:Arial;padding:20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ddd;padding:8px;text-align:left}th{background:#f5f5f5}.text-right{text-align:right}</style></head><body>`;
     if (reportType === "collection") {
       html += `<h2>Daily Cash Book / Collection Register</h2><p>${dateFrom} to ${dateTo}</p>`;
@@ -109,9 +109,21 @@ export function AccountingRegistersTab({
       }
     }
     html += `</tbody></table></body></html>`;
-    printWindow.document.write(html);
+    return html;
+  };
+  const { exportPdf, exportDocx } = useDocumentExport();
+  const reportTitle = () => REPORT_TYPES.find((t) => t.key === reportType)?.label ?? "Finance Report";
+  const wordReport = () => exportDocx({ docCode: "FIN", documentTitle: reportTitle() }, () => {
+    const holder = document.createElement("div");
+    holder.innerHTML = reportHtml();
+    return domContent(holder);
+  });
+  const printReport = () => {
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) return;
+    printWindow.document.write(reportHtml());
     printWindow.document.close();
-    printWindow.print();
+    void exportPdf({ docCode: "FIN", documentTitle: reportTitle() }, printWindow);
   };
 
   return (
@@ -147,6 +159,7 @@ export function AccountingRegistersTab({
         </Button>
         <Button variant="outline" size="sm" onClick={exportCsv}>Export CSV</Button>
         <Button variant="outline" size="sm" onClick={printReport}>Print</Button>
+        <Button variant="outline" size="sm" onClick={wordReport}>Word</Button>
       </div>
 
       {reportType === "collection" ? (

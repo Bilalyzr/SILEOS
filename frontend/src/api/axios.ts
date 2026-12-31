@@ -1,3 +1,4 @@
+import { rememberReportName } from '@/lib/documents/reportName'
 import axios, { AxiosResponse, AxiosError } from 'axios'
 import toast from 'react-hot-toast'
 import { useAuthStore, isImpersonating } from '@/store/auth'
@@ -58,7 +59,7 @@ api.interceptors.request.use(
         '/templates',
 
         // Auth endpoints
-        '/auth/campus/', '/auth/lms/', '/auth/logout', '/auth/refresh', '/auth/me', '/auth/profile',
+        '/documents/', '/auth/campus/', '/auth/lms/', '/auth/logout', '/auth/refresh', '/auth/me', '/auth/profile',
         '/auth/change-password', '/auth/forgot-password', '/auth/reset-password',
         '/auth/verify-email', '/auth/resend-verification', '/auth/check-email',
         '/auth/roles', '/auth/instructor-profile',
@@ -313,6 +314,7 @@ api.interceptors.request.use(
 // Production-grade response interceptor with enhanced error handling
 api.interceptors.response.use(
   (response: AxiosResponse) => {
+    rememberReportName(response.data, (response.headers ?? {}) as Record<string, unknown>)
     // Log successful responses in development
     if (import.meta.env.DEV && import.meta.env.VITE_DEBUG_API === 'true') {
       console.log(`✅ API Success: ${response.config.method?.toUpperCase()} ${response.config.url}`, {
