@@ -56,7 +56,6 @@ router = APIRouter()
 # Company/Brand info for exports
 BRAND_INFO = {
     "name": "SILEOS",
-    # Kept in step with the report footer (app/services/report_theme.BRAND).
     "website": "https://sileos.sashainfinity.com",
     "logo_text": "SILEOS"
 }

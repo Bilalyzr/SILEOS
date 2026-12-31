@@ -203,10 +203,9 @@ def report_pdf(db: Session, days: int, instructor_name: str, instructor_id: Opti
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm, topMargin=16 * mm, bottomMargin=16 * mm)
     st = getSampleStyleSheet()
-    brand = ParagraphStyle("brand", parent=st["Normal"], fontSize=13, fontName="Helvetica-Bold", textColor=colors.HexColor("#f97316"))
     h = ParagraphStyle("h", parent=st["Heading2"], textColor=colors.HexColor("#1f2937"))
     small = ParagraphStyle("small", parent=st["Normal"], fontSize=8, textColor=colors.HexColor("#6b7280"))
-    story = [Paragraph("SashaInfinity", brand), Paragraph(f"Instructor report — {instructor_name}", h),
+    story = [Paragraph(f"Instructor report — {instructor_name}", h),
              Paragraph(f"Last {days} days · generated {datetime.now(timezone.utc):%d %b %Y}", small), Spacer(1, 6 * mm)]
     t = data["totals"]
     story.append(Paragraph(f"<b>Net earnings ₹{t['net']:,.0f}</b> · gross ₹{t['gross']:,.0f} · refunds ₹{t['refunds']:,.0f} · "
@@ -218,7 +217,7 @@ def report_pdf(db: Session, days: int, instructor_name: str, instructor_id: Opti
     if len(rows) == 1:
         rows.append(["No activity in this window", "", "", "", "", "", "", ""])
     tbl = Table(rows, repeatRows=1)
-    tbl.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#fff7ed")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#9a3412")),
+    tbl.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0F172A")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
                              ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#e5e7eb")), ("FONTSIZE", (0, 0), (-1, -1), 8),
                              ("ALIGN", (1, 1), (-1, -1), "RIGHT")]))
     story.append(tbl)

@@ -121,8 +121,8 @@ def _pdf(header, rows, title, about) -> bytes:
 
     styles = getSampleStyleSheet()
     cell_style = ParagraphStyle("cell", parent=styles["BodyText"], fontSize=7.5, leading=9.5)
-    head_style = ParagraphStyle("head", parent=cell_style, fontName="Helvetica-Bold", textColor=colors.HexColor("#7c3410"))
-    meta_style = ParagraphStyle("meta", parent=styles["BodyText"], fontSize=8, textColor=colors.HexColor("#6f6258"))
+    head_style = ParagraphStyle("head", parent=cell_style, fontName="Helvetica-Bold", textColor=colors.HexColor("#0F172A"))
+    meta_style = ParagraphStyle("meta", parent=styles["BodyText"], fontSize=8, textColor=colors.HexColor("#64748B"))
 
     def para(value, style):
         return Paragraph(escape(_unguard(str(value))), style)
@@ -141,23 +141,16 @@ def _pdf(header, rows, title, about) -> bytes:
         table.setStyle(
             TableStyle(
                 [
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#fff1e8")),
-                    ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#dfd9d4")),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F1F5F9")),
+                    ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#E2E8F0")),
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#faf7f4")]),
+                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
                 ]
             )
         )
         story.append(table)
 
-    def footer(canvas, doc):
-        canvas.saveState()
-        canvas.setFont("Helvetica", 7)
-        canvas.setFillColor(colors.HexColor("#847269"))
-        canvas.drawRightString(page[0] - 12 * mm, 8 * mm, f"Page {doc.page}")
-        canvas.restoreState()
-
-    document.build(story, onFirstPage=footer, onLaterPages=footer)
+    document.build(story)
     return buffer.getvalue()
 
 

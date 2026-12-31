@@ -1391,16 +1391,16 @@ def build_offer_pdf(
         TableStyle,
     )
 
-    orange = colors.HexColor("#F97316")
-    pale = colors.HexColor("#FFF1E7")
-    ink = colors.HexColor("#512B18")
+    orange = colors.HexColor("#0F172A")
+    pale = colors.HexColor("#FFF7ED")
+    ink = colors.HexColor("#334155")
     stream = BytesIO()
     document = SimpleDocTemplate(
         stream,
         pagesize=A4,
         leftMargin=22 * mm,
         rightMargin=22 * mm,
-        topMargin=32 * mm,
+        topMargin=16 * mm,
         bottomMargin=22 * mm,
         title=f"Offer {row.application_number}",
         author=institution.name,
@@ -1453,7 +1453,7 @@ def build_offer_pdf(
                     ("BACKGROUND", (0, 0), (0, -1), pale),
                     ("TEXTCOLOR", (0, 0), (-1, -1), ink),
                     ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
-                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#FFD0AE")),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
                     ("TOPPADDING", (0, 0), (-1, -1), 8),
                     ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
@@ -1465,20 +1465,5 @@ def build_offer_pdf(
         Paragraph(escape(row.offer_conditions or "No additional conditions."), body),
     ]
 
-    def decorate(canvas, doc):
-        width, height = A4
-        canvas.saveState()
-        canvas.setFillColor(pale)
-        canvas.rect(0, height - 24 * mm, width, 24 * mm, fill=1, stroke=0)
-        canvas.setFillColor(orange)
-        canvas.rect(0, height - 5 * mm, width, 5 * mm, fill=1, stroke=0)
-        canvas.setFillColor(ink)
-        canvas.setFont("Helvetica", 8)
-        canvas.drawString(
-            22 * mm, 11 * mm, "Generated securely by SashaInfinity Campus"
-        )
-        canvas.drawRightString(width - 22 * mm, 11 * mm, f"Page {doc.page}")
-        canvas.restoreState()
-
-    document.build(story, onFirstPage=decorate, onLaterPages=decorate)
+    document.build(story)
     return stream.getvalue()

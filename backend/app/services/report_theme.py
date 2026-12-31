@@ -1,22 +1,9 @@
 """
-Branded report styling for PDF exports.
+Table styling for the learning platform's PDF exports.
 
-Every generated report is built from the site's own identity — the Inter
-typeface the frontend uses, the SashaInfinity orange/navy palette from
-`tailwind.config.js`, and the logo — instead of reportlab's stock
-Helvetica-on-blue defaults.
-
-Each login gets a visually distinct report so a page can be identified at a
-glance without reading it:
-
-  * admin      — navy masthead band, orange rules, dense operational table
-  * instructor — orange masthead band, navy rules, teaching-focused labels
-  * student    — light masthead with a gradient rule, roomier rows
-  * spoc       — deep teal masthead
-  * company    — slate masthead
-
-The palette and layout live here so the export router only decides *what* data
-goes in the report, never how it looks.
+The SILEOS header and footer are added to every download by
+``services/pdf_stamp.py``, so a report only names itself here. Colours are the
+SashaLMS product colours from ``core/brand.py``.
 """
 import os
 from typing import Optional
@@ -26,6 +13,8 @@ from reportlab.lib.units import inch
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
+from app.core import brand
+
 # --------------------------------------------------------------------------
 # Assets
 # --------------------------------------------------------------------------
@@ -33,17 +22,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 _ASSETS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets")
 _FONT_DIR = os.path.join(_ASSETS_DIR, "fonts")
 
-LOGO_PATH = os.path.join(_ASSETS_DIR, "sasha-logo.png")
-# The logo is 440x299; keep that ratio wherever it is drawn.
-LOGO_ASPECT = 299 / 440
-
-BRAND = {
-    "name": "SILEOS",
-    "website": "https://sileos.sashainfinity.com",
-    "legal": "SashaInfinity",
-}
-
-# Brand palette — mirrors tailwind.config.js (primary orange / secondary navy).
+# Neutrals and the accents export tables pick from.
 PALETTE = {
     "orange": "#f97316",
     "orange_dark": "#ea580c",
@@ -103,20 +82,17 @@ def register_fonts() -> tuple:
 # --------------------------------------------------------------------------
 
 class ReportTheme:
-    """Colours, copy and masthead layout for one login's reports."""
+    """Colours and copy for one login's reports."""
 
-    def __init__(self, role: str, label: str, eyebrow: str, primary: str,
-                 accent: str, tint: str, masthead: str,
-                 header_text: str = "#ffffff", row_padding: int = 6,
+    def __init__(self, role: str, label: str, eyebrow: str, row_padding: int = 6,
                  body_size: int = 8):
         self.role = role
         self.label = label            # e.g. "Administrator Report"
         self.eyebrow = eyebrow        # small caps line above the title
-        self.primary = colors.HexColor(primary)
-        self.accent = colors.HexColor(accent)
-        self.tint = colors.HexColor(tint)
-        self.masthead = masthead      # "band" | "light"
-        self.header_text = colors.HexColor(header_text)
+        self.primary = colors.HexColor(brand.NAVY)
+        self.accent = colors.HexColor(brand.PRODUCTS["SASHALMS"]["accent"])
+        self.tint = colors.HexColor("#F0F9FF")
+        self.header_text = colors.white
         self.row_padding = row_padding
         self.body_size = body_size
 
@@ -126,59 +102,18 @@ class ReportTheme:
 
     @property
     def on_light(self):
-        """Title colour when the masthead is a light background."""
+        """Title colour on a light background."""
         return self.primary
 
 
 ROLE_THEMES = {
-    "admin": ReportTheme(
-        role="admin",
-        label="Administrator Report",
-        eyebrow="PLATFORM OPERATIONS",
-        primary=PALETTE["navy"],
-        accent=PALETTE["orange"],
-        tint=PALETTE["navy_soft"],
-        masthead="band",
-    ),
-    "instructor": ReportTheme(
-        role="instructor",
-        label="Instructor Report",
-        eyebrow="TEACHING & COURSE PERFORMANCE",
-        primary=PALETTE["orange"],
-        accent=PALETTE["navy"],
-        tint=PALETTE["orange_soft"],
-        masthead="band",
-    ),
-    "student": ReportTheme(
-        role="student",
-        label="Learner Report",
-        eyebrow="YOUR LEARNING JOURNEY",
-        primary=PALETTE["orange_dark"],
-        accent=PALETTE["navy"],
-        tint=PALETTE["orange_soft"],
-        masthead="light",
-        # Students read their own report rather than scan it — give the rows air.
-        row_padding=9,
-        body_size=9,
-    ),
-    "spoc": ReportTheme(
-        role="spoc",
-        label="SPOC Report",
-        eyebrow="COLLEGE PLACEMENT DESK",
-        primary=PALETTE["teal"],
-        accent=PALETTE["orange"],
-        tint=PALETTE["teal_soft"],
-        masthead="band",
-    ),
-    "company": ReportTheme(
-        role="company",
-        label="Company Report",
-        eyebrow="INTERNSHIP PROGRAMME",
-        primary=PALETTE["slate"],
-        accent=PALETTE["orange"],
-        tint=PALETTE["slate_soft"],
-        masthead="band",
-    ),
+    "admin": ReportTheme("admin", "Administrator Report", "PLATFORM OPERATIONS"),
+    "instructor": ReportTheme("instructor", "Instructor Report", "TEACHING & COURSE PERFORMANCE"),
+    # Students read their own report rather than scan it, so the rows get air.
+    "student": ReportTheme("student", "Learner Report", "YOUR LEARNING JOURNEY",
+                           row_padding=9, body_size=9),
+    "spoc": ReportTheme("spoc", "SPOC Report", "COLLEGE PLACEMENT DESK"),
+    "company": ReportTheme("company", "Company Report", "INTERNSHIP PROGRAMME"),
 }
 
 
@@ -191,70 +126,25 @@ def get_theme(role: Optional[str]) -> ReportTheme:
 # --------------------------------------------------------------------------
 
 def make_page_decorator(theme: ReportTheme, subtitle: str = ""):
-    """Build the onPage callback that paints the masthead and footer.
-
-    Drawn on the canvas rather than as flowables so it repeats on every page
-    and never competes with the table for vertical space.
-    """
+    """Build the onPage callback: one line naming the report, repeated on every page."""
     regular, bold = register_fonts()
 
     def decorate(canvas, doc):
         canvas.saveState()
         width, height = doc.pagesize
-
-        band_h = 0.62 * inch
-
-        if theme.masthead == "band":
-            canvas.setFillColor(theme.primary)
-            canvas.rect(0, height - band_h, width, band_h, stroke=0, fill=1)
-            text_color = theme.header_text
-        else:
-            canvas.setFillColor(colors.white)
-            canvas.rect(0, height - band_h, width, band_h, stroke=0, fill=1)
-            text_color = theme.primary
-
-        # Accent rule directly under the masthead — the one element that most
-        # distinguishes the three report designs at a glance.
+        y = height - 0.36 * inch
         canvas.setFillColor(theme.accent)
-        canvas.rect(0, height - band_h - 3, width, 3, stroke=0, fill=1)
-
-        # Logo, left.
-        logo_h = 0.34 * inch
-        logo_w = logo_h / LOGO_ASPECT
-        if os.path.exists(LOGO_PATH):
-            try:
-                canvas.drawImage(
-                    LOGO_PATH, 0.45 * inch, height - band_h + (band_h - logo_h) / 2,
-                    width=logo_w, height=logo_h, mask="auto",
-                    preserveAspectRatio=True, anchor="w",
-                )
-            except Exception:
-                pass
-
-        text_x = 0.45 * inch + logo_w + 0.18 * inch
-        canvas.setFillColor(text_color)
-        canvas.setFont(bold, 12)
-        canvas.drawString(text_x, height - band_h + 0.30 * inch, BRAND["name"])
-        canvas.setFont(regular, 8)
-        canvas.drawString(text_x, height - band_h + 0.16 * inch, theme.label)
-
-        # Right-hand slot: what this report covers.
+        canvas.setFont(bold, 9)
+        canvas.drawString(0.4 * inch, y, theme.label.upper())
         if subtitle:
+            canvas.setFillColor(colors.HexColor(PALETTE["muted"]))
             canvas.setFont(regular, 8)
-            canvas.drawRightString(width - 0.45 * inch, height - band_h + 0.30 * inch, subtitle)
-
-        # Footer.
-        canvas.setFillColor(colors.HexColor(PALETTE["hairline"]))
-        canvas.rect(0.45 * inch, 0.48 * inch, width - 0.9 * inch, 0.5, stroke=0, fill=1)
-        canvas.setFillColor(colors.HexColor(PALETTE["muted"]))
-        canvas.setFont(regular, 7.5)
-        canvas.drawString(0.45 * inch, 0.33 * inch, f"{BRAND['legal']} · {BRAND['website']}")
-        canvas.drawRightString(width - 0.45 * inch, 0.33 * inch, f"Page {canvas.getPageNumber()}")
+            canvas.drawRightString(width - 0.4 * inch, y, subtitle)
         canvas.restoreState()
 
     return decorate
 
 
 def top_margin_for(theme: ReportTheme) -> float:
-    """Space the masthead needs, so flowables start below it."""
-    return 0.95 * inch
+    """Space the label line needs, so flowables start below it."""
+    return 0.6 * inch

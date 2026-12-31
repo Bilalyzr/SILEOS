@@ -321,11 +321,15 @@ Every stamped PDF, print and Word export carries the signed-in account's name an
   room; certificates keep their layout and get one line. Under "View as" the admin is recorded.
 - **Browser prints:** `lib/documents/pdf/printProvenance.ts` puts provenance in the page margins (Chromium);
   other browsers get a closing line. **Word:** `lib/documents/docx/`. Buttons: `ExportButtons.tsx`.
+- **One header and footer:** the stamp is the only page header and footer. Report builders must not draw
+  their own brand band, footer or page number. SashaLMS stamps are blue and Campus OS stamps orange;
+  report tables use navy headers. Tax invoices keep the legal seller name.
 - **API:** `POST /api/v1/documents/issue-meta`, `GET /api/v1/documents/verify/{id}` (public).
 - **Preview:** `/design-system/documents` (administrators).
 - **Limits:** verification proves an ID was issued, not that the content is unaltered. For browser exports
   (`origin=CLIENT`) the title and content come from the browser. Public certificate links, emailed
-  attachments and CSV/Excel files are not stamped.
+  attachments, zip-bundled and CSV/Excel files are not stamped, so unstamped PDFs have no page header,
+  footer or page number.
 
 ---
 
@@ -520,6 +524,9 @@ cd backend && pytest -q                                       # run tests on the
 
 ## 10. Changelog
 
+- 2026-12-31: removed the old report headers, footers and orange masthead that printed under the SILEOS
+  stamp. Deployed; rollback: git db77adb, images sileos-rollback-{frontend,backend}:db77adb, dump
+  /root/backups/sileos-before-report-design-2026-12-31.dump.
 - 2026-12-31: SILEOS report IDs, provenance and branded PDF/Word exports (section 4.9). New
   packages: docx, and jszip for tests. SILEOS only.
   Deployed; rollback: git b84a912, images sileos-rollback-{frontend,backend}:b84a912, dump

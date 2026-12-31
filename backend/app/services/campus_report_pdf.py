@@ -16,11 +16,14 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from app.core import brand
 
-ORANGE = colors.HexColor("#F97316")
-PALE_ORANGE = colors.HexColor("#FFF1E7")
-INK = colors.HexColor("#512B18")
-MUTED = colors.HexColor("#8A5B42")
+
+# SILEOS colours: navy table headers and ink text; the orange accent comes from the header stamp.
+NAVY = colors.HexColor(brand.NAVY)
+TINT = colors.HexColor("#FFF7ED")
+INK = colors.HexColor(brand.INK)
+MUTED = colors.HexColor(brand.MUTED)
 
 
 def build_report_card_pdf(report, branding=None):
@@ -31,7 +34,7 @@ def build_report_card_pdf(report, branding=None):
         pagesize=A4,
         leftMargin=18 * mm,
         rightMargin=18 * mm,
-        topMargin=31 * mm,
+        topMargin=14 * mm,
         bottomMargin=18 * mm,
         title=f"{report['student_name']} - {report['term_name']} report card",
         author=report["institution_name"],
@@ -74,12 +77,12 @@ def build_report_card_pdf(report, branding=None):
             colWidths=[42 * mm, 120 * mm],
             style=TableStyle(
                 [
-                    ("BACKGROUND", (0, 0), (0, -1), PALE_ORANGE),
+                    ("BACKGROUND", (0, 0), (0, -1), TINT),
                     ("TEXTCOLOR", (0, 0), (-1, -1), INK),
                     ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
                     ("FONTNAME", (1, 0), (1, -1), "Helvetica"),
                     ("FONTSIZE", (0, 0), (-1, -1), 9),
-                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#FFD0AE")),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor(brand.BORDER)),
                     ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                     ("TOPPADDING", (0, 0), (-1, -1), 8),
                     ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
@@ -111,13 +114,13 @@ def build_report_card_pdf(report, branding=None):
         repeatRows=1,
         style=TableStyle(
             [
-                ("BACKGROUND", (0, 0), (-1, 0), ORANGE),
+                ("BACKGROUND", (0, 0), (-1, 0), NAVY),
                 ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
                 ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
                 ("FONTNAME", (0, 1), (-1, -1), "Helvetica"),
                 ("FONTSIZE", (0, 0), (-1, -1), 8.5),
-                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#F2C3A2")),
-                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, PALE_ORANGE]),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor(brand.BORDER)),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, TINT]),
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("TOPPADDING", (0, 0), (-1, -1), 7),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
@@ -146,10 +149,10 @@ def build_report_card_pdf(report, branding=None):
             colWidths=[42 * mm, 50 * mm],
             style=TableStyle(
                 [
-                    ("BACKGROUND", (0, 0), (0, -1), PALE_ORANGE),
+                    ("BACKGROUND", (0, 0), (0, -1), TINT),
                     ("TEXTCOLOR", (0, 0), (-1, -1), INK),
                     ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
-                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#FFD0AE")),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor(brand.BORDER)),
                     ("TOPPADDING", (0, 0), (-1, -1), 7),
                     ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
                 ]
@@ -166,22 +169,7 @@ def build_report_card_pdf(report, branding=None):
         ]
     )
 
-    def decorate(canvas, document):
-        width, height = A4
-        canvas.saveState()
-        canvas.setFillColor(PALE_ORANGE)
-        canvas.rect(0, height - 24 * mm, width, 24 * mm, fill=1, stroke=0)
-        canvas.setFillColor(ORANGE)
-        canvas.rect(0, height - 5 * mm, width, 5 * mm, fill=1, stroke=0)
-        canvas.setFillColor(MUTED)
-        canvas.setFont("Helvetica", 8)
-        canvas.drawString(
-            18 * mm, 10 * mm, "Generated securely by SashaInfinity Campus"
-        )
-        canvas.drawRightString(width - 18 * mm, 10 * mm, f"Page {document.page}")
-        canvas.restoreState()
-
-    doc.build(story, onFirstPage=decorate, onLaterPages=decorate)
+    doc.build(story)
     return stream.getvalue()
 
 
@@ -217,12 +205,12 @@ def _key_value_table(rows):
         colWidths=[42 * mm, 120 * mm],
         style=TableStyle(
             [
-                ("BACKGROUND", (0, 0), (0, -1), PALE_ORANGE),
+                ("BACKGROUND", (0, 0), (0, -1), TINT),
                 ("TEXTCOLOR", (0, 0), (-1, -1), INK),
                 ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
                 ("FONTNAME", (1, 0), (1, -1), "Helvetica"),
                 ("FONTSIZE", (0, 0), (-1, -1), 9),
-                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#FFD0AE")),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor(brand.BORDER)),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("TOPPADDING", (0, 0), (-1, -1), 8),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
@@ -238,13 +226,13 @@ def _grid(rows, widths):
         repeatRows=1,
         style=TableStyle(
             [
-                ("BACKGROUND", (0, 0), (-1, 0), ORANGE),
+                ("BACKGROUND", (0, 0), (-1, 0), NAVY),
                 ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
                 ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
                 ("FONTNAME", (0, 1), (-1, -1), "Helvetica"),
                 ("FONTSIZE", (0, 0), (-1, -1), 8.5),
-                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#F2C3A2")),
-                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, PALE_ORANGE]),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor(brand.BORDER)),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, TINT]),
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("TOPPADDING", (0, 0), (-1, -1), 7),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
@@ -253,27 +241,13 @@ def _grid(rows, widths):
     )
 
 
-def _decorate(canvas, document):
-    width, height = A4
-    canvas.saveState()
-    canvas.setFillColor(PALE_ORANGE)
-    canvas.rect(0, height - 24 * mm, width, 24 * mm, fill=1, stroke=0)
-    canvas.setFillColor(ORANGE)
-    canvas.rect(0, height - 5 * mm, width, 5 * mm, fill=1, stroke=0)
-    canvas.setFillColor(MUTED)
-    canvas.setFont("Helvetica", 8)
-    canvas.drawString(18 * mm, 10 * mm, "Generated securely by SashaInfinity Campus")
-    canvas.drawRightString(width - 18 * mm, 10 * mm, f"Page {document.page}")
-    canvas.restoreState()
-
-
 def _document(stream, title, author):
     return SimpleDocTemplate(
         stream,
         pagesize=A4,
         leftMargin=18 * mm,
         rightMargin=18 * mm,
-        topMargin=31 * mm,
+        topMargin=14 * mm,
         bottomMargin=18 * mm,
         title=title,
         author=author,
@@ -343,7 +317,7 @@ def build_hall_ticket_pdf(ticket, branding=None):
             Paragraph(escape(f"Verification code: {ticket['token']}"), body),
         ]
     )
-    doc.build(story, onFirstPage=_decorate, onLaterPages=_decorate)
+    doc.build(story)
     return stream.getvalue()
 
 
@@ -403,7 +377,7 @@ def build_marksheet_pdf(sheet, branding=None):
         ["Rank in batch", f"{sheet['rank']} of {sheet['students']}"],
     ]
     story.extend([Spacer(1, 7 * mm), _key_value_table(summary)])
-    doc.build(story, onFirstPage=_decorate, onLaterPages=_decorate)
+    doc.build(story)
     return stream.getvalue()
 
 
@@ -476,7 +450,7 @@ def build_fee_receipt_pdf(receipt, branding=None):
             Paragraph("This is a computer-generated receipt and does not need a signature.", body),
         ]
     )
-    doc.build(story, onFirstPage=_decorate, onLaterPages=_decorate)
+    doc.build(story)
     return stream.getvalue()
 
 
@@ -525,7 +499,7 @@ def build_fee_invoice_pdf(invoice, branding=None):
             Paragraph("This is a computer-generated invoice and does not need a signature.", body),
         ]
     )
-    doc.build(story, onFirstPage=_decorate, onLaterPages=_decorate)
+    doc.build(story)
     return stream.getvalue()
 
 
@@ -593,5 +567,5 @@ def build_fee_statement_pdf(statement, branding=None):
             Paragraph("This is a computer-generated statement and does not need a signature.", body),
         ]
     )
-    doc.build(story, onFirstPage=_decorate, onLaterPages=_decorate)
+    doc.build(story)
     return stream.getvalue()
